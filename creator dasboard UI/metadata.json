@@ -1,0 +1,6 @@
+{
+  "name": "Grovyn Creator Network & Workspace",
+  "description": "Professional network, public creator directory, and private business workspace for creators.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

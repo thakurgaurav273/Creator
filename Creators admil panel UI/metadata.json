@@ -1,0 +1,6 @@
+{
+  "name": "Operations console · Grovyn",
+  "description": "Operations console for Grovyn creator applications, profile checks, brand enquiries, trust and safety, privacy requests, and platform controls.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,1095 @@
+<!doctype html>
+<html lang="en-IN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Grovyn: Creator network and workspace | Chhattisgarh and India</title>
+<meta name="description" content="A professional network and workspace for creators. Showcase your work, connect with creators and get discovered by brands. Starting in Chhattisgarh, open across India.">
+<meta name="robots" content="index, follow">
+<meta name="theme-color" content="#F4EEE1">
+<link rel="canonical" href="https://creator.grovyn.in/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Grovyn">
+<meta property="og:locale" content="en_IN">
+<meta property="og:url" content="https://creator.grovyn.in/">
+<meta property="og:title" content="Grovyn · CG ke creators. Ab sab ek jagah.">
+<meta property="og:description" content="A professional network and workspace for creators. Starting in Chhattisgarh, open to creators across India.">
+<meta property="og:image" content="https://creator.grovyn.in/assets/og.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Grovyn · CG ke creators. Ab sab ek jagah.">
+<meta name="twitter:description" content="A professional network and workspace for creators. Starting in Chhattisgarh, open to creators across India.">
+<meta name="twitter:image" content="https://creator.grovyn.in/assets/og.jpg">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "Organization",
+      "@id": "https://creator.grovyn.in/#org",
+      "name": "Grovyn",
+      "url": "https://creator.grovyn.in/",
+      "logo": "https://creator.grovyn.in/assets/logo.png",
+      "email": "contact@grovyn.in",
+      "description": "Grovyn is a professional network and workspace for creators, starting in Chhattisgarh and open to creators across India.",
+      "areaServed": { "@type": "Country", "name": "India" }
+    },
+    {
+      "@type": "WebSite",
+      "@id": "https://creator.grovyn.in/#website",
+      "url": "https://creator.grovyn.in/",
+      "name": "Grovyn",
+      "inLanguage": "en-IN",
+      "publisher": { "@id": "https://creator.grovyn.in/#org" },
+      "potentialAction": {
+        "@type": "SearchAction",
+        "target": { "@type": "EntryPoint", "urlTemplate": "https://creator.grovyn.in/creators?q={search_term_string}" },
+        "query-input": "required name=search_term_string"
+      }
+    },
+    {
+      "@type": "FAQPage",
+      "mainEntity": [
+        { "@type": "Question", "name": "What is Grovyn?", "acceptedAnswer": { "@type": "Answer", "text": "Grovyn is a professional network and workspace for creators. You can showcase your work, connect with fellow creators, get discovered by brands and manage your collaborations, deliverables and payment records in one place. Grovyn is starting in Chhattisgarh and is open to creators across India." } },
+        { "@type": "Question", "name": "Who can join Grovyn?", "acceptedAnswer": { "@type": "Answer", "text": "Creators, photographers, filmmakers, editors, musicians, artists, educators and other creative professionals aged 18 or over. You can join from anywhere in India, and creators outside India are welcome to apply. There is no minimum follower count." } },
+        { "@type": "Question", "name": "Why is Grovyn starting in Chhattisgarh?", "acceptedAnswer": { "@type": "Answer", "text": "We're building the network city by city, with real creators, so it stays genuine and useful. Chhattisgarh is where we start, not where we stop." } },
+        { "@type": "Question", "name": "Is Grovyn free?", "acceptedAnswer": { "@type": "Answer", "text": "Joining is free. At launch, your profile, directory listing, network and core workspace are free. If we add optional paid features later, prices will be shown clearly before you choose them." } },
+        { "@type": "Question", "name": "Do I have to connect my Instagram account?", "acceptedAnswer": { "@type": "Answer", "text": "No. You can add your Instagram handle or any other link to your work. Grovyn never asks for your social media password." } },
+        { "@type": "Question", "name": "Will brands see my phone number or email?", "acceptedAnswer": { "@type": "Answer", "text": "No. Brands and other creators never see your contact details unless you choose to share them, for example after accepting an enquiry." } },
+        { "@type": "Question", "name": "How do brand enquiries work?", "acceptedAnswer": { "@type": "Answer", "text": "A brand sends a requirement. The Grovyn team reviews it, then shares it with creators who match. You decide whether to accept." } },
+        { "@type": "Question", "name": "Does Grovyn verify my identity, followers or views?", "acceptedAnswer": { "@type": "Answer", "text": "Not at launch. Every application is reviewed by a person, but that is a profile review, not identity verification or social-account verification. Numbers you add are shown as self-reported, with the date you added them." } },
+        { "@type": "Question", "name": "Does Grovyn handle payments between brands and creators?", "acceptedAnswer": { "@type": "Answer", "text": "Not at launch. Brands pay creators directly. Grovyn helps you create invoices and keep track of what's paid and what's due." } },
+        { "@type": "Question", "name": "Is Grovyn a government or awards initiative?", "acceptedAnswer": { "@type": "Answer", "text": "No. Grovyn is an independent platform. It is not run by or affiliated with any government body, political party or awards programme." } }
+      ]
+    }
+  ]
+}
+</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wdth,wght@12..96,75..100,600..800&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+<style>
+:root {
+  --paper:#F4EEE1; --paper2:#EDE6D6; --card:#FFFDF8; --ink:#16130E; --ink2:#3F3A31; --mut:#6B6457; --ln:#DDD3C0;
+  --verm:#FF4A1C; --cob:#2A3BF5; --lime:#D6FF3F; --ok:#1E6B35; --bad:#B3261E;
+  --soon-bg:#FFF2E8; --soon-line:#C2410C; --soon-shadow:#FFC9AE;
+  --fd:"Bricolage Grotesque",system-ui,sans-serif; --fb:"Plus Jakarta Sans",system-ui,sans-serif; --fm:"JetBrains Mono",ui-monospace,monospace;
+  --r:18px; --sh:0 1px 2px rgba(22,19,14,.05),0 10px 30px rgba(22,19,14,.07);
+}
+* { box-sizing:border-box } html { scroll-behavior:smooth } body { margin:0; background:var(--paper); color:var(--ink); font:16px/1.6 var(--fb); -webkit-font-smoothing:antialiased }
+a { color:inherit } img { max-width:100%; display:block } button,input,select,textarea { font:inherit } [hidden] { display:none !important }
+:focus-visible { outline:3px solid var(--cob); outline-offset:3px; border-radius:6px }
+.sr-only { position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; border:0 }
+.skip { position:absolute; left:-9999px; top:8px; background:var(--ink); color:#fff; padding:8px 14px; border-radius:8px; z-index:200 } .skip:focus { left:8px }
+.wrap { max-width:1200px; margin:0 auto; padding:0 20px }
+.mono { font-family:var(--fm); font-size:.74rem; letter-spacing:.12em; text-transform:uppercase; font-weight:700 }
+.btn { display:inline-flex; align-items:center; justify-content:center; gap:8px; min-height:50px; padding:10px 24px; border-radius:999px; border:2px solid var(--ink); background:var(--card); color:var(--ink); font-weight:700; font-size:1rem; cursor:pointer; text-decoration:none; transition:transform .12s, box-shadow .12s }
+.btn:hover { transform:translateY(-2px); box-shadow:4px 4px 0 var(--ink) } .btn:active { transform:none; box-shadow:none }
+.btn.pri { background:var(--ink); color:#fff } .btn.pri:hover { box-shadow:4px 4px 0 var(--verm) }
+.btn.lime { background:var(--lime); color:var(--ink) } .btn.verm { background:var(--verm); color:#fff; border-color:var(--ink) }
+.btn.sm { min-height:40px; padding:6px 16px; font-size:.88rem }
+.btn:disabled { opacity:.55; cursor:not-allowed; transform:none; box-shadow:none }
+h1,h2,h3 { font-family:var(--fd); font-stretch:82%; letter-spacing:-.02em; margin:0 }
+h2 { font-size:clamp(2rem,4.8vw,3.4rem); line-height:1 } h3 { font-size:1.3rem; line-height:1.1 }
+p { margin:0 0 12px } .lead { font-size:1.15rem; color:var(--ink2); max-width:62ch }
+section { padding:88px 0 } @media (max-width:700px) { section { padding:60px 0 } }
+.sec-head { max-width:820px; margin-bottom:36px } .sec-head .mono { color:var(--verm); display:block; margin-bottom:12px } .sec-head .lead { margin-top:14px }
+
+/* Nav */
+.nav { position:sticky; top:0; z-index:50; background:rgba(244,238,225,.94); backdrop-filter:blur(10px); border-bottom:1px solid var(--ln) }
+.nav .wrap { display:flex; align-items:center; gap:18px; min-height:68px }
+.logo { font:800 1.55rem/1 var(--fd); font-stretch:78%; text-decoration:none; letter-spacing:-.02em; color:var(--ink) } .logo span { color:var(--verm) }
+.nav-links { display:flex; gap:22px; margin-left:auto; font-weight:600; font-size:.93rem } .nav-links a { text-decoration:none; color:var(--ink2) } .nav-links a:hover { color:var(--ink) }
+.nav .actions { display:flex; gap:10px; align-items:center }
+.lbl-short { display:none }
+@media (max-width:1099px) { .lbl-long { display:none } .lbl-short { display:inline } }
+@media (max-width:960px) { .nav-links { display:none } .nav .actions { margin-left:auto } .hide-s { display:none } }
+
+/* Hero */
+.hero { padding:48px 0 64px } .hero .wrap { display:grid; gap:40px; align-items:center } @media (min-width:1000px) { .hero .wrap { grid-template-columns:1.15fr .85fr } }
+.greet { font-weight:700; color:var(--ink2); margin-bottom:12px }
+.pill { display:inline-flex; gap:8px; align-items:center; padding:6px 14px; border:2px solid var(--ink); border-radius:999px; background:var(--lime); margin-bottom:18px } .pill i { width:8px; height:8px; border-radius:50%; background:var(--verm); display:inline-block; animation:pulse 1.6s infinite }
+@keyframes pulse { 50% { opacity:.3 } }
+.hero h1 { font-size:clamp(3rem,8.4vw,6.2rem); line-height:.9 } .hero h1 .v { color:var(--verm) }
+.hero .lead { margin-top:18px }
+.slogan { margin-top:14px; font:800 1.5rem var(--fd); font-stretch:82% } .slogan span { background:var(--ink); color:var(--lime); padding:0 8px; border-radius:6px }
+.scope { margin-top:12px; font-weight:600; color:var(--ink2) } .scope b { color:var(--ink) }
+.finder { margin-top:22px; background:var(--card); border:2px solid var(--ink); border-radius:20px; box-shadow:6px 6px 0 var(--ink); padding:10px; display:grid; gap:8px; max-width:640px }
+@media (min-width:640px) { .finder { grid-template-columns:1fr 1fr auto } }
+.finder label { display:block; font:700 .66rem var(--fm); letter-spacing:.1em; text-transform:uppercase; color:var(--mut); padding:4px 10px 0 }
+.finder select { width:100%; border:0; background:transparent; padding:4px 10px 8px; font-weight:700; font-size:1rem; color:var(--ink); appearance:none; cursor:pointer }
+.finder .f { border-radius:12px; background:var(--paper) } .finder .btn { min-height:56px }
+.hero .cta-row { display:flex; flex-wrap:wrap; gap:12px; margin-top:22px }
+.ticks { display:flex; flex-wrap:wrap; gap:8px 18px; margin-top:16px; font-size:.9rem; font-weight:600; color:var(--ink2) } .ticks span::before { content:"✓ "; color:var(--verm); font-weight:800 }
+.collage { position:relative; min-height:460px } @media (max-width:999px) { .collage { min-height:380px; max-width:520px; margin:0 auto; width:100% } }
+.frame { position:absolute; width:56%; aspect-ratio:4/5; border:2px solid var(--ink); border-radius:14px; background:var(--card); box-shadow:6px 6px 0 var(--ink); overflow:hidden; padding:10px 10px 40px; animation:float 7s ease-in-out infinite }
+.frame .ph { position:relative; height:100%; border-radius:8px; overflow:hidden; background-image:radial-gradient(rgba(22,19,14,.16) 1.2px,transparent 1.5px); background-size:10px 10px }
+.frame img { position:absolute; inset:0; width:100%; height:100%; object-fit:cover }
+.frame .lb { position:absolute; left:12px; right:12px; bottom:9px; font:700 .72rem var(--fm); letter-spacing:.08em; text-transform:uppercase; display:flex; justify-content:space-between }
+.frame.f1 { left:0; top:30px; transform:rotate(-6deg); z-index:2 } .frame.f1 .ph { background-color:#FFD3C5 }
+.frame.f2 { right:0; top:0; transform:rotate(5deg); animation-delay:-2s } .frame.f2 .ph { background-color:#DCE0FF }
+.frame.f3 { left:22%; bottom:0; transform:rotate(-1deg); z-index:3; animation-delay:-4s } .frame.f3 .ph { background-color:var(--lime) }
+.tape { position:absolute; top:-10px; left:50%; width:70px; height:22px; margin-left:-35px; background:rgba(214,255,63,.85); border:1px solid rgba(22,19,14,.2); transform:rotate(-4deg); z-index:4 }
+.toast-chip { position:absolute; z-index:6; background:var(--card); border:2px solid var(--ink); border-radius:14px; padding:8px 12px; font-size:.82rem; font-weight:700; box-shadow:3px 3px 0 var(--ink); display:flex; gap:8px; align-items:center; animation:float 6s ease-in-out infinite }
+.toast-chip b { width:26px; height:26px; border-radius:50%; display:grid; place-items:center; font-size:.8rem; flex:none }
+.tc1 { left:-4%; top:2%; animation-delay:-1s } .tc1 b { background:var(--lime) }
+.tc2 { right:-2%; top:46%; animation-delay:-3s } .tc2 b { background:#DCE0FF }
+.tc3 { left:6%; bottom:4%; animation-delay:-5s } .tc3 b { background:#FFD3C5 }
+@media (max-width:640px) { .toast-chip { font-size:.72rem; padding:6px 9px } }
+@keyframes float { 50% { translate:0 -8px } }
+.badge { position:absolute; right:2%; bottom:10%; width:118px; height:118px; z-index:5 } .badge svg { width:100%; height:100%; animation:spin 22s linear infinite }
+.badge .core { position:absolute; inset:34%; border-radius:50%; background:var(--verm); border:2px solid var(--ink); display:grid; place-items:center; color:#fff; font:800 1.5rem var(--fd) }
+@keyframes spin { to { transform:rotate(360deg) } }
+
+/* Ticker */
+.ticker { border-top:2px solid var(--ink); border-bottom:2px solid var(--ink); background:var(--ink); color:var(--paper); overflow:hidden; display:flex; align-items:center; position:relative }
+.ticker .star { position:relative; z-index:3; flex:none; width:56px; height:50px; display:grid; place-items:center; background:var(--lime); color:var(--ink); border:0; border-right:2px solid var(--ink); cursor:pointer; font-size:1.4rem }
+.ticker .viewport { overflow:hidden; flex:1; position:relative; z-index:1 }
+.ticker .track { display:flex; gap:28px; white-space:nowrap; padding:13px 0; animation:tick 70s linear infinite; font:700 .82rem var(--fm); letter-spacing:.1em; text-transform:uppercase; width:max-content }
+.ticker .track span::after { content:"✱"; margin-left:28px; color:var(--verm) }
+@keyframes tick { to { transform:translateX(-50%) } }
+.egg { position:absolute; z-index:60; white-space:nowrap; background:var(--lime); color:var(--ink); border:2px solid var(--ink); border-radius:999px; padding:6px 14px; font:700 .95rem var(--fb); box-shadow:3px 3px 0 var(--ink); left:62px; top:6px }
+
+/* Pain grid */
+.pain { display:grid; gap:14px } @media (min-width:760px) { .pain { grid-template-columns:repeat(2,1fr) } } @media (min-width:1100px) { .pain { grid-template-columns:repeat(3,1fr) } }
+.pc { background:var(--card); border:2px solid var(--ink); border-radius:var(--r); overflow:hidden; display:flex; flex-direction:column }
+.pc .before { padding:16px 18px; background:var(--paper2); border-bottom:2px dashed var(--ink); font-weight:600; color:var(--ink2) } .pc .before .mono { color:var(--mut); display:block; margin-bottom:4px; font-size:.66rem }
+.pc .after { padding:16px 18px; flex:1 } .pc .after .mono { color:var(--ok); display:block; margin-bottom:4px; font-size:.66rem } .pc .after b { font-size:1.08rem }
+
+/* Beyond followers / Start here */
+.beyond { padding-top:0 } .bgrid { display:grid; gap:16px } @media (min-width:900px) { .bgrid { grid-template-columns:1fr 1fr } }
+.bcard { border:2px solid var(--ink); border-radius:var(--r); padding:28px; background:var(--card); box-shadow:6px 6px 0 var(--ink) } .bcard.alt { background:var(--lime) }
+.bcard h2 { font-size:clamp(1.8rem,3.6vw,2.6rem) } .bcard p { margin-top:12px; color:var(--ink2); font-size:1.05rem }
+
+/* Network */
+.network { background:var(--cob); color:#fff } .network .sec-head .mono { color:var(--lime) } .network .lead { color:#E2E5FF }
+.net-sub { font:800 1.5rem var(--fd); font-stretch:82%; color:var(--lime); margin-top:18px }
+.net-grid { display:grid; gap:32px; align-items:start } @media (min-width:1000px) { .net-grid { grid-template-columns:.9fr 1.1fr } }
+.net-list { list-style:none; margin:0; padding:0 } .net-list li { padding:16px 0; border-top:1px solid rgba(255,255,255,.25); display:flex; gap:14px } .net-list li b { display:block; font-size:1.1rem } .net-list .n { font:800 1.6rem var(--fd); color:var(--lime); width:40px; flex:none }
+.dirmock { background:var(--paper); color:var(--ink); border:2px solid var(--ink); border-radius:20px; box-shadow:8px 8px 0 var(--ink); padding:16px; position:relative }
+.dirmock .note { position:absolute; top:-14px; right:16px; background:var(--paper); border:1.5px dashed var(--ink); border-radius:999px; padding:2px 10px; font:700 .64rem var(--fm); letter-spacing:.06em; text-transform:uppercase }
+.dm-search { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:12px } .dm-search span { padding:6px 12px; border:1.5px solid var(--ink); border-radius:999px; font-size:.8rem; font-weight:700; background:var(--card) } .dm-search span.on { background:var(--ink); color:#fff }
+.dm-cards { display:grid; gap:10px; grid-template-columns:repeat(2,1fr) } @media (min-width:560px) { .dm-cards { grid-template-columns:repeat(3,1fr) } }
+.dmc { background:var(--card); border:1.5px solid var(--ink); border-radius:14px; overflow:hidden } .dmc .cv { height:58px; background-image:radial-gradient(rgba(22,19,14,.15) 1px,transparent 1.3px); background-size:8px 8px }
+.dmc .bd { padding:0 10px 10px } .dmc .av { width:38px; height:38px; border-radius:50%; border:2px solid var(--card); margin-top:-19px; background:var(--ink); color:#fff; display:grid; place-items:center; font:800 .8rem var(--fd) }
+.dmc .l1 { height:9px; width:80%; background:var(--ink); border-radius:4px; margin:8px 0 6px; opacity:.85 } .dmc .l2 { font-size:.7rem; font-weight:700; color:var(--mut) }
+.dmc .bt { display:flex; gap:4px; margin-top:8px } .dmc .bt i { flex:1; height:22px; border-radius:999px; border:1.5px solid var(--ink); font-style:normal; font-size:.62rem; font-weight:800; display:grid; place-items:center } .dmc .bt i.k { background:var(--ink); color:#fff }
+.network .btn { border-color:var(--ink) }
+.cats { display:flex; flex-wrap:wrap; gap:8px; margin-top:28px } .cats a { padding:8px 14px; border:1.5px solid rgba(255,255,255,.5); border-radius:999px; text-decoration:none; color:#fff; font-weight:700; font-size:.88rem } .cats a:hover { background:var(--lime); color:var(--ink); border-color:var(--lime) }
+
+/* Feature stack */
+.stack { display:grid; gap:14px } @media (min-width:700px) { .stack { grid-template-columns:repeat(2,1fr) } } @media (min-width:1100px) { .stack { grid-template-columns:repeat(4,1fr) } }
+.ft { background:var(--card); border:2px solid var(--ink); border-radius:16px; padding:18px; position:relative; display:flex; flex-direction:column; gap:6px }
+.ft .ic { width:42px; height:42px; border-radius:12px; border:2px solid var(--ink); display:grid; place-items:center; font-size:1.2rem; margin-bottom:6px }
+.ft h3 { font-size:1.15rem } .ft p { font-size:.92rem; color:var(--ink2); margin:0 }
+.ft.g1 .ic { background:var(--lime) } .ft.g2 .ic { background:#DCE0FF } .ft.g3 .ic { background:#FFD3C5 }
+/* Coming soon treatment (applied by JS from CONFIG.comingSoon only) */
+.ft.is-soon { background:var(--soon-bg); border-color:var(--soon-line); box-shadow:4px 4px 0 var(--soon-shadow) }
+.ft.is-soon h3 { padding-right:118px }
+.soon-badge { position:absolute; top:16px; right:14px; display:inline-flex; align-items:center; gap:5px; padding:4px 10px; border-radius:999px; background:var(--soon-line); color:#fff; font:700 .64rem var(--fm); letter-spacing:.06em; text-transform:uppercase; white-space:nowrap; line-height:1.4 }
+.soon-badge svg { flex:none }
+.groupname { grid-column:1/-1; font:700 .74rem var(--fm); letter-spacing:.12em; text-transform:uppercase; color:var(--verm); margin-top:14px }
+.stack-note { margin-top:18px; font-size:.88rem; color:var(--mut) }
+
+/* Workspace preview + shared mock styles */
+.split { display:grid; gap:36px; align-items:center } @media (min-width:1000px) { .split { grid-template-columns:1fr 1fr } }
+.mock { background:var(--card); border:2px solid var(--ink); border-radius:20px; box-shadow:8px 8px 0 var(--ink); padding:20px; position:relative }
+.mock .note { position:absolute; top:-14px; right:16px; background:var(--paper); border:1.5px dashed var(--ink); border-radius:999px; padding:2px 10px; font:700 .64rem var(--fm); letter-spacing:.06em; text-transform:uppercase }
+.mrow { display:flex; gap:12px; align-items:center; padding:12px 0; border-bottom:1px solid var(--ln); font-size:.92rem } .mrow:last-child { border:0 }
+.mrow .w { width:74px; flex:none; font:700 .72rem var(--fm); text-transform:uppercase } .mrow .w.r { color:var(--bad) } .mrow .w.wide { width:96px }
+.pl { font:700 .7rem var(--fb); padding:2px 9px; border-radius:999px; background:var(--paper2); white-space:nowrap } .pl.y { background:#FBF0D9 } .pl.r { background:#FCE8E4; color:var(--bad) } .pl.b { background:#ECEEFF; color:#2733C9 } .pl.g { background:var(--lime) }
+.wp { position:relative; min-width:0 }
+.wp-viewport { display:flex; overflow-x:auto; scroll-snap-type:x mandatory; scroll-behavior:smooth; scrollbar-width:none; -webkit-overflow-scrolling:touch; border-radius:20px }
+.wp-viewport::-webkit-scrollbar { display:none }
+.wp-viewport:focus-visible { outline:3px solid var(--cob); outline-offset:4px }
+.wp-slide { flex:0 0 100%; min-width:0; scroll-snap-align:start; padding:18px 14px 16px 2px }
+.wp-slide .mock { min-height:340px }
+.wp-head { margin:0 0 6px }
+.wp-shot { width:100%; border:2px solid var(--ink); border-radius:20px; box-shadow:8px 8px 0 var(--ink); background:var(--card) }
+.wp-nav { display:flex; align-items:center; gap:12px; margin-top:6px }
+.wp-arrow { width:44px; height:44px; flex:none; border-radius:50%; border:2px solid var(--ink); background:var(--card); color:var(--ink); font-size:1.1rem; font-weight:800; cursor:pointer; display:grid; place-items:center; transition:transform .12s, box-shadow .12s }
+.wp-arrow:hover:not(:disabled) { transform:translateY(-1px); box-shadow:3px 3px 0 var(--ink) }
+.wp-arrow:disabled { opacity:.35; cursor:default }
+.wp-mid { flex:1; display:flex; flex-direction:column; align-items:center; gap:4px; min-width:0 }
+.wp-cap { font-weight:700; font-size:.92rem; text-align:center }
+.wp-dots { display:flex; gap:2px; align-items:center }
+.wp-dots button { min-width:24px; height:24px; border:0; background:none; padding:0; cursor:pointer; display:grid; place-items:center }
+.wp-dots button::before { content:""; display:block; width:10px; height:10px; border-radius:999px; border:2px solid var(--ink); background:transparent; transition:width .2s, background .2s }
+.wp-dots button[aria-current="true"]::before { width:22px; background:var(--ink) }
+.wp-fine { text-align:center; font-size:.78rem; color:var(--mut); margin:8px 0 0 }
+.pv-head { display:flex; gap:12px; align-items:center } .pv-av { width:52px; height:52px; border-radius:50%; background:var(--ink); color:var(--lime); display:grid; place-items:center; font:800 1.2rem var(--fd); flex:none }
+.pv-sub { font-size:.82rem; color:var(--mut); font-weight:600 }
+.pv-work { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin:8px 0 14px } .pv-work span { aspect-ratio:4/5; border:1.5px solid var(--ink); border-radius:10px; display:flex; align-items:flex-end; padding:6px; font:700 .66rem var(--fm); text-transform:uppercase; background-image:radial-gradient(rgba(22,19,14,.15) 1px,transparent 1.3px); background-size:8px 8px }
+.pv-actions { display:flex; gap:6px; flex-wrap:wrap }
+.wp-total { display:flex; justify-content:space-between; gap:10px; flex-wrap:wrap; margin-top:10px; padding-top:12px; border-top:2px solid var(--ink); font-size:.88rem; font-weight:700 }
+
+/* Brands */
+.brands { background:var(--ink); color:var(--paper) } .brands .sec-head .mono { color:var(--lime) } .brands .lead { color:#D9D2C3 }
+.offer { display:grid; gap:16px } @media (min-width:900px) { .offer { grid-template-columns:repeat(3,1fr) } }
+.oc { border:2px solid rgba(244,238,225,.3); border-radius:18px; padding:22px } .oc .big { font:800 2.4rem/1 var(--fd); color:var(--lime); font-stretch:82% } .oc h3 { color:#fff; margin:10px 0 6px }
+.brands .fine { color:#B9B2A3 }
+
+/* Steps, founding, trust, FAQ, final */
+.steps { display:grid; gap:14px; counter-reset:s } @media (min-width:900px) { .steps { grid-template-columns:repeat(3,1fr) } }
+.step { background:var(--card); border:2px solid var(--ink); border-radius:16px; padding:22px } .step::before { counter-increment:s; content:"0" counter(s); font:800 2rem var(--fd); color:var(--verm); display:block } .step h3 { margin:6px 0 6px }
+.founding { background:var(--lime) } .founding .sec-head .mono { color:var(--ink) }
+.fgrid { display:grid; gap:14px } @media (min-width:900px) { .fgrid { grid-template-columns:repeat(4,1fr) } }
+.fcard { background:var(--card); border:2px solid var(--ink); border-radius:16px; padding:20px; box-shadow:4px 4px 0 var(--ink) } .fcard h3 { margin-bottom:6px }
+.trust { display:grid; gap:14px } @media (min-width:900px) { .trust { grid-template-columns:repeat(3,1fr) } }
+.tcard { border-top:3px solid var(--ink); padding-top:14px } .tcard h3 { margin-bottom:6px }
+.faq details { border-top:2px solid var(--ink); padding:4px 0 } .faq details:last-child { border-bottom:2px solid var(--ink) }
+.faq summary { cursor:pointer; list-style:none; padding:16px 36px 16px 0; font:700 1.08rem var(--fb); position:relative } .faq summary::-webkit-details-marker { display:none }
+.faq summary::after { content:"+"; position:absolute; right:4px; top:10px; font:800 1.6rem var(--fd) } .faq details[open] summary::after { content:"–" }
+.faq details p { color:var(--ink2); max-width:70ch; padding-bottom:12px }
+.final { text-align:center; background:var(--verm); color:#fff } .final h2 { font-size:clamp(2.4rem,7vw,5rem) } .final .lead { color:#FFE7DF; margin:16px auto 0 } .final .cta-row { display:flex; flex-wrap:wrap; gap:12px; justify-content:center; margin-top:28px }
+footer { border-top:2px solid var(--ink); padding:48px 0 36px; font-size:.9rem } footer .wrap { display:grid; gap:24px } @media (min-width:900px) { footer .wrap { grid-template-columns:1.4fr 1fr 1fr } }
+footer .stmt { font:800 1.8rem/1.05 var(--fd); font-stretch:82% } footer a { text-decoration:none; color:var(--ink2) } footer a:hover { color:var(--ink); text-decoration:underline }
+footer .col { display:flex; flex-direction:column; gap:8px } .legal { grid-column:1/-1; color:var(--mut); font-size:.8rem; border-top:1px solid var(--ln); padding-top:16px; display:flex; flex-wrap:wrap; gap:12px; justify-content:space-between; align-items:center }
+.social { display:flex; flex-wrap:wrap; gap:8px; margin-top:4px }
+.social a { display:inline-flex; align-items:center; gap:6px; padding:6px 12px; border:2px solid var(--ink); border-radius:999px; background:var(--card); color:var(--ink); font-weight:700; font-size:.82rem; text-decoration:none }
+.social a:hover { background:var(--lime); text-decoration:none }
+.social svg { flex:none }
+.fstar { border:0; background:none; font-size:1.2rem; cursor:pointer; color:var(--verm); position:relative; padding:0 6px } .fstar .egg { left:auto; right:0; top:auto; bottom:130% }
+.fine { font-size:.86rem; color:var(--mut); margin-top:14px }
+
+/* Dialogs */
+dialog { border:2px solid var(--ink); border-radius:20px; padding:0; width:min(620px,calc(100vw - 20px)); background:var(--paper); color:var(--ink); box-shadow:8px 8px 0 var(--ink) } dialog::backdrop { background:rgba(22,19,14,.55) }
+.mh { display:flex; justify-content:space-between; align-items:center; gap:12px; padding:18px 22px; border-bottom:2px solid var(--ink) } .mh h2 { font-size:1.6rem }
+.x { width:40px; height:40px; border-radius:10px; border:2px solid var(--ink); background:var(--card); color:var(--ink); cursor:pointer; font-size:1.2rem; flex:none }
+.mb { padding:18px 22px 22px; max-height:72vh; overflow:auto } .mf { display:flex; gap:10px; justify-content:space-between; align-items:center; padding:14px 22px; border-top:2px solid var(--ink); flex-wrap:wrap }
+.prog { display:flex; gap:8px; margin-bottom:12px } .prog span { flex:1; height:6px; border-radius:999px; background:var(--paper2) } .prog span.on { background:var(--ink) }
+.field { margin-bottom:14px } .field label { display:block; font-weight:700; font-size:.86rem; margin-bottom:5px } .field label small { font-weight:500; color:var(--mut) } .field .hint { font-size:.78rem; color:var(--mut); margin-top:4px }
+.in { width:100%; padding:11px 13px; border:2px solid var(--ink); border-radius:12px; background:#fff; color:var(--ink); font-size:16px } .in:focus { outline:none; box-shadow:0 0 0 3px rgba(42,59,245,.2) }
+.in[aria-invalid=true] { border-color:var(--bad); box-shadow:0 0 0 3px rgba(179,38,30,.12) } textarea.in { min-height:84px; resize:vertical }
+.err { color:var(--bad); font-size:.8rem; font-weight:600; margin-top:4px } .two { display:grid; gap:0 14px } @media (min-width:560px) { .two { grid-template-columns:1fr 1fr } }
+.check { display:flex; gap:10px; align-items:flex-start; font-size:.9rem; margin:10px 0 } .check input { width:20px; height:20px; margin-top:2px; accent-color:var(--ink); flex:none }
+.hp { position:absolute; left:-9999px; width:1px; height:1px; overflow:hidden }
+.alert { border:2px solid var(--ink); border-radius:12px; padding:12px 14px; font-size:.9rem; margin-bottom:14px; background:var(--card) } .alert.bad { border-color:var(--bad); background:#FCE8E4 } .alert.good { background:var(--lime) }
+.ref { font:700 1.1rem var(--fm); letter-spacing:.04em; background:var(--card); border:2px dashed var(--ink); border-radius:10px; padding:10px 14px; display:inline-block; margin:8px 0 }
+@media (prefers-reduced-motion:reduce) { *,*::before,*::after { animation:none !important; transition:none !important; scroll-behavior:auto !important } }
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="nav"><div class="wrap">
+  <a class="logo" href="#top" aria-label="Grovyn home">GROVYN<span>✱</span></a>
+  <nav class="nav-links" aria-label="Main">
+    <a href="#network">Creator network</a><a href="#everything">What you get</a><a href="#brands">For brands</a><a href="#faq">FAQ</a>
+  </nav>
+  <div class="actions">
+    <a class="btn sm hide-s" id="signInLink" href="/login">Sign in</a>
+    <button class="btn sm pri" type="button" data-open="apply" aria-label="Apply for your free creator profile"><span class="lbl-long">Apply for your free creator profile</span><span class="lbl-short" aria-hidden="true">Apply free</span></button>
+  </div>
+</div></header>
+
+<main id="main">
+<!-- HERO -->
+<section class="hero" id="top"><div class="wrap">
+  <div>
+    <p class="greet" lang="hi">जय छत्तीसगढ़ महतारी।</p>
+    <span class="pill mono"><i aria-hidden="true"></i>Founding batch open · Free to join</span>
+    <h1>CG ke creators.<br><span class="v">Ab sab ek jagah.</span></h1>
+    <p class="lead">A professional network and workspace for creators. Showcase your work, connect with fellow creators, get discovered by brands and manage your collaborations, deliverables and payments in one place.</p>
+    <p class="slogan"><span>Dikho. Judo. Kamao.</span></p>
+    <p class="scope"><b>Starting in Chhattisgarh.</b> Open to creators across India.</p>
+    <form class="finder" id="finder" role="search" aria-label="Find creators">
+      <div class="f"><label for="fCat">Find a</label><select id="fCat"></select></div>
+      <div class="f"><label for="fCity">In</label><select id="fCity"></select></div>
+      <button class="btn verm" type="submit">Search</button>
+    </form>
+    <div class="cta-row">
+      <button class="btn pri" type="button" data-open="apply">Apply for your free creator profile</button>
+      <button class="btn" type="button" data-open="brand">I'm a brand</button>
+    </div>
+    <div class="ticks"><span>Free to join</span><span>No follower minimum</span><span>Every application reviewed by a person</span></div>
+  </div>
+  <div class="collage" aria-hidden="true">
+    <figure class="frame f2"><span class="tape"></span><div class="ph"><img src="assets/hero-photo.jpg" alt=""></div><div class="lb"><span>Photography</span><span>✱</span></div></figure>
+    <figure class="frame f1"><span class="tape"></span><div class="ph"><img src="assets/hero-food.jpg" alt=""></div><div class="lb"><span>Food</span><span>✱</span></div></figure>
+    <figure class="frame f3"><span class="tape"></span><div class="ph"><img src="assets/hero-film.jpg" alt=""></div><div class="lb"><span>Film</span><span>✱</span></div></figure>
+    <div class="toast-chip tc1"><b>✱</b>New brand enquiry</div>
+    <div class="toast-chip tc2"><b>↗</b>Collab request from a creator</div>
+    <div class="toast-chip tc3"><b>✓</b>Invoice marked paid</div>
+    <div class="badge"><svg viewBox="0 0 120 120"><defs><path id="circ" d="M60,60 m-46,0 a46,46 0 1,1 92,0 a46,46 0 1,1 -92,0"/></defs><circle cx="60" cy="60" r="58" fill="#FFFDF8" stroke="#16130E" stroke-width="2"/><text font-family="JetBrains Mono, monospace" font-size="9.6" font-weight="700" letter-spacing="2" fill="#16130E"><textPath href="#circ">MADE IN CHHATTISGARH · MADE IN CHHATTISGARH ·</textPath></text></svg><div class="core">✱</div></div>
+  </div>
+</div></section>
+
+<!-- DISTRICT TICKER -->
+<div class="ticker" role="region" aria-label="Chhattisgarh districts">
+  <!-- Easter egg. Founder note: this phrase was a 2018–2023 state government slogan; keep or remove at your discretion. -->
+  <button class="star" type="button" id="eggStar" aria-describedby="egg1" aria-label="A small surprise">✱</button>
+  <span class="egg" id="egg1" role="tooltip" hidden lang="hne">छत्तीसगढ़िया सबले बढ़िया!</span>
+  <div class="viewport"><div class="track" id="track" aria-hidden="true"></div></div>
+</div>
+
+<!-- PAIN -> SOLUTION -->
+<section id="why"><div class="wrap">
+  <div class="sec-head"><span class="mono">Why creators join</span><h2>Your work deserves more than a scattered inbox.</h2></div>
+  <div class="pain">
+    <div class="pc"><div class="before"><span class="mono">The reality</span>Getting discovered shouldn't depend only on how many people already follow you.</div><div class="after"><span class="mono">With Grovyn</span><b>Get discovered</b><p>Your profile appears in the creator directory, where brands and creators search by category, city and language.</p></div></div>
+    <div class="pc"><div class="before"><span class="mono">The reality</span>Finding the right creative collaborators often depends on who you already know.</div><div class="after"><span class="mono">With Grovyn</span><b>Build your circle</b><p>Discover creators and creative professionals, connect, and send collaboration ideas they can accept or decline.</p></div></div>
+    <div class="pc"><div class="before"><span class="mono">The reality</span>Your best work deserves a professional space of its own.</div><div class="after"><span class="mono">With Grovyn</span><b>A professional profile</b><p>Your best work, services and details on one page, plus a media kit PDF you can send to any brand.</p></div></div>
+    <div class="pc"><div class="before"><span class="mono">The reality</span>Opportunities, conversations and deadlines can get scattered across different apps.</div><div class="after"><span class="mono">With Grovyn</span><b>One place for your work</b><p>Brands, deals, follow-ups, deliverables and revision rounds, with a Today list of what needs you.</p></div></div>
+    <div class="pc"><div class="before"><span class="mono">The reality</span>Keeping track of invoices, pending payments and follow-ups shouldn't be another full-time job.</div><div class="after"><span class="mono">With Grovyn</span><b>Money, organised</b><p>Create invoices, record part-payments, see what's due and send polite reminders. Records only; Grovyn doesn't move money.</p></div></div>
+    <div class="pc"><div class="before"><span class="mono">The reality</span>It isn't always easy to tell a genuine brand opportunity from a suspicious enquiry.</div><div class="after"><span class="mono">With Grovyn</span><b>Enquiries reviewed first</b><p>Brand enquiries sent through Grovyn are reviewed by our team before they reach you. Report or block anyone who isn't genuine.</p></div></div>
+  </div>
+</div></section>
+
+<!-- BEYOND FOLLOWERS / START HERE -->
+<section class="beyond"><div class="wrap">
+  <div class="bgrid">
+    <div class="bcard"><span class="mono" style="color:var(--verm)">Our belief</span><h2 style="margin-top:10px">Beyond followers. Built around your work.</h2><p>Grovyn welcomes creators for their work, skills and creativity. There's no minimum follower count. Photographers, editors, filmmakers, musicians, writers and every kind of creative professional belong here.</p></div>
+    <div class="bcard alt"><span class="mono">Start here. Grow anywhere.</span><h2 style="margin-top:10px">Starting in Chhattisgarh. Open to all of India.</h2><p>We're building the network city by city, with real creators, so it stays genuine and useful. Creators from anywhere in India can join today. Chhattisgarh is where we start, not where we stop.</p></div>
+  </div>
+</div></section>
+
+<!-- NETWORK -->
+<section class="network" id="network"><div class="wrap">
+  <div class="sec-head"><span class="mono">The creator network</span><h2>A professional network for people who create.</h2><p class="lead">Meet creators, photographers, filmmakers, editors and creative professionals. Discover different skills, build your professional circle and find people to create something meaningful together.</p><p class="net-sub">Your creative network goes beyond your city.</p></div>
+  <div class="net-grid">
+    <ul class="net-list">
+      <li><span class="n">01</span><div><b>Discover by skill, category, city and language</b>Find people whose work fits your next project, in Chhattisgarh and across India.</div></li>
+      <li><span class="n">02</span><div><b>See their best work in seconds</b>Every profile shows featured work, services and what they're open to.</div></li>
+      <li><span class="n">03</span><div><b>Connect and collaborate</b>Send connection and collaboration requests. They choose to accept or decline.</div></li>
+      <li><span class="n">04</span><div><b>Get found by brands</b>Brands browse the same directory and send enquiries that reach you after review.</div></li>
+    </ul>
+    <div>
+      <div class="dirmock" aria-label="Illustration of the creator directory">
+        <span class="note">Illustration</span>
+        <div class="dm-search"><span class="on">Photography</span><span>Raipur</span><span>Pune</span><span class="on">Hindi</span><span>Open to collabs</span></div>
+        <div class="dm-cards">
+          <div class="dmc"><div class="cv" style="background-color:#DCE0FF"></div><div class="bd"><div class="av" style="background:var(--cob)">✱</div><div class="l1"></div><div class="l2">Photography · Bilaspur</div><div class="bt"><i class="k">Connect</i><i>View</i></div></div></div>
+          <div class="dmc"><div class="cv" style="background-color:#FFD3C5"></div><div class="bd"><div class="av">✱</div><div class="l1"></div><div class="l2">Food · Raipur</div><div class="bt"><i class="k">Connect</i><i>View</i></div></div></div>
+          <div class="dmc"><div class="cv" style="background-color:var(--lime)"></div><div class="bd"><div class="av" style="background:var(--verm)">✱</div><div class="l1"></div><div class="l2">Film · Durg</div><div class="bt"><i class="k">Connect</i><i>View</i></div></div></div>
+          <div class="dmc"><div class="cv" style="background-color:#FBF0D9"></div><div class="bd"><div class="av">✱</div><div class="l1"></div><div class="l2">Editing · Pune</div><div class="bt"><i class="k">Connect</i><i>View</i></div></div></div>
+          <div class="dmc"><div class="cv" style="background-color:#E7F3E9"></div><div class="bd"><div class="av" style="background:var(--cob)">✱</div><div class="l1"></div><div class="l2">Music · Bilaspur</div><div class="bt"><i class="k">Connect</i><i>View</i></div></div></div>
+          <div class="dmc"><div class="cv" style="background-color:#F7C6D9"></div><div class="bd"><div class="av" style="background:var(--verm)">✱</div><div class="l1"></div><div class="l2">Travel · Jagdalpur</div><div class="bt"><i class="k">Connect</i><i>View</i></div></div></div>
+        </div>
+      </div>
+      <div class="cta-row" style="display:flex;flex-wrap:wrap;gap:12px;margin-top:26px">
+        <button class="btn lime" type="button" data-open="apply">Apply to join the network</button>
+        <a class="btn" id="dirLink" href="/creators">Browse creators</a>
+      </div>
+    </div>
+  </div>
+  <div class="cats" id="catLinks" aria-label="Browse by category"></div>
+</div></section>
+
+<!-- WHAT YOU GET -->
+<section id="everything"><div class="wrap">
+  <div class="sec-head"><span class="mono">What you get</span><h2>Your creator work, in one place.</h2><p class="lead">Not just a link in bio. A professional profile, a creator network and a business workspace, built for how creators in India work. Free to join.</p></div>
+  <div class="stack" id="stack">
+    <div class="groupname">Get discovered</div>
+    <div class="ft g1" data-key="profile"><div class="ic" aria-hidden="true">✱</div><h3>Creator profile</h3><p>Your page at creator.grovyn.in, ready for your Instagram bio and WhatsApp.</p></div>
+    <div class="ft g1" data-key="portfolio"><div class="ic" aria-hidden="true">▦</div><h3>Portfolio and best work</h3><p>Feature your strongest Reels, videos and photos, in the order you choose.</p></div>
+    <div class="ft g1" data-key="mediakit"><div class="ic" aria-hidden="true">⬇</div><h3>Media kit PDF</h3><p>Built from your profile. Download and send it to any brand.</p></div>
+    <div class="ft g1" data-key="directory"><div class="ic" aria-hidden="true">⌕</div><h3>Directory listing</h3><p>Brands and creators find you by category, city and language.</p></div>
+
+    <div class="groupname">Grow your network</div>
+    <div class="ft g2" data-key="discover"><div class="ic" aria-hidden="true">◎</div><h3>Discover creators</h3><p>Find creative people across Chhattisgarh and India for your next project.</p></div>
+    <div class="ft g2" data-key="connections"><div class="ic" aria-hidden="true">⇄</div><h3>Connections</h3><p>Save creators and build your professional circle.</p></div>
+    <div class="ft g2" data-key="collabs"><div class="ic" aria-hidden="true">✦</div><h3>Collaboration requests</h3><p>Share a collab idea with another creator, and track it when they say yes.</p></div>
+    <div class="ft g2" data-key="enquiries"><div class="ic" aria-hidden="true">✉</div><h3>Brand enquiries</h3><p>Enquiries reviewed by our team reach your workspace. You decide.</p></div>
+
+    <div class="groupname">Run your business</div>
+    <div class="ft g3" data-key="today"><div class="ic" aria-hidden="true">☀</div><h3>Today dashboard</h3><p>Replies, deadlines and payments that need you, in one list.</p></div>
+    <div class="ft g3" data-key="deals"><div class="ic" aria-hidden="true">↗</div><h3>Deals and brands</h3><p>Keep track of brand enquiries, conversations and follow-up reminders in one place.</p></div>
+    <div class="ft g3" data-key="work"><div class="ic" aria-hidden="true">☑</div><h3>Collaborations</h3><p>Briefs, deliverables, revision rounds, publish dates and usage rights.</p></div>
+    <div class="ft g3" data-key="money"><div class="ic" aria-hidden="true">₹</div><h3>Invoices and payments</h3><p>Create invoices, record part-payments and send polite reminders.</p></div>
+    <div class="ft g3" data-key="planner"><div class="ic" aria-hidden="true">▤</div><h3>Content planner</h3><p>Plan ideas and posting dates alongside your brand work.</p></div>
+    <div class="ft g3" data-key="insights"><div class="ic" aria-hidden="true">▲</div><h3>Profile insights</h3><p>Real profile views and shares. No borrowed or estimated numbers.</p></div>
+    <div class="ft g3" data-key="safety"><div class="ic" aria-hidden="true">⛨</div><h3>Report and block</h3><p>Report suspicious enquiries and block anyone who isn't genuine.</p></div>
+    <div class="ft g3" data-key="instagramAutomation"><div class="ic" aria-hidden="true">↻</div><h3>Instagram Automations</h3><p>Spend less time on repetitive Instagram tasks. Automate parts of your creator workflow and manage interactions more efficiently.</p></div>
+    <div class="ft g3" data-key="opportunities"><div class="ic" aria-hidden="true">★</div><h3>Opportunities</h3><p>Discover relevant brand opportunities matched to your category and location.</p></div>
+  </div>
+  <p class="stack-note">New features reach founding creators first. Grovyn keeps your money records; it does not move money.</p>
+</div></section>
+
+<!-- CREATOR WORKSPACE PREVIEW -->
+<section style="padding-top:0" id="preview"><div class="wrap split">
+  <div>
+    <span class="mono" style="color:var(--verm)">Your workspace</span>
+    <h2 style="margin-top:10px">Open Grovyn. Know what needs you today.</h2>
+    <p class="lead" style="margin-top:14px">Which brand needs a reply. Which Reel is due. Which payment is pending. Which creator wants to collaborate. Your profile, deals, money and plans sit right alongside.</p>
+    <div class="cta-row" style="display:flex;gap:12px;flex-wrap:wrap;margin-top:22px"><button class="btn pri" type="button" data-open="apply">Apply for your free creator profile</button></div>
+  </div>
+
+  <div class="wp" role="region" aria-roledescription="carousel" aria-label="Creator workspace preview">
+    <div class="wp-viewport" id="wpTrack" tabindex="0" aria-label="Workspace preview slides. Use the left and right arrow keys to move between slides.">
+
+      <div class="wp-slide" role="group" aria-roledescription="slide" aria-label="1 of 5: Today dashboard" data-title="Today dashboard">
+        <img class="wp-shot" src="assets/preview-today.png" alt="Grovyn Today dashboard with sample data" hidden>
+        <div class="mock">
+          <span class="note">Illustration · sample</span>
+          <p class="mono wp-head">Today</p>
+          <div class="mrow"><span class="w r">Overdue</span><span class="pl r">Payment</span><span>Café invoice · send reminder</span></div>
+          <div class="mrow"><span class="w">Today</span><span class="pl y">Reply</span><span>New brand enquiry · restaurant launch</span></div>
+          <div class="mrow"><span class="w">Today</span><span class="pl b">Collab</span><span>A photographer wants to shoot together</span></div>
+          <div class="mrow"><span class="w">Thu</span><span class="pl">Deliverable</span><span>Reel 2 · revision 1 of 2</span></div>
+          <div class="mrow"><span class="w">Sat</span><span class="pl g">Publish</span><span>Approved Reel goes live</span></div>
+        </div>
+      </div>
+
+      <div class="wp-slide" role="group" aria-roledescription="slide" aria-label="2 of 5: Creator profile" data-title="Creator profile">
+        <img class="wp-shot" src="assets/preview-profile.png" alt="Grovyn creator profile with sample data" hidden>
+        <div class="mock">
+          <span class="note">Illustration · sample</span>
+          <p class="mono wp-head">Your profile</p>
+          <div class="pv-head"><div class="pv-av">✱</div><div><b>Your name</b><div class="pv-sub">Food creator · Raipur</div></div></div>
+          <p style="font-size:.9rem;color:var(--ink2);margin:10px 0 6px">Home-style recipes and street food stories.</p>
+          <p class="mono" style="font-size:.64rem;margin:0">Featured work</p>
+          <div class="pv-work"><span style="background-color:#FFD3C5">Reel</span><span style="background-color:#DCE0FF">Video</span><span style="background-color:var(--lime)">Photos</span></div>
+          <div class="pv-actions"><span class="pl g">Media kit PDF</span><span class="pl">Share profile</span><span class="pl b">Connect</span></div>
+        </div>
+      </div>
+
+      <div class="wp-slide" role="group" aria-roledescription="slide" aria-label="3 of 5: Brand deals" data-title="Brand deals">
+        <img class="wp-shot" src="assets/preview-deals.png" alt="Grovyn brand deals with sample data" hidden>
+        <div class="mock">
+          <span class="note">Illustration · sample</span>
+          <p class="mono wp-head">Deals</p>
+          <div class="mrow"><span class="w wide">Talking</span><span class="pl y">Follow up today</span><span>Café · menu launch</span></div>
+          <div class="mrow"><span class="w wide">Negotiating</span><span class="pl b">Brief received</span><span>Hotel · weekend stay</span></div>
+          <div class="mrow"><span class="w wide">Won</span><span class="pl g">2 Reels + 3 Stories</span><span>Store · festive shoot</span></div>
+          <div class="mrow"><span class="w wide">Pitched</span><span class="pl">Reminder in 3 days</span><span>Fitness studio · opening</span></div>
+        </div>
+      </div>
+
+      <div class="wp-slide" role="group" aria-roledescription="slide" aria-label="4 of 5: Invoices and payments" data-title="Invoices and payments">
+        <img class="wp-shot" src="assets/preview-money.png" alt="Grovyn invoices and payments with sample data" hidden>
+        <div class="mock">
+          <span class="note">Illustration · sample</span>
+          <p class="mono wp-head">Money</p>
+          <div class="mrow"><span class="w r">Overdue</span><span class="pl r">₹3,500 balance</span><span>Events company · part-paid</span></div>
+          <div class="mrow"><span class="w">Due</span><span class="pl y">₹12,000</span><span>Café · due in 5 days</span></div>
+          <div class="mrow"><span class="w">Paid</span><span class="pl g">₹4,000</span><span>Bakery · received via UPI</span></div>
+          <div class="wp-total"><span>Outstanding ₹15,500</span><span>Received this month ₹4,000</span></div>
+        </div>
+      </div>
+
+      <div class="wp-slide" role="group" aria-roledescription="slide" aria-label="5 of 5: Content planner" data-title="Content planner">
+        <img class="wp-shot" src="assets/preview-planner.png" alt="Grovyn content planner with sample data" hidden>
+        <div class="mock">
+          <span class="note">Illustration · sample</span>
+          <p class="mono wp-head">Content planner</p>
+          <div class="mrow"><span class="w">Mon</span><span class="pl">Idea</span><span>Monsoon recipe series</span></div>
+          <div class="mrow"><span class="w">Wed</span><span class="pl y">Drafting</span><span>Street food walk script</span></div>
+          <div class="mrow"><span class="w">Fri</span><span class="pl b">Brand</span><span>Café Reel · publish</span></div>
+          <div class="mrow"><span class="w">Sat</span><span class="pl g">Scheduled</span><span>Weekend vlog</span></div>
+        </div>
+      </div>
+
+    </div>
+    <div class="wp-nav">
+      <button class="wp-arrow" type="button" id="wpPrev" aria-label="Previous slide" aria-controls="wpTrack">←</button>
+      <div class="wp-mid"><span class="wp-cap" id="wpCap" aria-hidden="true">Today dashboard</span><div class="wp-dots" id="wpDots" role="group" aria-label="Choose a slide"></div></div>
+      <button class="wp-arrow" type="button" id="wpNext" aria-label="Next slide" aria-controls="wpTrack">→</button>
+    </div>
+    <p class="wp-fine">Preview with sample data.</p>
+    <p class="sr-only" id="wpStatus" aria-live="polite"></p>
+  </div>
+</div></section>
+
+<!-- BRANDS -->
+<section class="brands" id="brands"><div class="wrap">
+  <div class="sec-head"><span class="mono">For brands and businesses</span><h2>Find the right creators for your brand.</h2><p class="lead">Restaurants, cafés, hotels, stores, events and agencies: browse creators by category, city and language, or tell us what you need and we'll suggest creators who fit.</p></div>
+  <div class="offer">
+    <div class="oc"><div class="big">₹0</div><h3>Browse free</h3><p>See creators' work, services and what each creator is open to.</p></div>
+    <div class="oc"><div class="big">1 form</div><h3>Post your requirement</h3><p>Tell us what you need once. Our team reviews it and suggests creators who match.</p></div>
+    <div class="oc"><div class="big">Your call</div><h3>Work directly</h3><p>Interested creators accept your enquiry. Then you agree terms and work together directly.</p></div>
+  </div>
+  <div class="cta-row" style="display:flex;flex-wrap:wrap;gap:12px;margin-top:30px">
+    <button class="btn lime" type="button" data-open="brand">Post your requirement free</button>
+    <a class="btn" id="dirLink2" href="/creators">Browse creators</a>
+  </div>
+  <p class="fine">Browsing and posting a requirement are free at launch. No account needed. Creators' contact details are shared only after they accept.</p>
+</div></section>
+
+<!-- HOW IT WORKS -->
+<section id="how"><div class="wrap">
+  <div class="sec-head"><span class="mono">How to join</span><h2>Two minutes to apply. Your journey starts here.</h2></div>
+  <div class="steps">
+    <div class="step"><h3>Apply in 2 minutes</h3><p>Share your name, email, category and a link to your work. You'll receive a reference number.</p></div>
+    <div class="step"><h3>A person reviews your application</h3><p>Our team reviews every application before your profile goes public. This is a profile review, not identity verification.</p></div>
+    <div class="step"><h3>Go live and get discovered</h3><p>Once approved, build your profile, appear in the directory, share your link and start using your workspace.</p></div>
+  </div>
+</div></section>
+
+<!-- FOUNDING -->
+<section class="founding"><div class="wrap">
+  <div class="sec-head"><span class="mono">Founding Creator batch</span><h2>Be one of the first creators on Grovyn.</h2><p class="lead" style="color:var(--ink2)">We're building with creators in Raipur, Bhilai and Durg first. Creators from anywhere in India can join the founding batch.</p></div>
+  <div class="fgrid">
+    <div class="fcard"><h3>Founding Creator badge</h3><p>A dated badge on your profile that shows you were here from the start.</p></div>
+    <div class="fcard"><h3>Free profile setup</h3><p>We help you build your profile and media kit, in person or on a call.</p></div>
+    <div class="fcard"><h3>First access</h3><p>New features reach founding creators before anyone else.</p></div>
+    <div class="fcard"><h3>Shape what we build</h3><p>A direct line to the team. Your feedback decides what comes next.</p></div>
+  </div>
+  <div class="cta-row" style="display:flex;flex-wrap:wrap;gap:12px;margin-top:28px"><button class="btn pri" type="button" data-open="apply">Join the founding batch</button></div>
+</div></section>
+
+<!-- TRUST -->
+<section><div class="wrap">
+  <div class="sec-head"><span class="mono">Our promises</span><h2>Built on trust, not tricks.</h2></div>
+  <div class="trust">
+    <div class="tcard"><h3>Reviewed by a person</h3><p>Every application is reviewed by our team before a profile goes public. That's a profile review, not identity verification or social-account verification. Numbers you share are marked self-reported, with a date.</p></div>
+    <div class="tcard"><h3>Your data stays yours</h3><p>Your phone, email, invoices and deals are never public and never sold. Export your records any time.</p></div>
+    <div class="tcard"><h3>No cut of your own work</h3><p>We never take a commission on deals you bring in yourself. Any future fee will be shown before you agree to it.</p></div>
+  </div>
+</div></section>
+
+<!-- FAQ (keep in sync with the FAQPage JSON-LD in <head>) -->
+<section class="faq" id="faq" style="padding-top:0"><div class="wrap">
+  <div class="sec-head"><span class="mono">Questions</span><h2>Seedhe sawaal. Seedhe jawaab.</h2></div>
+  <details><summary>What is Grovyn?</summary><p>Grovyn is a professional network and workspace for creators. You can showcase your work, connect with fellow creators, get discovered by brands and manage your collaborations, deliverables and payment records in one place. Grovyn is starting in Chhattisgarh and is open to creators across India.</p></details>
+  <details><summary>Who can join Grovyn?</summary><p>Creators, photographers, filmmakers, editors, musicians, artists, educators and other creative professionals aged 18 or over. You can join from anywhere in India, and creators outside India are welcome to apply. There is no minimum follower count.</p></details>
+  <details><summary>Why is Grovyn starting in Chhattisgarh?</summary><p>We're building the network city by city, with real creators, so it stays genuine and useful. Chhattisgarh is where we start, not where we stop.</p></details>
+  <details><summary>Is Grovyn free?</summary><p>Joining is free. At launch, your profile, directory listing, network and core workspace are free. If we add optional paid features later, prices will be shown clearly before you choose them.</p></details>
+  <details><summary>Do I have to connect my Instagram account?</summary><p>No. You can add your Instagram handle or any other link to your work. Grovyn never asks for your social media password.</p></details>
+  <details><summary>Will brands see my phone number or email?</summary><p>No. Brands and other creators never see your contact details unless you choose to share them, for example after accepting an enquiry.</p></details>
+  <details><summary>How do brand enquiries work?</summary><p>A brand sends a requirement. The Grovyn team reviews it, then shares it with creators who match. You decide whether to accept.</p></details>
+  <details><summary>Does Grovyn verify my identity, followers or views?</summary><p>Not at launch. Every application is reviewed by a person, but that is a profile review, not identity verification or social-account verification. Numbers you add are shown as self-reported, with the date you added them.</p></details>
+  <details><summary>Does Grovyn handle payments between brands and creators?</summary><p>Not at launch. Brands pay creators directly. Grovyn helps you create invoices and keep track of what's paid and what's due.</p></details>
+  <details><summary>Is Grovyn a government or awards initiative?</summary><p>No. Grovyn is an independent platform. It is not run by or affiliated with any government body, political party or awards programme.</p></details>
+</div></section>
+
+<!-- FINAL CTA -->
+<section class="final"><div class="wrap">
+  <h2>Chhattisgarh ke creators,<br>ab ek network par.</h2>
+  <p class="lead">Starting in Chhattisgarh, open to creators across India. Apply for your free profile and join the founding batch.</p>
+  <div class="cta-row">
+    <button class="btn lime" type="button" data-open="apply">Apply for your free creator profile</button>
+    <button class="btn" type="button" data-open="brand">I'm a brand</button>
+  </div>
+</div></section>
+</main>
+
+<footer><div class="wrap">
+  <div><div class="stmt">Your talent deserves to be discovered.</div><p style="margin-top:10px;color:var(--mut)">A professional network and workspace for creators. Starting in Chhattisgarh, open to creators across India.</p></div>
+  <div class="col"><b>Grovyn</b><a href="#network">Creator network</a><a href="#everything">What you get</a><a href="#brands">For brands</a><a href="#faq">FAQ</a></div>
+  <div class="col">
+    <b>Contact</b>
+    <a href="mailto:contact@grovyn.in">contact@grovyn.in</a>
+    <b style="margin-top:10px">Follow Grovyn</b>
+    <!-- Founder: confirm these three URLs are Grovyn's official accounts before publishing. -->
+    <div class="social">
+      <a href="https://www.linkedin.com/company/grovyn" target="_blank" rel="noopener noreferrer" aria-label="Grovyn on LinkedIn (opens in a new tab)"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M4.98 3.5a2.5 2.5 0 1 1 0 5 2.5 2.5 0 0 1 0-5zM3 9.5h4V21H3zM9.5 9.5h3.8v1.6h.06c.53-1 1.83-2.06 3.77-2.06 4.03 0 4.77 2.65 4.77 6.1V21h-4v-5.1c0-1.22-.02-2.78-1.7-2.78-1.7 0-1.96 1.33-1.96 2.7V21h-4z"/></svg>LinkedIn</a>
+      <a href="https://www.instagram.com/grovyn" target="_blank" rel="noopener noreferrer" aria-label="Grovyn on Instagram (opens in a new tab)"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r="1" fill="currentColor" stroke="none"/></svg>Instagram</a>
+      <a href="https://x.com/grovyn" target="_blank" rel="noopener noreferrer" aria-label="Grovyn on X, formerly Twitter (opens in a new tab)"><svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M18.9 2H22l-7.2 8.2L23 22h-6.6l-5.2-6.8L5.3 22H2.2l7.7-8.8L1.8 2h6.8l4.7 6.2zm-1.2 18h1.8L7.4 3.9H5.5z"/></svg>X (Twitter)</a>
+    </div>
+  </div>
+  <div class="legal"><span>© <span id="yr"></span> Grovyn. Independent platform; not affiliated with any government body.</span><span><a id="privacyLink" href="/privacy">Privacy</a> · <a id="termsLink" href="/terms">Terms</a> <button class="fstar" type="button" id="eggStar2" aria-describedby="egg2" aria-label="A small surprise">✱<span class="egg" id="egg2" role="tooltip" hidden lang="hne">छत्तीसगढ़िया सबले बढ़िया!</span></button></span></div>
+</div></footer>
+
+<!-- Creator application: minimal required fields -->
+<dialog id="applyDlg" aria-labelledby="applyTitle">
+  <form id="applyForm" novalidate>
+    <div class="mh"><h2 id="applyTitle">Apply for your free creator profile</h2><button class="x" type="button" data-close aria-label="Close">×</button></div>
+    <div class="mb">
+      <div class="prog" aria-hidden="true"><span class="on" id="p1"></span><span id="p2"></span></div>
+      <p class="mono" id="stepLabel" style="margin-bottom:14px">Step 01 of 02 · About you</p>
+      <div id="applyAlert" role="alert"></div>
+      <div id="stepA">
+        <div class="field"><label for="a_name">Full name</label><input class="in" id="a_name" name="fullName" autocomplete="name" required><div class="err" id="a_name_e"></div></div>
+        <div class="field"><label for="a_email">Email</label><input class="in" id="a_email" name="email" type="email" autocomplete="email" required><div class="hint">We'll send your reference number and next steps here. Never shown publicly.</div><div class="err" id="a_email_e"></div></div>
+        <div class="field"><label for="a_cat">What do you mainly create?</label><select class="in" id="a_cat" name="category" required></select><div class="err" id="a_cat_e"></div></div>
+      </div>
+      <div id="stepB" hidden>
+        <div class="two">
+          <div class="field"><label for="a_loc">Where are you based?</label><select class="in" id="a_loc" name="location" required></select><div class="err" id="a_loc_e"></div></div>
+          <div class="field"><label for="a_city">City or town <small>(optional)</small></label><input class="in" id="a_city" name="city" autocomplete="address-level2"><div class="err" id="a_city_e"></div></div>
+        </div>
+        <div class="field"><label for="a_ig">Instagram handle <small>(or add another link below)</small></label><input class="in" id="a_ig" name="instagram" placeholder="@yourhandle" autocomplete="off"><div class="err" id="a_ig_e"></div></div>
+        <div class="field"><label for="a_link">Another link to your work <small>(YouTube, portfolio, website)</small></label><input class="in" id="a_link" name="otherLink" type="url" placeholder="https://"><div class="hint">We review your work, so please add at least one link. No password needed, ever.</div><div class="err" id="a_link_e"></div></div>
+        <div class="field"><label for="a_intro">A line about what you make <small>(optional)</small></label><textarea class="in" id="a_intro" name="intro" maxlength="300"></textarea><div class="hint"><span id="introCount">0</span>/300</div><div class="err" id="a_intro_e"></div></div>
+        <div class="field"><label for="a_phone">Phone <small>(optional, never public)</small></label><input class="in" id="a_phone" name="phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="10-digit mobile number"><div class="err" id="a_phone_e"></div></div>
+        <label class="check"><input type="checkbox" id="a_age" name="ageConfirmed"> I am 18 or older.</label><div class="err" id="a_age_e"></div>
+        <label class="check"><input type="checkbox" id="a_consent" name="consent"> I agree that Grovyn may store and review my application as described in the <a href="/privacy" class="privacyInline" target="_blank" rel="noopener">privacy policy</a>.</label><div class="err" id="a_consent_e"></div>
+        <div class="hp" aria-hidden="true"><label for="a_hp">Website</label><input id="a_hp" name="website_hp" tabindex="-1" autocomplete="off"></div>
+      </div>
+      <div id="applyDone" hidden></div>
+    </div>
+    <div class="mf" id="applyFoot">
+      <button class="btn sm" type="button" id="applyBack" hidden>Back</button>
+      <span></span>
+      <button class="btn pri" type="button" id="applyNext">Continue</button>
+      <button class="btn pri" type="submit" id="applySubmit" hidden>Submit application</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- Brand requirement -->
+<dialog id="brandDlg" aria-labelledby="brandTitle">
+  <form id="brandForm" novalidate>
+    <div class="mh"><h2 id="brandTitle">Post your requirement</h2><button class="x" type="button" data-close aria-label="Close">×</button></div>
+    <div class="mb">
+      <p style="color:var(--ink2)">Free at launch. Tell us what you need. Our team reviews it and shares it with creators who match. They choose whether to accept.</p>
+      <div id="brandAlert" role="alert"></div>
+      <div id="brandFields">
+        <div class="two">
+          <div class="field"><label for="b_name">Your name</label><input class="in" id="b_name" name="name" autocomplete="name" required><div class="err" id="b_name_e"></div></div>
+          <div class="field"><label for="b_company">Business or brand</label><input class="in" id="b_company" name="company" autocomplete="organization" required><div class="err" id="b_company_e"></div></div>
+          <div class="field"><label for="b_email">Work email</label><input class="in" id="b_email" name="email" type="email" autocomplete="email" required><div class="err" id="b_email_e"></div></div>
+          <div class="field"><label for="b_phone">Phone <small>(optional)</small></label><input class="in" id="b_phone" name="phone" type="tel" inputmode="tel" autocomplete="tel"><div class="err" id="b_phone_e"></div></div>
+          <div class="field"><label for="b_web">Website or Instagram <small>(optional)</small></label><input class="in" id="b_web" name="website" placeholder="https:// or @handle"></div>
+          <div class="field"><label for="b_city">City</label><input class="in" id="b_city" name="city" autocomplete="address-level2" required><div class="err" id="b_city_e"></div></div>
+          <div class="field"><label for="b_ind">Your industry</label><select class="in" id="b_ind" name="industry" required></select><div class="err" id="b_ind_e"></div></div>
+          <div class="field"><label for="b_cat">Creators you need</label><select class="in" id="b_cat" name="creatorCategory" required></select><div class="err" id="b_cat_e"></div></div>
+          <div class="field"><label for="b_budget">Budget</label><select class="in" id="b_budget" name="budget" required></select><div class="err" id="b_budget_e"></div></div>
+          <div class="field"><label for="b_time">When</label><select class="in" id="b_time" name="timeline" required></select><div class="err" id="b_time_e"></div></div>
+        </div>
+        <div class="field"><label for="b_msg">What do you need?</label><textarea class="in" id="b_msg" name="message" maxlength="1500" placeholder="e.g. 2 Reels showing our new menu, shot at our Raipur outlet." required></textarea><div class="err" id="b_msg_e"></div></div>
+        <label class="check"><input type="checkbox" id="b_consent" name="consent"> I agree that Grovyn may contact me about this requirement and share it with suitable creators.</label><div class="err" id="b_consent_e"></div>
+        <div class="hp" aria-hidden="true"><label for="b_hp">Website URL</label><input id="b_hp" name="website_hp" tabindex="-1" autocomplete="off"></div>
+      </div>
+      <div id="brandDone" hidden></div>
+    </div>
+    <div class="mf" id="brandFoot"><span class="fine" style="margin:0">No account needed.</span><button class="btn pri" type="submit" id="brandSubmit">Send requirement</button></div>
+  </form>
+</dialog>
+
+<noscript><p style="text-align:center;padding:12px">Forms need JavaScript. Please enable it, or email us at <a href="mailto:contact@grovyn.in">contact@grovyn.in</a>.</p></noscript>
+
+<script>
+(() => {
+'use strict';
+
+/* ================= CONFIG: fill before going live ================= */
+const CONFIG = {
+  signInUrl: '/login',
+  directoryUrl: '/creators',
+  privacyUrl: '/privacy',
+  termsUrl: '/terms',
+  contactEmail: 'contact@grovyn.in',
+  endpoints: {
+    apply: '',                               // e.g. '/api/v1/creator-applications'
+    brand: ''                                // e.g. '/api/v1/brand-enquiries'
+  },
+  /* Only features listed here show the "Coming soon" badge.
+     Keys: profile, portfolio, mediakit, directory, discover, connections, collabs, enquiries,
+     today, deals, work, money, planner, insights, safety, instagramAutomation, opportunities */
+  comingSoon: ['instagramAutomation', 'opportunities'],
+  consentVersion: '2026-11-v1',
+  requestTimeoutMs: 15000
+};
+/* Must match the category labels seeded in the database exactly. */
+const CATEGORIES = ['Food and Culinary', 'Travel and Tourism', 'Photography', 'Film and Production', 'Videography', 'Fashion and Style', 'Beauty', 'Fitness and Wellness', 'Lifestyle', 'Music', 'Art and Illustration', 'Comedy and Entertainment', 'Education', 'Technology', 'Gaming', 'Business', 'Culture and Community', 'Other Creative Fields'];
+const CG_DISTRICTS = ['Balod', 'Baloda Bazar-Bhatapara', 'Balrampur-Ramanujganj', 'Bastar', 'Bemetara', 'Bijapur', 'Bilaspur', 'Dantewada', 'Dhamtari', 'Durg', 'Gariaband', 'Gaurela-Pendra-Marwahi', 'Janjgir-Champa', 'Jashpur', 'Kabirdham', 'Kanker', 'Khairagarh-Chhuikhadan-Gandai', 'Kondagaon', 'Korba', 'Koriya', 'Mahasamund', 'Manendragarh-Chirmiri-Bharatpur', 'Mohla-Manpur-Ambagarh Chowki', 'Mungeli', 'Narayanpur', 'Raigarh', 'Raipur', 'Rajnandgaon', 'Sakti', 'Sarangarh-Bilaigarh', 'Sukma', 'Surajpur', 'Surguja'];
+const FINDER_CITIES = ['Raipur', 'Bhilai', 'Durg', 'Bilaspur', 'Jagdalpur', 'Korba', 'Raigarh', 'Ambikapur', 'Rajnandgaon'];
+const INDUSTRIES = ['Restaurant or café', 'Hotel, travel or tourism', 'Fashion or retail', 'Beauty or wellness', 'Food or FMCG brand', 'Education', 'Events', 'Real estate', 'Agency', 'Other'];
+const BUDGETS = ['Under ₹25,000', '₹25,000 to ₹1,00,000', '₹1,00,000 to ₹5,00,000', 'Above ₹5,00,000', 'Barter or product exchange', 'Not sure yet'];
+const TIMELINES = ['This month', 'In 1 to 3 months', 'Later', 'Just exploring'];
+
+/* ================= Helpers ================= */
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
+const esc = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const uid = () => (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : 'id-' + Date.now() + '-' + Math.random().toString(16).slice(2);
+const fill = (sel, list, placeholder) => { sel.innerHTML = (placeholder != null ? '<option value="">' + esc(placeholder) + '</option>' : '') + list.map(x => '<option>' + esc(x) + '</option>').join(''); };
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+const reduceMotion = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : { matches: false };
+const dirUrl = params => {
+  const q = new URLSearchParams();
+  Object.keys(params).forEach(k => { if (params[k]) q.set(k, params[k]); });
+  const s = q.toString();
+  return CONFIG.directoryUrl + (s ? '?' + s : '');
+};
+
+/* ================= Static content ================= */
+$('#yr').textContent = new Date().getFullYear();
+$('#signInLink').href = CONFIG.signInUrl;
+$('#dirLink').href = CONFIG.directoryUrl;
+$('#dirLink2').href = CONFIG.directoryUrl;
+$('#privacyLink').href = CONFIG.privacyUrl;
+$('#termsLink').href = CONFIG.termsUrl;
+$$('.privacyInline').forEach(a => { a.href = CONFIG.privacyUrl; });
+
+/* Feature cards: duplicate-key check + Coming soon badges (driven only by CONFIG.comingSoon) */
+const SOON_BADGE = '<span class="soon-badge"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>Coming soon</span>';
+const seenKeys = {};
+$$('#stack .ft').forEach(el => {
+  const key = el.dataset.key;
+  if (seenKeys[key]) console.warn('Grovyn: duplicate feature card key "' + key + '"');
+  seenKeys[key] = true;
+  if (CONFIG.comingSoon.includes(key)) {
+    el.classList.add('is-soon');
+    el.insertAdjacentHTML('beforeend', SOON_BADGE);
+  }
+});
+CONFIG.comingSoon.forEach(k => { if (!seenKeys[k]) console.warn('Grovyn: comingSoon key "' + k + '" has no matching feature card'); });
+
+/* Hero images: if a photo is missing, keep the clean patterned frame. */
+$$('.frame img').forEach(img => {
+  const drop = () => img.remove();
+  if (img.complete && img.naturalWidth === 0) drop();
+  img.addEventListener('error', drop);
+});
+
+/* District ticker (decorative, duplicated for a seamless loop) */
+const items = CG_DISTRICTS.map(d => '<span>' + esc(d) + '</span>').join('');
+$('#track').innerHTML = items + items;
+
+/* Hero finder -> directory search */
+fill($('#fCat'), ['Any creator'].concat(CATEGORIES), null);
+fill($('#fCity'), ['Anywhere'].concat(FINDER_CITIES), null);
+$('#finder').addEventListener('submit', e => {
+  e.preventDefault();
+  const cat = $('#fCat').value;
+  const city = $('#fCity').value;
+  window.location.href = dirUrl({ cat: cat === 'Any creator' ? '' : cat, city: city === 'Anywhere' ? '' : city });
+});
+
+/* Category quick links */
+$('#catLinks').innerHTML = CATEGORIES.slice(0, 12).map(c => '<a href="' + esc(dirUrl({ cat: c })) + '">' + esc(c) + '</a>').join('');
+
+/* ================= Creator workspace preview slider ================= */
+(() => {
+  const track = $('#wpTrack');
+  if (!track) return;
+  const slides = $$('.wp-slide', track);
+  const dotsBox = $('#wpDots');
+  const prev = $('#wpPrev');
+  const next = $('#wpNext');
+  const cap = $('#wpCap');
+  const status = $('#wpStatus');
+  let idx = 0;
+
+  /* Real screenshots win when present; otherwise the labelled illustration stays. */
+  $$('.wp-shot', track).forEach(img => {
+    const illustration = img.nextElementSibling;
+    const useShot = () => { img.hidden = false; if (illustration) illustration.hidden = true; };
+    const drop = () => img.remove();
+    if (img.complete) { if (img.naturalWidth > 0) useShot(); else drop(); }
+    img.addEventListener('load', useShot);
+    img.addEventListener('error', drop);
+  });
+
+  dotsBox.innerHTML = slides.map((s, i) => '<button type="button" aria-label="Show slide ' + (i + 1) + ': ' + esc(s.dataset.title) + '"></button>').join('');
+  const dots = $$('button', dotsBox);
+
+  function update(announce) {
+    dots.forEach((b, i) => b.setAttribute('aria-current', i === idx ? 'true' : 'false'));
+    slides.forEach((s, i) => s.setAttribute('aria-hidden', i === idx ? 'false' : 'true'));
+    prev.disabled = idx === 0;
+    next.disabled = idx === slides.length - 1;
+    cap.textContent = slides[idx].dataset.title;
+    if (announce) status.textContent = 'Slide ' + (idx + 1) + ' of ' + slides.length + ': ' + slides[idx].dataset.title;
+  }
+  function goTo(i, smooth) {
+    idx = Math.max(0, Math.min(slides.length - 1, i));
+    track.scrollTo({ left: idx * track.clientWidth, behavior: smooth && !reduceMotion.matches ? 'smooth' : 'auto' });
+    update(true);
+  }
+  prev.addEventListener('click', () => goTo(idx - 1, true));
+  next.addEventListener('click', () => goTo(idx + 1, true));
+  dots.forEach((b, i) => b.addEventListener('click', () => goTo(i, true)));
+  track.addEventListener('keydown', e => {
+    if (e.key === 'ArrowRight') { e.preventDefault(); goTo(idx + 1, true); }
+    else if (e.key === 'ArrowLeft') { e.preventDefault(); goTo(idx - 1, true); }
+    else if (e.key === 'Home') { e.preventDefault(); goTo(0, true); }
+    else if (e.key === 'End') { e.preventDefault(); goTo(slides.length - 1, true); }
+  });
+  /* Swipe / trackpad scrolling keeps controls in sync */
+  let raf = 0;
+  track.addEventListener('scroll', () => {
+    cancelAnimationFrame(raf);
+    raf = requestAnimationFrame(() => {
+      const w = track.clientWidth || 1;
+      const i = Math.round(track.scrollLeft / w);
+      if (i !== idx && i >= 0 && i < slides.length) { idx = i; update(true); }
+    });
+  }, { passive: true });
+  let rt = 0;
+  window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => goTo(idx, false), 120); });
+  update(false);
+})();
+
+/* ================= Easter egg ================= */
+function setupEgg(btnId, tipId) {
+  const btn = $('#' + btnId);
+  const tip = $('#' + tipId);
+  if (!btn || !tip) return;
+  const show = () => { tip.hidden = false; };
+  const hide = () => { tip.hidden = true; };
+  btn.addEventListener('mouseenter', show);
+  btn.addEventListener('mouseleave', hide);
+  btn.addEventListener('focus', show);
+  btn.addEventListener('blur', hide);
+  btn.addEventListener('click', e => { e.stopPropagation(); tip.hidden = !tip.hidden; });
+  document.addEventListener('click', hide);
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') hide(); });
+}
+setupEgg('eggStar', 'egg1');
+setupEgg('eggStar2', 'egg2');
+
+/* ================= Dialogs ================= */
+const dialogs = { apply: $('#applyDlg'), brand: $('#brandDlg') };
+let lastFocus = null;
+function openDlg(name) {
+  const d = dialogs[name];
+  if (!d) return;
+  lastFocus = document.activeElement;
+  if (typeof d.showModal === 'function') d.showModal(); else d.setAttribute('open', '');
+  const first = d.querySelector('input:not([tabindex="-1"]), select, textarea');
+  if (first) setTimeout(() => first.focus(), 30);
+}
+$$('[data-open]').forEach(b => b.addEventListener('click', () => openDlg(b.dataset.open)));
+Object.values(dialogs).forEach(d => {
+  d.addEventListener('close', () => { if (lastFocus && lastFocus.focus) lastFocus.focus(); });
+  d.addEventListener('click', e => { if (e.target === d) d.close(); });
+  d.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', () => d.close()));
+});
+
+/* ================= Shared form helpers ================= */
+function setErr(id, msg) {
+  const input = $('#' + id);
+  const box = $('#' + id + '_e');
+  if (box) box.textContent = msg || '';
+  if (input) {
+    input.setAttribute('aria-invalid', msg ? 'true' : 'false');
+    if (msg) input.setAttribute('aria-describedby', id + '_e'); else input.removeAttribute('aria-describedby');
+  }
+  return !msg;
+}
+function alertBox(el, type, html) { el.innerHTML = html ? '<div class="alert ' + type + '">' + html + '</div>' : ''; }
+function notConnectedMessage() {
+  return 'This form isn\'t connected yet, so nothing was sent.' + (CONFIG.contactEmail ? ' Please email <a href="mailto:' + esc(CONFIG.contactEmail) + '">' + esc(CONFIG.contactEmail) + '</a> instead.' : ' Please try again later.');
+}
+async function postJSON(url, payload) {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), CONFIG.requestTimeoutMs);
+  try {
+    const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' }, body: JSON.stringify(payload), signal: ctrl.signal, credentials: 'same-origin' });
+    let data = {};
+    try { data = await res.json(); } catch (e) { data = {}; }
+    return { status: res.status, data };
+  } finally { clearTimeout(timer); }
+}
+/* Expected server error shape: { error: { code, fields: { fieldName: message } } }. Adjust to the real API. */
+function applyFieldErrors(data, map) {
+  const fields = data && data.error && data.error.fields;
+  if (!fields) return false;
+  let any = false;
+  Object.keys(fields).forEach(k => { if (map[k]) { setErr(map[k], String(fields[k])); any = true; } });
+  return any;
+}
+function normaliseInstagram(v) {
+  const s = v.trim();
+  if (!s) return '';
+  const m = s.match(/instagram\.com\/([A-Za-z0-9._]{1,30})/i);
+  if (m) return m[1].toLowerCase();
+  const h = s.replace(/^@/, '');
+  return /^[A-Za-z0-9._]{1,30}$/.test(h) ? h.toLowerCase() : null;
+}
+const validPhone = ph => !ph || /^(\+91)?[6-9]\d{9}$/.test(ph) || /^\+\d{8,15}$/.test(ph);
+
+/* ================= Creator application ================= */
+fill($('#a_cat'), CATEGORIES, 'Choose a category');
+fill($('#a_loc'), CG_DISTRICTS.map(d => d + ', Chhattisgarh').concat(['Elsewhere in India', 'Outside India']), 'Choose');
+const aForm = $('#applyForm');
+let aStep = 1;
+let aSubmissionId = uid();
+let aBusy = false;
+const intro = $('#a_intro');
+intro.addEventListener('input', () => { $('#introCount').textContent = intro.value.length; });
+
+function goStep(n) {
+  aStep = n;
+  $('#stepA').hidden = n !== 1;
+  $('#stepB').hidden = n !== 2;
+  $('#p2').classList.toggle('on', n === 2);
+  $('#stepLabel').textContent = n === 1 ? 'Step 01 of 02 · About you' : 'Step 02 of 02 · Your work';
+  $('#applyBack').hidden = n !== 2;
+  $('#applyNext').hidden = n !== 1;
+  $('#applySubmit').hidden = n !== 2;
+  setTimeout(() => (n === 1 ? $('#a_name') : $('#a_loc')).focus(), 30);
+}
+function validateA() {
+  let ok = true;
+  ok = setErr('a_name', $('#a_name').value.trim().length < 2 ? 'Please enter your full name.' : '') && ok;
+  ok = setErr('a_email', !EMAIL.test($('#a_email').value.trim()) ? 'Please enter a valid email address.' : '') && ok;
+  ok = setErr('a_cat', !$('#a_cat').value ? 'Please choose a category.' : '') && ok;
+  return ok;
+}
+function validateB() {
+  let ok = true;
+  ok = setErr('a_loc', !$('#a_loc').value ? 'Please choose where you are based.' : '') && ok;
+  const ig = normaliseInstagram($('#a_ig').value);
+  const link = $('#a_link').value.trim();
+  if (ig === null) ok = setErr('a_ig', 'That doesn\'t look like an Instagram handle. Use letters, numbers, dots or underscores.') && ok;
+  else setErr('a_ig', '');
+  if (link && !/^https?:\/\/\S+\.\S+/.test(link)) ok = setErr('a_link', 'Please enter a full link starting with https://') && ok;
+  else if (ig === '' && !link) ok = setErr('a_link', 'Please add your Instagram handle or one link to your work.') && ok;
+  else setErr('a_link', '');
+  ok = setErr('a_phone', !validPhone($('#a_phone').value.replace(/[\s-]/g, '')) ? 'Please enter a valid phone number, or leave it empty.' : '') && ok;
+  ok = setErr('a_age', !$('#a_age').checked ? 'Grovyn is currently open to creators aged 18 and over.' : '') && ok;
+  ok = setErr('a_consent', !$('#a_consent').checked ? 'Please agree so we can review your application.' : '') && ok;
+  return ok;
+}
+$('#applyNext').addEventListener('click', () => {
+  alertBox($('#applyAlert'));
+  if (validateA()) goStep(2);
+  else { const bad = $('#stepA [aria-invalid=true]'); if (bad) bad.focus(); }
+});
+$('#applyBack').addEventListener('click', () => goStep(1));
+aForm.addEventListener('keydown', e => { if (e.key === 'Enter' && aStep === 1 && e.target.tagName === 'INPUT') { e.preventDefault(); $('#applyNext').click(); } });
+
+aForm.addEventListener('submit', async e => {
+  e.preventDefault();
+  if (aBusy) return;
+  alertBox($('#applyAlert'));
+  if (!validateB()) { const bad = $('#stepB [aria-invalid=true]'); if (bad) bad.focus(); return; }
+  if ($('#a_hp').value) return; /* bot */
+  if (!CONFIG.endpoints.apply) { alertBox($('#applyAlert'), 'bad', notConnectedMessage()); return; }
+  const payload = {
+    submissionId: aSubmissionId,
+    fullName: $('#a_name').value.trim(),
+    email: $('#a_email').value.trim().toLowerCase(),
+    category: $('#a_cat').value,
+    location: $('#a_loc').value,
+    city: $('#a_city').value.trim() || null,
+    instagram: normaliseInstagram($('#a_ig').value) || null,
+    otherLink: $('#a_link').value.trim() || null,
+    intro: intro.value.trim() || null,
+    phone: $('#a_phone').value.replace(/[\s-]/g, '') || null,
+    ageConfirmed: true,
+    consentVersion: CONFIG.consentVersion,
+    website_hp: '',
+    source: 'landing'
+  };
+  aBusy = true;
+  const btn = $('#applySubmit');
+  btn.disabled = true;
+  btn.textContent = 'Submitting…';
+  try {
+    const { status, data } = await postJSON(CONFIG.endpoints.apply, payload);
+    if (status === 200 || status === 201) {
+      const ref = (data && (data.reference || data.applicationReference)) || '';
+      $('#stepB').hidden = true;
+      $('#applyFoot').hidden = true;
+      $('.prog', aForm).hidden = true;
+      $('#stepLabel').hidden = true;
+      $('#applyDone').hidden = false;
+      $('#applyDone').innerHTML = '<div class="alert good"><b>Application received. Thank you!</b></div>' +
+        (ref ? '<p>Your reference:</p><div class="ref">' + esc(ref) + '</div>' : '') +
+        '<p>We\'ve sent next steps to <b>' + esc(payload.email) + '</b>. Confirm your email, and a person from our team will review your application.</p><button class="btn pri" type="button" data-close>Done</button>';
+      $('#applyDone [data-close]').addEventListener('click', () => dialogs.apply.close());
+      aSubmissionId = uid();
+      return;
+    }
+    if (status === 409) { alertBox($('#applyAlert'), 'bad', 'You already have an application with this email. Check your inbox for the reference, or <a href="' + esc(CONFIG.signInUrl) + '">sign in</a> to see its status.'); return; }
+    if (status === 422) {
+      applyFieldErrors(data, { fullName: 'a_name', email: 'a_email', category: 'a_cat', location: 'a_loc', city: 'a_city', instagram: 'a_ig', otherLink: 'a_link', intro: 'a_intro', phone: 'a_phone' });
+      if ($('#stepA [aria-invalid=true]')) goStep(1);
+      alertBox($('#applyAlert'), 'bad', 'Please check the highlighted fields.');
+      return;
+    }
+    if (status === 429) { alertBox($('#applyAlert'), 'bad', 'Too many attempts. Please wait a few minutes and try again. Your details are still here.'); return; }
+    if (status === 503) { alertBox($('#applyAlert'), 'bad', 'Applications are paused for a short while. Your details are still here, so please try again later.'); return; }
+    alertBox($('#applyAlert'), 'bad', 'Something went wrong on our side. Your details are still here. Please try again.');
+  } catch (err) {
+    alertBox($('#applyAlert'), 'bad', 'We couldn\'t reach Grovyn. Check your connection and try again. Your details are still here.');
+  } finally {
+    aBusy = false;
+    btn.disabled = false;
+    btn.textContent = 'Submit application';
+  }
+});
+
+/* ================= Brand requirement ================= */
+fill($('#b_ind'), INDUSTRIES, 'Choose');
+fill($('#b_cat'), CATEGORIES.concat(['Not sure, please suggest']), 'Choose');
+fill($('#b_budget'), BUDGETS, 'Choose');
+fill($('#b_time'), TIMELINES, 'Choose');
+const bForm = $('#brandForm');
+let bSubmissionId = uid();
+let bBusy = false;
+function validateBrand() {
+  let ok = true;
+  ok = setErr('b_name', $('#b_name').value.trim().length < 2 ? 'Please enter your name.' : '') && ok;
+  ok = setErr('b_company', $('#b_company').value.trim().length < 2 ? 'Please enter your business or brand name.' : '') && ok;
+  ok = setErr('b_email', !EMAIL.test($('#b_email').value.trim()) ? 'Please enter a valid email address.' : '') && ok;
+  ok = setErr('b_phone', !validPhone($('#b_phone').value.replace(/[\s-]/g, '')) ? 'Please enter a valid phone number, or leave it empty.' : '') && ok;
+  ok = setErr('b_city', $('#b_city').value.trim().length < 2 ? 'Please enter your city.' : '') && ok;
+  ok = setErr('b_ind', !$('#b_ind').value ? 'Please choose your industry.' : '') && ok;
+  ok = setErr('b_cat', !$('#b_cat').value ? 'Please choose the creators you need.' : '') && ok;
+  ok = setErr('b_budget', !$('#b_budget').value ? 'Please choose a budget range.' : '') && ok;
+  ok = setErr('b_time', !$('#b_time').value ? 'Please choose when you need this.' : '') && ok;
+  ok = setErr('b_msg', $('#b_msg').value.trim().length < 20 ? 'Please describe what you need (at least 20 characters).' : '') && ok;
+  ok = setErr('b_consent', !$('#b_consent').checked ? 'Please agree so we can share your requirement with creators.' : '') && ok;
+  return ok;
+}
+bForm.addEventListener('submit', async e => {
+  e.preventDefault();
+  if (bBusy) return;
+  alertBox($('#brandAlert'));
+  if (!validateBrand()) { const bad = $('#brandFields [aria-invalid=true]'); if (bad) bad.focus(); return; }
+  if ($('#b_hp').value) return;
+  if (!CONFIG.endpoints.brand) { alertBox($('#brandAlert'), 'bad', notConnectedMessage()); return; }
+  const payload = {
+    submissionId: bSubmissionId,
+    name: $('#b_name').value.trim(),
+    company: $('#b_company').value.trim(),
+    email: $('#b_email').value.trim().toLowerCase(),
+    phone: $('#b_phone').value.replace(/[\s-]/g, '') || null,
+    website: $('#b_web').value.trim() || null,
+    city: $('#b_city').value.trim(),
+    industry: $('#b_ind').value,
+    creatorCategory: $('#b_cat').value,
+    budget: $('#b_budget').value,
+    timeline: $('#b_time').value,
+    message: $('#b_msg').value.trim(),
+    consentVersion: CONFIG.consentVersion,
+    website_hp: '',
+    source: 'landing'
+  };
+  bBusy = true;
+  const btn = $('#brandSubmit');
+  btn.disabled = true;
+  btn.textContent = 'Sending…';
+  try {
+    const { status, data } = await postJSON(CONFIG.endpoints.brand, payload);
+    if (status === 200 || status === 201) {
+      const ref = (data && (data.reference || data.enquiryReference)) || '';
+      $('#brandFields').hidden = true;
+      $('#brandFoot').hidden = true;
+      $('#brandDone').hidden = false;
+      $('#brandDone').innerHTML = '<div class="alert good"><b>Requirement received.</b></div>' + (ref ? '<p>Your reference:</p><div class="ref">' + esc(ref) + '</div>' : '') +
+        '<p>Our team will review it and reply to <b>' + esc(payload.email) + '</b>. Creators who match decide whether to accept, and contact details are shared once they do.</p><button class="btn pri" type="button" data-close>Done</button>';
+      $('#brandDone [data-close]').addEventListener('click', () => dialogs.brand.close());
+      bSubmissionId = uid();
+      return;
+    }
+    if (status === 409) { alertBox($('#brandAlert'), 'bad', 'We already received a similar requirement from this email in the last day. We\'ll be in touch soon.'); return; }
+    if (status === 422) {
+      applyFieldErrors(data, { name: 'b_name', company: 'b_company', email: 'b_email', phone: 'b_phone', city: 'b_city', industry: 'b_ind', creatorCategory: 'b_cat', budget: 'b_budget', timeline: 'b_time', message: 'b_msg' });
+      alertBox($('#brandAlert'), 'bad', 'Please check the highlighted fields.');
+      return;
+    }
+    if (status === 429) { alertBox($('#brandAlert'), 'bad', 'Too many attempts. Please wait a few minutes and try again.'); return; }
+    alertBox($('#brandAlert'), 'bad', 'Something went wrong on our side. Your details are still here. Please try again.');
+  } catch (err) {
+    alertBox($('#brandAlert'), 'bad', 'We couldn\'t reach Grovyn. Check your connection and try again. Your details are still here.');
+  } finally {
+    bBusy = false;
+    btn.disabled = false;
+    btn.textContent = 'Send requirement';
+  }
+});
+
+/* Reopening a completed form starts fresh. */
+dialogs.apply.addEventListener('close', () => {
+  if (!$('#applyDone').hidden) {
+    aForm.reset(); $('#introCount').textContent = '0';
+    $('#applyDone').hidden = true; $('#applyFoot').hidden = false; $('.prog', aForm).hidden = false; $('#stepLabel').hidden = false;
+    alertBox($('#applyAlert')); goStep(1);
+  }
+});
+dialogs.brand.addEventListener('close', () => {
+  if (!$('#brandDone').hidden) {
+    bForm.reset(); $('#brandDone').hidden = true; $('#brandFields').hidden = false; $('#brandFoot').hidden = false; alertBox($('#brandAlert'));
+  }
+});
+})();
+</script>
+</body>
+</html>

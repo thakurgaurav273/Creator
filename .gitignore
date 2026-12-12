@@ -1,0 +1,14 @@
+node_modules/
+dist/
+build/
+coverage/
+.turbo/
+*.tsbuildinfo
+.DS_Store
+*.log
+.env*
+!.env.example
+# Playwright output and screenshot-parity artifacts
+test-results/
+playwright-report/
+.parity/
