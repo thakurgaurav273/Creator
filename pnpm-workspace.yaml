@@ -2,3 +2,14 @@ packages:
   - apps/*
   - packages/*
   - tests/*
+# Dependency build scripts. esbuild needs its postinstall (platform binary check).
+# The others are optional native extras of testcontainers' Docker client and are not needed.
+allowBuilds:
+  cpu-features: false
+  esbuild: true
+  protobufjs: false
+  ssh2: false
+# tsx 4.23.16 (published 2026-12-12) is younger than pnpm's minimum release age, which fails `pnpm fetch` in
+# Docker builds. Keep every importer on 4.23.15 until it ages in.
+overrides:
+  tsx: 4.23.15

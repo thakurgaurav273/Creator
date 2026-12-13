@@ -11,7 +11,11 @@
     "lint": {
       "outputs": []
     },
-    "test": {
+    "test:unit": {
+      "outputs": []
+    },
+    "test:integration": {
+      "cache": false,
       "outputs": []
     },
     "dev": {

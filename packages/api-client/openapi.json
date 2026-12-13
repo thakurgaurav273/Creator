@@ -1,0 +1,1260 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Grovyn API",
+    "version": "0.1.0",
+    "description": "The professional network and business workspace for creators. Errors use the envelope `{ error: { code, message, fields?, requestId } }`; codes are listed in docs/ERRORS.md."
+  },
+  "servers": [
+    {
+      "url": "/"
+    }
+  ],
+  "paths": {
+    "/healthz": {
+      "get": {
+        "operationId": "getHealth",
+        "summary": "Liveness: the process is up. Does not touch the database.",
+        "tags": [
+          "System"
+        ],
+        "responses": {
+          "200": {
+            "description": "Process is running",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Something went wrong on our side. Please try again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/readyz": {
+      "get": {
+        "operationId": "getReadiness",
+        "summary": "Readiness: the database answers and no migration is pending (BUILD_SPEC §20).",
+        "tags": [
+          "System"
+        ],
+        "responses": {
+          "200": {
+            "description": "Ready to serve traffic",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReadinessResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Something went wrong on our side. Please try again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Not ready; `checks` says why",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReadinessResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/public/reference": {
+      "get": {
+        "operationId": "getPublicReference",
+        "summary": "Reference lists for forms and directory filters (categories, locations, languages, …).",
+        "tags": [
+          "Public"
+        ],
+        "responses": {
+          "200": {
+            "description": "Reference lists. Supports If-None-Match (ETag).",
+            "headers": {
+              "ETag": {
+                "description": "Weak entity tag of the body",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReferenceResponse"
+                }
+              }
+            }
+          },
+          "304": {
+            "description": "Not modified (If-None-Match matched)"
+          },
+          "500": {
+            "description": "Something went wrong on our side. Please try again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/openapi.json": {
+      "get": {
+        "operationId": "getOpenApi",
+        "summary": "This OpenAPI 3.1 document.",
+        "tags": [
+          "System"
+        ],
+        "responses": {
+          "200": {
+            "description": "OpenAPI document (JSON)"
+          },
+          "500": {
+            "description": "Something went wrong on our side. Please try again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/feed": {
+      "get": {
+        "operationId": "outOfScope_feed_get",
+        "summary": "Public feed: out of scope at launch",
+        "tags": [
+          "Out of scope"
+        ],
+        "responses": {
+          "501": {
+            "description": "This feature is not part of Grovyn yet. (code OUT_OF_SCOPE)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "outOfScope_feed_post",
+        "summary": "Public feed: out of scope at launch",
+        "tags": [
+          "Out of scope"
+        ],
+        "responses": {
+          "501": {
+            "description": "This feature is not part of Grovyn yet. (code OUT_OF_SCOPE)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "operationId": "outOfScope_feed_put",
+        "summary": "Public feed: out of scope at launch",
+        "tags": [
+          "Out of scope"
+        ],
+        "responses": {
+          "501": {
+            "description": "This feature is not part of Grovyn yet. (code OUT_OF_SCOPE)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "operationId": "outOfScope_feed_patch",
+        "summary": "Public feed: out of scope at launch",
+        "tags": [
+          "Out of scope"
+        ],
+        "responses": {
+          "501": {
+            "description": "This feature is not part of Grovyn yet. (code OUT_OF_SCOPE)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "outOfScope_feed_delete",
+        "summary": "Public feed: out of scope at launch",
+        "tags": [
+          "Out of scope"
+        ],
+        "responses": {
+          "501": {
+            "description": "This feature is not part of Grovyn yet. (code OUT_OF_SCOPE)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/messages": {
+      "get": {
+        "operationId": "outOfScope_messages_get",
+        "summary": "Messaging: out of scope at launch",
+        "tags": [
+          "Out of scope"
+        ],
+        "responses": {
+          "501": {
+            "description": "This feature is not part of Grovyn yet. (code OUT_OF_SCOPE)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "outOfScope_messages_post",
+        "summary": "Messaging: out of scope at launch",
+        "tags": [
+          "Out of scope"
+        ],
+        "responses": {
+          "501": {
+            "description": "This feature is not part of Grovyn yet. (code OUT_OF_SCOPE)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "operationId": "outOfScope_messages_put",
+        "summary": "Messaging: out of scope at launch",
+        "tags": [
+          "Out of scope"
+        ],
+        "responses": {
+          "501": {
+            "description": "This feature is not part of Grovyn yet. (code OUT_OF_SCOPE)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "operationId": "outOfScope_messages_patch",
+        "summary": "Messaging: out of scope at launch",
+        "tags": [
+          "Out of scope"
+        ],
+        "responses": {
+          "501": {
+            "description": "This feature is not part of Grovyn yet. (code OUT_OF_SCOPE)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "outOfScope_messages_delete",
+        "summary": "Messaging: out of scope at launch",
+        "tags": [
+          "Out of scope"
+        ],
+        "responses": {
+          "501": {
+            "description": "This feature is not part of Grovyn yet. (code OUT_OF_SCOPE)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/ai": {
+      "get": {
+        "operationId": "outOfScope_ai_get",
+        "summary": "AI features: out of scope at launch",
+        "tags": [
+          "Out of scope"
+        ],
+        "responses": {
+          "501": {
+            "description": "This feature is not part of Grovyn yet. (code OUT_OF_SCOPE)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "outOfScope_ai_post",
+        "summary": "AI features: out of scope at launch",
+        "tags": [
+          "Out of scope"
+        ],
+        "responses": {
+          "501": {
+            "description": "This feature is not part of Grovyn yet. (code OUT_OF_SCOPE)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "operationId": "outOfScope_ai_put",
+        "summary": "AI features: out of scope at launch",
+        "tags": [
+          "Out of scope"
+        ],
+        "responses": {
+          "501": {
+            "description": "This feature is not part of Grovyn yet. (code OUT_OF_SCOPE)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "operationId": "outOfScope_ai_patch",
+        "summary": "AI features: out of scope at launch",
+        "tags": [
+          "Out of scope"
+        ],
+        "responses": {
+          "501": {
+            "description": "This feature is not part of Grovyn yet. (code OUT_OF_SCOPE)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "outOfScope_ai_delete",
+        "summary": "AI features: out of scope at launch",
+        "tags": [
+          "Out of scope"
+        ],
+        "responses": {
+          "501": {
+            "description": "This feature is not part of Grovyn yet. (code OUT_OF_SCOPE)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/payouts": {
+      "get": {
+        "operationId": "outOfScope_payouts_get",
+        "summary": "Payment settlement (Grovyn does not move money): out of scope at launch",
+        "tags": [
+          "Out of scope"
+        ],
+        "responses": {
+          "501": {
+            "description": "This feature is not part of Grovyn yet. (code OUT_OF_SCOPE)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "outOfScope_payouts_post",
+        "summary": "Payment settlement (Grovyn does not move money): out of scope at launch",
+        "tags": [
+          "Out of scope"
+        ],
+        "responses": {
+          "501": {
+            "description": "This feature is not part of Grovyn yet. (code OUT_OF_SCOPE)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "operationId": "outOfScope_payouts_put",
+        "summary": "Payment settlement (Grovyn does not move money): out of scope at launch",
+        "tags": [
+          "Out of scope"
+        ],
+        "responses": {
+          "501": {
+            "description": "This feature is not part of Grovyn yet. (code OUT_OF_SCOPE)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "operationId": "outOfScope_payouts_patch",
+        "summary": "Payment settlement (Grovyn does not move money): out of scope at launch",
+        "tags": [
+          "Out of scope"
+        ],
+        "responses": {
+          "501": {
+            "description": "This feature is not part of Grovyn yet. (code OUT_OF_SCOPE)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "outOfScope_payouts_delete",
+        "summary": "Payment settlement (Grovyn does not move money): out of scope at launch",
+        "tags": [
+          "Out of scope"
+        ],
+        "responses": {
+          "501": {
+            "description": "This feature is not part of Grovyn yet. (code OUT_OF_SCOPE)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/e-signatures": {
+      "get": {
+        "operationId": "outOfScope_e_signatures_get",
+        "summary": "E-signatures: out of scope at launch",
+        "tags": [
+          "Out of scope"
+        ],
+        "responses": {
+          "501": {
+            "description": "This feature is not part of Grovyn yet. (code OUT_OF_SCOPE)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "outOfScope_e_signatures_post",
+        "summary": "E-signatures: out of scope at launch",
+        "tags": [
+          "Out of scope"
+        ],
+        "responses": {
+          "501": {
+            "description": "This feature is not part of Grovyn yet. (code OUT_OF_SCOPE)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "operationId": "outOfScope_e_signatures_put",
+        "summary": "E-signatures: out of scope at launch",
+        "tags": [
+          "Out of scope"
+        ],
+        "responses": {
+          "501": {
+            "description": "This feature is not part of Grovyn yet. (code OUT_OF_SCOPE)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "operationId": "outOfScope_e_signatures_patch",
+        "summary": "E-signatures: out of scope at launch",
+        "tags": [
+          "Out of scope"
+        ],
+        "responses": {
+          "501": {
+            "description": "This feature is not part of Grovyn yet. (code OUT_OF_SCOPE)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "outOfScope_e_signatures_delete",
+        "summary": "E-signatures: out of scope at launch",
+        "tags": [
+          "Out of scope"
+        ],
+        "responses": {
+          "501": {
+            "description": "This feature is not part of Grovyn yet. (code OUT_OF_SCOPE)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/teams": {
+      "get": {
+        "operationId": "outOfScope_teams_get",
+        "summary": "Team accounts: out of scope at launch",
+        "tags": [
+          "Out of scope"
+        ],
+        "responses": {
+          "501": {
+            "description": "This feature is not part of Grovyn yet. (code OUT_OF_SCOPE)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "outOfScope_teams_post",
+        "summary": "Team accounts: out of scope at launch",
+        "tags": [
+          "Out of scope"
+        ],
+        "responses": {
+          "501": {
+            "description": "This feature is not part of Grovyn yet. (code OUT_OF_SCOPE)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "operationId": "outOfScope_teams_put",
+        "summary": "Team accounts: out of scope at launch",
+        "tags": [
+          "Out of scope"
+        ],
+        "responses": {
+          "501": {
+            "description": "This feature is not part of Grovyn yet. (code OUT_OF_SCOPE)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "operationId": "outOfScope_teams_patch",
+        "summary": "Team accounts: out of scope at launch",
+        "tags": [
+          "Out of scope"
+        ],
+        "responses": {
+          "501": {
+            "description": "This feature is not part of Grovyn yet. (code OUT_OF_SCOPE)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "outOfScope_teams_delete",
+        "summary": "Team accounts: out of scope at launch",
+        "tags": [
+          "Out of scope"
+        ],
+        "responses": {
+          "501": {
+            "description": "This feature is not part of Grovyn yet. (code OUT_OF_SCOPE)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/integrations": {
+      "get": {
+        "operationId": "outOfScope_integrations_get",
+        "summary": "Official social platform integrations: out of scope at launch",
+        "tags": [
+          "Out of scope"
+        ],
+        "responses": {
+          "501": {
+            "description": "This feature is not part of Grovyn yet. (code OUT_OF_SCOPE)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "outOfScope_integrations_post",
+        "summary": "Official social platform integrations: out of scope at launch",
+        "tags": [
+          "Out of scope"
+        ],
+        "responses": {
+          "501": {
+            "description": "This feature is not part of Grovyn yet. (code OUT_OF_SCOPE)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "operationId": "outOfScope_integrations_put",
+        "summary": "Official social platform integrations: out of scope at launch",
+        "tags": [
+          "Out of scope"
+        ],
+        "responses": {
+          "501": {
+            "description": "This feature is not part of Grovyn yet. (code OUT_OF_SCOPE)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "operationId": "outOfScope_integrations_patch",
+        "summary": "Official social platform integrations: out of scope at launch",
+        "tags": [
+          "Out of scope"
+        ],
+        "responses": {
+          "501": {
+            "description": "This feature is not part of Grovyn yet. (code OUT_OF_SCOPE)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "outOfScope_integrations_delete",
+        "summary": "Official social platform integrations: out of scope at launch",
+        "tags": [
+          "Out of scope"
+        ],
+        "responses": {
+          "501": {
+            "description": "This feature is not part of Grovyn yet. (code OUT_OF_SCOPE)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/me/automations": {
+      "get": {
+        "operationId": "outOfScope_me_automations_get",
+        "summary": "Instagram automations: out of scope at launch",
+        "tags": [
+          "Out of scope"
+        ],
+        "responses": {
+          "501": {
+            "description": "This feature is not part of Grovyn yet. (code OUT_OF_SCOPE)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "outOfScope_me_automations_post",
+        "summary": "Instagram automations: out of scope at launch",
+        "tags": [
+          "Out of scope"
+        ],
+        "responses": {
+          "501": {
+            "description": "This feature is not part of Grovyn yet. (code OUT_OF_SCOPE)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "operationId": "outOfScope_me_automations_put",
+        "summary": "Instagram automations: out of scope at launch",
+        "tags": [
+          "Out of scope"
+        ],
+        "responses": {
+          "501": {
+            "description": "This feature is not part of Grovyn yet. (code OUT_OF_SCOPE)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "operationId": "outOfScope_me_automations_patch",
+        "summary": "Instagram automations: out of scope at launch",
+        "tags": [
+          "Out of scope"
+        ],
+        "responses": {
+          "501": {
+            "description": "This feature is not part of Grovyn yet. (code OUT_OF_SCOPE)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "outOfScope_me_automations_delete",
+        "summary": "Instagram automations: out of scope at launch",
+        "tags": [
+          "Out of scope"
+        ],
+        "responses": {
+          "501": {
+            "description": "This feature is not part of Grovyn yet. (code OUT_OF_SCOPE)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "ErrorEnvelope": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "VALIDATION_FAILED",
+                  "INVALID_JSON",
+                  "NOT_FOUND",
+                  "PAYLOAD_TOO_LARGE",
+                  "INTERNAL_ERROR",
+                  "OUT_OF_SCOPE",
+                  "SERVICE_UNAVAILABLE"
+                ]
+              },
+              "message": {
+                "type": "string"
+              },
+              "fields": {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string"
+                },
+                "additionalProperties": {
+                  "type": "string"
+                }
+              },
+              "requestId": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "message",
+              "requestId"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "error"
+        ],
+        "additionalProperties": false
+      },
+      "ReferenceOption": {
+        "type": "object",
+        "properties": {
+          "slug": {
+            "type": "string",
+            "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+          },
+          "label": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "slug",
+          "label"
+        ],
+        "additionalProperties": false
+      },
+      "ReferenceCategory": {
+        "type": "object",
+        "properties": {
+          "slug": {
+            "type": "string",
+            "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+          },
+          "label": {
+            "type": "string"
+          },
+          "subcategories": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReferenceOption"
+            }
+          }
+        },
+        "required": [
+          "slug",
+          "label",
+          "subcategories"
+        ],
+        "additionalProperties": false
+      },
+      "ReferenceLanguage": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "nativeLabel": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "label",
+          "nativeLabel"
+        ],
+        "additionalProperties": false
+      },
+      "ReferenceCountry": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "pattern": "^[A-Z]{2}$"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "name"
+        ],
+        "additionalProperties": false
+      },
+      "ReferenceState": {
+        "type": "object",
+        "properties": {
+          "gstStateCode": {
+            "type": "string",
+            "pattern": "^[0-9]{2}$"
+          },
+          "name": {
+            "type": "string"
+          },
+          "countryCode": {
+            "type": "string",
+            "pattern": "^[A-Z]{2}$"
+          }
+        },
+        "required": [
+          "gstStateCode",
+          "name",
+          "countryCode"
+        ],
+        "additionalProperties": false
+      },
+      "ReferenceDistrict": {
+        "type": "object",
+        "properties": {
+          "slug": {
+            "type": "string",
+            "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+          },
+          "name": {
+            "type": "string"
+          },
+          "nameHi": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "gstStateCode": {
+            "type": "string",
+            "pattern": "^[0-9]{2}$"
+          }
+        },
+        "required": [
+          "slug",
+          "name",
+          "nameHi",
+          "gstStateCode"
+        ],
+        "additionalProperties": false
+      },
+      "ReferenceResponse": {
+        "type": "object",
+        "properties": {
+          "categories": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReferenceCategory"
+            }
+          },
+          "formats": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReferenceOption"
+            }
+          },
+          "collabTypes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReferenceOption"
+            }
+          },
+          "contentPlatforms": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReferenceOption"
+            }
+          },
+          "socialPlatforms": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReferenceOption"
+            }
+          },
+          "industries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReferenceOption"
+            }
+          },
+          "budgetRanges": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReferenceOption"
+            }
+          },
+          "timelines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReferenceOption"
+            }
+          },
+          "languages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReferenceLanguage"
+            }
+          },
+          "countries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReferenceCountry"
+            }
+          },
+          "states": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReferenceState"
+            }
+          },
+          "districts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReferenceDistrict"
+            }
+          }
+        },
+        "required": [
+          "categories",
+          "formats",
+          "collabTypes",
+          "contentPlatforms",
+          "socialPlatforms",
+          "industries",
+          "budgetRanges",
+          "timelines",
+          "languages",
+          "countries",
+          "states",
+          "districts"
+        ],
+        "additionalProperties": false
+      },
+      "HealthResponse": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "const": "ok"
+          },
+          "version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "version"
+        ],
+        "additionalProperties": false
+      },
+      "ReadinessResponse": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "ready",
+              "not_ready"
+            ]
+          },
+          "checks": {
+            "type": "object",
+            "properties": {
+              "database": {
+                "type": "string",
+                "enum": [
+                  "ok",
+                  "unreachable"
+                ]
+              },
+              "migrations": {
+                "type": "string",
+                "enum": [
+                  "ok",
+                  "pending",
+                  "unknown"
+                ]
+              }
+            },
+            "required": [
+              "database",
+              "migrations"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "status",
+          "checks"
+        ],
+        "additionalProperties": false
+      }
+    }
+  }
+}

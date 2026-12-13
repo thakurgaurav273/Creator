@@ -1,0 +1,98 @@
+# CI (BUILD_SPEC §11): install, lint, typecheck, migrate up/down/up against a service Postgres, reference seed
+# twice, OpenAPI drift, unit + integration tests, production builds, Docker images. Any failure fails the run.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:17.12-alpine
+        env:
+          POSTGRES_PASSWORD: ci-postgres
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 3s --health-retries 20
+    env:
+      DATABASE_MIGRATOR_URL: postgres://app_migrator:ci-migrator@127.0.0.1:5432/grovyn
+      DATABASE_URL: postgres://app_runtime:ci-runtime@127.0.0.1:5432/grovyn
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.9.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+
+      - name: Lint
+        run: pnpm lint
+      - name: Typecheck
+        run: pnpm typecheck
+      - name: OpenAPI document is up to date
+        run: pnpm openapi:check
+
+      - name: Create database roles (same statements as infra/postgres/init/10-roles.sh)
+        env:
+          PGPASSWORD: ci-postgres
+        run: |
+          psql -h 127.0.0.1 -U postgres -v ON_ERROR_STOP=1 <<'SQL'
+          CREATE ROLE app_migrator LOGIN PASSWORD 'ci-migrator';
+          CREATE ROLE app_runtime LOGIN PASSWORD 'ci-runtime';
+          CREATE DATABASE grovyn OWNER app_migrator;
+          GRANT CONNECT ON DATABASE grovyn TO app_runtime;
+          SQL
+      - name: Migrate up, down (all), up
+        run: |
+          pnpm migrate:up
+          pnpm --filter @grovyn/api migrate:down -- --all
+          pnpm migrate:up
+      - name: Reference seed (twice; the second run must change nothing)
+        run: |
+          pnpm seed:reference
+          pnpm seed:reference 2>&1 | tee seed2.log
+          if grep -q '"status":"applied"' seed2.log; then echo "second seed run applied changes"; exit 1; fi
+
+      - name: Unit tests
+        run: pnpm test:unit
+      - name: Integration tests (Testcontainers, PostgreSQL 17)
+        run: pnpm test:integration
+
+      - name: Production builds
+        run: pnpm build
+      - name: Web build contains no demo data
+        run: |
+          if grep -rlE "makeSample|createDemoWorkspaceSource|makeDirectorySample" apps/web/dist; then
+            echo "demo adapter found in the production build"; exit 1
+          fi
+
+  images:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    needs: check
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - name: Build api, web and admin images
+        run: docker compose build
+      - name: Compose smoke test
+        run: |
+          docker compose up -d --wait --wait-timeout 180
+          curl -fsS http://127.0.0.1:3000/readyz
+          curl -fsS http://127.0.0.1:8080/api/v1/public/reference > /dev/null
+          docker compose down -v

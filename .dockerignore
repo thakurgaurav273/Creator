@@ -1,0 +1,15 @@
+**/node_modules
+**/dist
+**/.turbo
+**/coverage
+**/*.tsbuildinfo
+**/.env
+**/.env.*
+!**/.env.example
+.git
+.parity
+legacy
+tests/parity/test-results
+tests/parity/playwright-report
+*.log
+.DS_Store
