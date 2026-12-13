@@ -15,6 +15,8 @@ export const RECURRING: Recurring[] = [
   { type: 'admission.release', everySeconds: 60 },
   /** Purge expired tokens, sessions, idempotency keys, old rate-limit windows and finished jobs. */
   { type: 'cleanup.purge', everySeconds: 3600 },
+  /** Reject uploads that were never confirmed and delete their objects. */
+  { type: 'media.cleanup', everySeconds: 3600 },
 ];
 
 export async function ensureRecurring(db: Db, defs: Recurring[] = RECURRING, now: Date = new Date()): Promise<void> {

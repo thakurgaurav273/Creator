@@ -7,6 +7,7 @@ import { createLogger } from './lib/logger';
 import { loadPasswordPolicy } from './modules/auth/passwords';
 import { createReferenceRepo } from './modules/reference/repo';
 import { createReferenceService } from './modules/reference/service';
+import { storageFromConfig } from './lib/storage';
 import { sessionConfigOf, wireServices } from './wire';
 
 async function main(): Promise<void> {
@@ -44,6 +45,8 @@ async function main(): Promise<void> {
     security: config,
     passwords: loadPasswordPolicy(dataDir(config)),
     sessions: sessionConfigOf(config),
+    storage: storageFromConfig(config),
+    pages: { webIndexUrl: config.WEB_INDEX_URL },
   });
   const app = createApp({
     config,

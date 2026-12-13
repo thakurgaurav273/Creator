@@ -12,7 +12,14 @@ const unused = new Proxy({} as never, {
 });
 
 export function generateOpenApiJson(): string {
-  const services: Services = { applications: unused, auth: unused, staff: unused, adminApplications: unused, admission: unused };
+  const services: Services = { applications: unused, auth: unused, staff: unused, adminApplications: unused,
+    admission: unused,
+    profiles: unused,
+    presence: unused,
+    media: unused,
+    public: unused,
+    adminProfiles: unused,
+  };
   const routes = buildRoutes({ config: { APP_VERSION: 'n/a', COOKIE_SECURE: true }, checks: unused, reference: unused, services });
   return JSON.stringify(buildOpenApi(routes, API_CONTRACT_VERSION), null, 2) + '\n';
 }

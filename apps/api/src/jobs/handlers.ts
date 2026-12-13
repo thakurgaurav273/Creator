@@ -6,6 +6,15 @@ import { EMAIL_JOB } from '../modules/email/queue';
 import type { EmailSender } from '../modules/email/senders';
 import { cleanupHandler } from './cleanup';
 import type { JobHandler } from './runner';
+import type { ObjectStorage } from '../lib/storage';
+import {
+  MEDIA_CLEANUP_JOB,
+  MEDIA_DELETE_JOB,
+  MEDIA_PROCESS_JOB,
+  mediaCleanupHandler,
+  mediaDeleteHandler,
+  mediaProcessHandler,
+} from '../modules/media/service';
 
 /**
  * Job type → handler. A job whose type has no handler is dead-lettered with a clear error instead of being
@@ -18,6 +27,7 @@ export function jobHandlers(d: {
   emailFrom: string;
   supportEmail: string;
   admission: AdmissionService;
+  storage: ObjectStorage | null;
 }): Readonly<Record<string, JobHandler>> {
   return Object.freeze({
     [EMAIL_JOB]: emailJobHandler({ db: d.db, ring: d.ring, sender: d.sender, from: d.emailFrom, supportEmail: d.supportEmail }),
@@ -26,5 +36,8 @@ export function jobHandlers(d: {
       if (r.admitted || r.expired) ctx.logger.info(r, 'admission release');
     },
     'cleanup.purge': cleanupHandler(d.db),
+    [MEDIA_PROCESS_JOB]: mediaProcessHandler(d.db, d.storage),
+    [MEDIA_DELETE_JOB]: mediaDeleteHandler(d.storage),
+    [MEDIA_CLEANUP_JOB]: mediaCleanupHandler(d.db, d.storage),
   });
 }

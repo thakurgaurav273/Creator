@@ -23,6 +23,8 @@ const SAMPLE: { [K in TemplateKey]: Parameters<typeof render<K>>[1] } = {
   password_reset: { resetUrl: 'https://creator.test/reset-password?token=r' },
   email_change_confirm: { confirmUrl: 'https://creator.test/confirm-email?token=e' },
   email_changed_notice: { newEmailMasked: 'ne***@example.com' },
+  profile_published: { displayName: 'Test Creator 001', profileUrl: 'https://creator.test/creators/test-creator-001' },
+  profile_changes_requested: { displayName: 'Test Creator 001', message: 'Please add <b>two</b> pieces of work.', editUrl: 'https://creator.test/app/profile' },
   staff_invite: { name: 'Test Staff 001', acceptUrl: 'https://console.test/#/accept-invite?token=i' },
 };
 

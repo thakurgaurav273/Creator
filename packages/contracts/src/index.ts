@@ -10,3 +10,5 @@ export * from './api/reference';
 export * from './api/applications';
 export * from './api/auth';
 export * from './api/admin';
+export * from './profiles';
+export * from './api/profile';

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { APPLICATION_STATES } from '../applications';
+import { PROFILE_STATUSES } from '../profiles';
 
 // Creator auth endpoints (BUILD_SPEC §3A, §8 Auth).
 
@@ -59,6 +60,8 @@ export const MeResponse = z
         submittedAt: z.iso.datetime(),
       })
       .nullable(),
+    /** The creator's profile; created as a private DRAFT when the account is claimed. */
+    profile: z.object({ slug: z.string(), status: z.enum(PROFILE_STATUSES) }).nullable(),
     onboarding: z.object({
       /** OPEN: may set up the profile now. WAITING: onboarding is paused or full (no position or time is shown). */
       status: z.enum(['OPEN', 'WAITING']),

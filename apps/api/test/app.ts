@@ -15,6 +15,7 @@ import { loadPasswordPolicy } from '../src/modules/auth/passwords';
 import type { EmailSender, OutgoingEmail } from '../src/modules/email/senders';
 import { createReferenceRepo } from '../src/modules/reference/repo';
 import { createReferenceService } from '../src/modules/reference/service';
+import { createMemoryStorage, type MemoryStorage } from '../src/lib/storage';
 import { sessionConfigOf, wireServices } from '../src/wire';
 import { silentLogger, type TestDatabase } from './db';
 
@@ -72,6 +73,8 @@ export interface TestApp {
   services: Services;
   deps: ServiceDeps;
   mail: ReturnType<typeof captureSender>;
+  /** In-memory object storage standing in for the bucket. */
+  storage: MemoryStorage;
   /** Runs queued jobs until none are ready. */
   drain(): Promise<void>;
   /** Moves the TOTP clock (seconds). */
@@ -86,6 +89,7 @@ export async function createTestApp(t: TestDatabase): Promise<TestApp> {
   const security = testSecurity();
   let offset = 0;
   const totpNow = () => Date.now() + offset * 1000;
+  const storage = createMemoryStorage();
   const { services, authResolver, deps } = wireServices({
     db,
     security,
@@ -98,6 +102,7 @@ export async function createTestApp(t: TestDatabase): Promise<TestApp> {
       STAFF_SESSION_MAX_HOURS: 12,
     }),
     totpNow,
+    storage,
   });
   const app = createApp({
     config: {
@@ -120,7 +125,7 @@ export async function createTestApp(t: TestDatabase): Promise<TestApp> {
   const mail = captureSender();
   const runner = new JobRunner({
     db,
-    handlers: jobHandlers({ db, ring: deps.ring, sender: mail, emailFrom: 'Grovyn <no-reply@example.com>', supportEmail: 'support@example.com', admission: services.admission }),
+    handlers: jobHandlers({ db, ring: deps.ring, sender: mail, emailFrom: 'Grovyn <no-reply@example.com>', supportEmail: 'support@example.com', admission: services.admission, storage }),
     workerId: 'test-worker',
     logger: silentLogger,
     batchSize: 50,
@@ -132,6 +137,7 @@ export async function createTestApp(t: TestDatabase): Promise<TestApp> {
     services,
     deps,
     mail,
+    storage,
     drain: async () => {
       while ((await runner.runOnce()) > 0);
     },
@@ -207,4 +213,37 @@ export async function staffMember(t: TestApp, roles: string[] = ['SUPER_ADMIN'],
   const enrolled = await c.post('/api/v1/admin/auth/mfa/enroll', { code: await totp(secret, t.totpNow()) });
   if (enrolled.status !== 200) throw new Error(`enroll ${enrolled.status} ${JSON.stringify(enrolled.body)}`);
   return { client: c, email, password, secret, userId: enrolled.body.id as string };
+}
+
+/**
+ * A creator who applied, was approved and claimed the account, through the real HTTP flow. Returns their signed-in
+ * client. Pass a staff client to reuse one (creating staff members is the slow part).
+ */
+export async function claimedCreator(t: TestApp, staff?: Browser, over: Record<string, unknown> = {}) {
+  const reviewer = staff ?? (await staffMember(t, ['REVIEWER'])).client;
+  const applicant = await browser(t.app);
+  const form = applicationPayload(over);
+  const submitted = await applicant.post('/api/v1/public/applications', form).set('Idempotency-Key', form.submissionId);
+  if (submitted.status !== 201) throw new Error(`apply ${submitted.status} ${JSON.stringify(submitted.body)}`);
+  await t.drain();
+  const received = [...t.mail.sent].reverse().find((m) => m.to === form.email);
+  await applicant.post('/api/v1/public/applications/confirm-email', { token: tokenFrom(received, '/apply/confirm') });
+  const app = await t.db.selectFrom('applications').select(['id', 'version']).where('email', '=', form.email).executeTakeFirstOrThrow();
+  const approved = await reviewer.post(`/api/v1/admin/applications/${app.id}/approve`, { version: app.version, note: 'Approved in a test.' });
+  if (approved.status !== 200) throw new Error(`approve ${approved.status} ${JSON.stringify(approved.body)}`);
+  await t.drain();
+  const approval = [...t.mail.sent].reverse().find((m) => m.to === form.email && m.subject.includes('approved'));
+  const client = await browser(t.app);
+  const password = 'a-long-unusual-passphrase-001';
+  const claimed = await client.post('/api/v1/auth/claim', { token: tokenFrom(approval, '/claim'), password });
+  if (claimed.status !== 201) throw new Error(`claim ${claimed.status} ${JSON.stringify(claimed.body)}`);
+  const userId = claimed.body.user.id as string;
+  return { client, email: form.email, password, userId, form, reviewer };
+}
+
+/** A real test image: a PNG of the given size (default 640×480). */
+export async function testImage(width = 640, height = 480, format: 'png' | 'jpeg' = 'png'): Promise<Buffer> {
+  const { default: sharp } = await import('sharp');
+  const img = sharp({ create: { width, height, channels: 3, background: { r: 200, g: 120, b: 40 } } });
+  return format === 'png' ? img.png().toBuffer() : img.jpeg().withExif({ IFD0: { Copyright: 'Test', Artist: 'Test Creator' } }).toBuffer();
 }

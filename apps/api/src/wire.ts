@@ -11,6 +11,13 @@ import type { PasswordPolicy } from './modules/auth/passwords';
 import { createAuthService } from './modules/auth/service';
 import { createSessionStore, type SessionConfig } from './modules/auth/sessions';
 import { createStaffService } from './modules/staff/service';
+import type { ObjectStorage } from './lib/storage';
+import { createAdminProfileService } from './modules/admin-profiles/service';
+import { createMediaService } from './modules/media/service';
+import { mediaLinks } from './modules/media/urls';
+import { createPresenceService } from './modules/presence/service';
+import { createProfileService } from './modules/profiles/service';
+import { createPublicService, type PublicDeps } from './modules/public/service';
 
 // Builds the services once per process (server, worker, CLIs, tests) from config and a database handle.
 
@@ -21,6 +28,10 @@ export interface WireInput {
   sessions: SessionConfig;
   /** Test-only clock for TOTP codes (ms). */
   totpNow?: () => number;
+  /** Object storage for uploads; null when not configured (uploads then answer STORAGE_UNAVAILABLE). */
+  storage: ObjectStorage | null;
+  /** SSR profile pages: the web app's index.html to inject into. */
+  pages?: PublicDeps;
 }
 
 /** A policy for processes that never set passwords (the worker); using it is a programming error. */
@@ -49,12 +60,19 @@ export function wireServices(i: WireInput): { deps: ServiceDeps; services: Servi
   const deps = buildDeps(i);
   const sessions = createSessionStore(i.db, i.sessions);
   const admission = createAdmissionService(deps);
+  // Image URLs are on the app origin; nginx sends /api to the API (ADR-013).
+  const links = mediaLinks(deps.appOrigin, deps.hashKey);
   const services: Services = {
     admission,
     applications: createApplicationService(deps),
     auth: createAuthService(deps, sessions, admission),
     staff: createStaffService(deps, sessions, i.totpNow ? { totpNow: i.totpNow } : {}),
     adminApplications: createAdminApplicationService(deps, admission),
+    profiles: createProfileService(deps, links),
+    presence: createPresenceService(deps, links),
+    media: createMediaService(deps, i.storage, links),
+    public: createPublicService(deps, links, i.pages ?? {}),
+    adminProfiles: createAdminProfileService(deps, links),
   };
   return { deps, services, authResolver: createAuthResolver(i.db, sessions) };
 }

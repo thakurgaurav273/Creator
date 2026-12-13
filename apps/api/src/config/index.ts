@@ -86,6 +86,32 @@ const security = {
   SUPPORT_EMAIL: z.email().default('contact@grovyn.in'),
 };
 
+/**
+ * S3-compatible object storage (BUILD_SPEC §4 Files: Cloudflare R2 in production, SeaweedFS locally, ADR-011).
+ * Optional outside production: without S3_BUCKET, uploads answer 503 STORAGE_UNAVAILABLE.
+ */
+const storage = {
+  S3_ENDPOINT: z.url({ protocol: /^https?$/ }).optional(),
+  /** Endpoint used in presigned upload URLs given to browsers; defaults to S3_ENDPOINT. */
+  S3_PUBLIC_ENDPOINT: z.url({ protocol: /^https?$/ }).optional(),
+  S3_REGION: z.string().min(1).default('auto'),
+  S3_BUCKET: z.string().regex(/^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$/, 'must be a valid bucket name').optional(),
+  S3_ACCESS_KEY_ID: z.string().min(1).optional(),
+  S3_SECRET_ACCESS_KEY: z.string().min(1).optional(),
+  S3_FORCE_PATH_STYLE: bool.default(true),
+};
+
+const withStorageRules = <T extends z.ZodObject>(schema: T): T =>
+  schema.superRefine((out, ctx) => {
+    const e = out as Record<string, unknown>;
+    const set = ['S3_BUCKET', 'S3_ACCESS_KEY_ID', 'S3_SECRET_ACCESS_KEY'].filter((k) => e[k] !== undefined);
+    if (set.length > 0 && set.length < 3)
+      for (const k of ['S3_BUCKET', 'S3_ACCESS_KEY_ID', 'S3_SECRET_ACCESS_KEY'])
+        if (e[k] === undefined) ctx.addIssue({ code: 'custom', path: [k], message: 'set all of S3_BUCKET, S3_ACCESS_KEY_ID, S3_SECRET_ACCESS_KEY' });
+    if (e.NODE_ENV === 'production' && e.S3_BUCKET === undefined)
+      ctx.addIssue({ code: 'custom', path: ['S3_BUCKET'], message: 'object storage is required in production' });
+  });
+
 const withSecurityRules = <T extends z.ZodObject>(schema: T): T =>
   schema.superRefine((out, ctx) => {
     const e = out as Record<string, unknown>;
@@ -103,10 +129,16 @@ const withSecurityRules = <T extends z.ZodObject>(schema: T): T =>
     }
   });
 
-export const apiEnvSchema = withSecurityRules(
+export const apiEnvSchema = withStorageRules(withSecurityRules(
   z.object({
     ...base,
     ...security,
+    ...storage,
+    /**
+     * Where the API reads the web app's index.html to render public profile pages (BUILD_SPEC §8 Pages), e.g.
+     * http://web:8080/index.html. Unset: a minimal page that still has the meta tags and content.
+     */
+    WEB_INDEX_URL: z.url({ protocol: /^https?$/ }).optional(),
     HOST: z.string().min(1).default('0.0.0.0'),
     PORT: int(1, 65535).default(3000),
     /** Comma-separated browser origins allowed to call the API with credentials. Empty = same-origin only. */
@@ -134,12 +166,13 @@ export const apiEnvSchema = withSecurityRules(
     /** Folder with data files (common-password list). */
     DATA_DIR: z.string().min(1).default('data'),
   })
-);
+));
 
-export const workerEnvSchema = withSecurityRules(
+export const workerEnvSchema = withStorageRules(withSecurityRules(
   z.object({
     ...base,
     ...security,
+    ...storage,
     DB_STATEMENT_TIMEOUT_MS: int(100, 600_000).default(60_000),
     WORKER_POLL_MS: int(100, 60_000).default(1_000),
     WORKER_BATCH_SIZE: int(1, 100).default(5),
@@ -159,7 +192,7 @@ export const workerEnvSchema = withSecurityRules(
     if (e.EMAIL_PROVIDER === 'resend' && !e.RESEND_API_KEY)
       ctx.addIssue({ code: 'custom', path: ['RESEND_API_KEY'], message: 'required when EMAIL_PROVIDER=resend' });
   })
-);
+));
 
 /** Migrations and seeds run as the DDL role when DATABASE_MIGRATOR_URL is set (BUILD_SPEC §6 DB roles). */
 export const migrateEnvSchema = z.object({

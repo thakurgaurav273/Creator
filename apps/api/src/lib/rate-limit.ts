@@ -87,4 +87,14 @@ export const LIMITS = {
   /** Wrong second-factor codes per staff member. */
   mfaFailuresUser: { name: 'mfa-fail:user', limit: 5, windowSeconds: 900 },
   resendConfirmation: { name: 'resend-confirm:application', limit: 5, windowSeconds: 3600 },
+  /** Public page-view events per IP. */
+  insightsIp: { name: 'insights:ip', limit: 300, windowSeconds: 3600 },
+  /** One counted event per visitor, profile and kind per 30-minute window (ADR-013). */
+  insightDedupe: { name: 'insight-dedupe', limit: 1, windowSeconds: 1800 },
+  /** Upload slots a creator can ask for. */
+  uploadsUser: { name: 'uploads:user', limit: 60, windowSeconds: 3600 },
+  /** Media kit share links per creator (each one replaces the last). */
+  kitShareUser: { name: 'kit-share:user', limit: 10, windowSeconds: 3600 },
+  /** Public media kit reads per IP (token guessing). */
+  kitReadIp: { name: 'kit-read:ip', limit: 120, windowSeconds: 3600 },
 } as const satisfies Record<string, RateLimitRule>;

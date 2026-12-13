@@ -21,6 +21,16 @@ x-app-security: &app-security
   HASH_KEY: ${HASH_KEY:-7HWHDQLLmVINXM6FQr9t38znEKVoQLu10R0v07zic30=}
   SUPPORT_EMAIL: ${SUPPORT_EMAIL:-contact@grovyn.in}
 
+# Object storage for uploads (api presigns and reads; worker processes). The browser PUTs to the public endpoint.
+x-storage: &storage
+  S3_ENDPOINT: http://storage:8333
+  S3_PUBLIC_ENDPOINT: ${S3_PUBLIC_ENDPOINT:-http://127.0.0.1:8333}
+  S3_REGION: us-east-1
+  S3_BUCKET: ${S3_BUCKET:-grovyn-media}
+  S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:-grovynlocal}
+  S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:-grovynlocalsecret}
+  S3_FORCE_PATH_STYLE: "true"
+
 services:
   postgres:
     image: postgres:17.12-alpine
@@ -86,9 +96,11 @@ services:
   api:
     image: grovyn-api:local
     environment:
-      <<: *app-security
+      <<: [*app-security, *storage]
       APP_VERSION: ${APP_VERSION:-0.1.0-local}
       DATABASE_URL: *db-runtime
+      # Profile pages (/creators/<slug>) are rendered into the web app's shell.
+      WEB_INDEX_URL: http://web:8080/index.html
       # For the admin CLIs run with `docker compose run --rm api node dist/cli/…` (bootstrap-admin, rotate-keys).
       DATABASE_MIGRATOR_URL: *db-migrator
       LOG_LEVEL: ${LOG_LEVEL:-info}
@@ -101,13 +113,14 @@ services:
       - "127.0.0.1:${API_PORT:-3000}:3000"
     depends_on:
       migrate: { condition: service_completed_successfully }
+      storage: { condition: service_healthy }
     restart: unless-stopped
 
   worker:
     image: grovyn-api:local
     command: ["node", "--enable-source-maps", "dist/worker.js"]
     environment:
-      <<: *app-security
+      <<: [*app-security, *storage]
       APP_VERSION: ${APP_VERSION:-0.1.0-local}
       DATABASE_URL: *db-runtime
       LOG_LEVEL: ${LOG_LEVEL:-info}
@@ -119,6 +132,7 @@ services:
     depends_on:
       migrate: { condition: service_completed_successfully }
       mailpit: { condition: service_healthy }
+      storage: { condition: service_healthy }
     restart: unless-stopped
     healthcheck:
       # Healthy while the poll loop has touched the heartbeat file in the last 30 s.

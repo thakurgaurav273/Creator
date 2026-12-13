@@ -9,6 +9,7 @@ import { JobRunner } from './jobs/runner';
 import { createLogger } from './lib/logger';
 import { createAdmissionService } from './modules/admission/service';
 import { logSender, resendSender, smtpSender, type EmailSender } from './modules/email/senders';
+import { storageFromConfig } from './lib/storage';
 import { buildDeps } from './wire';
 
 async function main(): Promise<void> {
@@ -53,6 +54,7 @@ async function main(): Promise<void> {
     emailFrom: config.EMAIL_FROM,
     supportEmail: config.SUPPORT_EMAIL,
     admission: createAdmissionService(deps),
+    storage: storageFromConfig(config),
   });
   const heartbeatFile = config.WORKER_HEARTBEAT_FILE;
   let lastRecurringCheck = 0;

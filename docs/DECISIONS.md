@@ -158,3 +158,31 @@ As listed in BUILD_SPEC §15; each is configurable.
 16. **Rotation and cleanup.** `rotate-keys` re-encrypts applications.phone, staff TOTP secrets and queued email payloads. It is idempotent and works in batches. `cleanup.purge` (hourly) deletes auth tokens 7 days after expiry, sessions 30 days after they end, expired idempotency keys, rate-limit windows older than 1 day, and finished jobs older than 14 days.
 17. **Local stack.** The compose api and worker run with `NODE_ENV=development` and `COOKIE_SECURE=false`, because the stack is plain http. Production rules (https origins, Secure cookies, a real email provider) are enforced only when `NODE_ENV=production`. The compose file holds public, local-only keys.
 **Consequences:** The admin endpoints beyond the review queue and waiting room (settings lists, team, email log) come in P7. The web and admin screens are wired in P8a/P8b. Creator profiles (`creators` rows) start in P3 at onboarding.
+
+## ADR-013 Phase 3 decisions (profile, presence, media, public pages, insights)
+**Context:** P3 builds the creator profile and everything public about it (BUILD_SPEC §3C–F, §3K, §6 Profile, §7 "Profile publish") and finishes scenario 1. These choices are reversible.
+**Decision:**
+1. **Profile states.** The six states and eight actions live in `packages/contracts/src/profiles.ts`. A unit test checks every state × action × state combination (6 × 8 × 6): 14 allowed. The admin "Unpublished" label is HIDDEN_BY_ADMIN (Q29). Only staff lift HIDDEN_BY_ADMIN; RESTORE (P7) returns a profile that was never approved to DRAFT.
+2. **Review once, then edits go live (D4).** The first publish goes to IN_REVIEW, and staff approve or request changes, which emails the creator. After the first approval, unpublish/republish needs no review. Public edits publish immediately and are recorded in `profile_edits`, so staff can review them afterwards (`POST /admin/profiles/{id}/edits/reviewed`).
+3. **Publish requirements.** These are display name, category, city, headline, and one piece of work or one enabled link (§7). Publishing also needs explicit publication consent at the current consent version; an old version returns 422 CONSENT_VERSION_OUTDATED. Profile strength is the 8 workspace checks (ADR-009.13).
+4. **Profile created at claim.** Claiming the account creates the DRAFT profile in the same transaction, copying the application's name, category, city and phone. The phone stays encrypted, and `rotate-keys` covers `creators.phone_encrypted`. The slug comes from the name; Devanagari is transliterated to ASCII, and on a clash the next candidate is `-2`, `-3`, …
+5. **Private stays private.** Public serializers are explicit allowlists (`profiles/load.ts toPublicProfile`, directory cards). A PRIVATE rate hides the amount, not the service name, because the spec lists "private rates" as private, not services. `rate_from` shows on a card only when the creator turned rates on. Integration leak tests seed every private field with marker values and search every public response for them.
+6. **Media.**
+   - Upload flow: the browser PUTs to a presigned URL (content type and length are signed, 15 min). `confirm` queues `media.process`.
+   - Processing: the worker checks magic bytes (JPEG/PNG/WebP only, no SVG), rejects images under 100 px, auto-rotates, strips EXIF and writes WebP variants: small 400 px and large 1600 px, quality 82. The original is then deleted.
+   - Serving: the bucket stays private. Images are served by `GET /api/v1/media/{id}/{variant}` on the app origin, with `nosniff`, `CSP: default-src 'none'` and CORP headers.
+   - Who can see an image: public images (avatar, cover, public portfolio of a PUBLISHED, ACTIVE profile) need no signature and are cached publicly. Others need an HMAC-signed URL valid for 1–2 h, aligned to the hour so it stays cacheable.
+   - Cleanup: hourly `media.cleanup` rejects stale uploads.
+7. **Public pages.** `/creators/<slug>` and `/sitemap.xml` are served by the API (nginx routes them); `/creators` and `/creators/shortlist` stay in the SPA.
+   - The API injects the head (title, description, canonical, Open Graph, Twitter, JSON-LD Person) and an escaped `grovyn-profile` JSON block into the web app's built `index.html` (`WEB_INDEX_URL`, cached 5 min). If the shell is unavailable, it serves a complete standalone page.
+   - Unknown or non-public slugs get a 404 page with `noindex`.
+8. **Directory list (P3 part).** `GET /public/creators` lists PUBLISHED profiles sorted new, updated or name, with keyset cursors. `featured` is always false until staff curation arrives (P6). Filters and search come in P6.
+9. **Insights.**
+   - `POST /public/insights-events` always answers 204 and never shows whether an event counted.
+   - Counted: PUBLISHED profiles only, and the owner's own views are skipped.
+   - De-duplication: one event per IP, creator and kind in a fixed 30-minute window, stored in `rate_limit_buckets` (hashed IP, no raw IP kept).
+   - Storage: counts go in `profile_view_daily` per creator-local day; referrers are bucketed (Instagram, WhatsApp, YouTube, search, Grovyn, direct, other). These are GROVYN_TRACKED numbers, and the series starts at `trackingSince`, with no back-filled zeros before it.
+10. **Media kit share link.** The link is `${APP_ORIGIN}/kit/<token>`. Only the SHA-256 of the token is stored. Creating a new link revokes the old one, and the link does not expire. It shows nothing unless the profile is PUBLISHED and ACTIVE (404 otherwise, with no hint why). "Made with Grovyn" defaults to off.
+11. **Links in emails.** The "changes requested" email links to `${APP_ORIGIN}/app/profile`. The P8a router must keep that path.
+12. **Deferred.** `GET/PATCH /me/application` (editing the application after claim) comes in P7 with settings. Staff hide/restore and featured curation come in P6/P7. Both answer 404 today because the routes do not exist.
+**Consequences:** P4 builds the workspace on `creators.id`; P6 adds search, filters and featured to the same directory query; P8a wires the profile editor, uploads and the public page to these endpoints.

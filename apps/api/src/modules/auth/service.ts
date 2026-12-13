@@ -11,6 +11,7 @@ import { consumeToken, issueToken } from '../../lib/tokens';
 import type { AdmissionService } from '../admission/service';
 import { applicationsRepo } from '../applications/repo';
 import { queueEmail } from '../email/queue';
+import { createProfileForApplication } from '../profiles/service';
 import { assertAcceptablePassword, hashPassword, verifyPassword } from './passwords';
 import type { SessionStore } from './sessions';
 
@@ -68,6 +69,9 @@ export function createAuthService(d: ServiceDeps, sessions: SessionStore, admiss
           .where('id', '=', app.id)
           .execute();
         await trx.updateTable('consents').set({ user_id: u.id }).where('application_id', '=', app.id).execute();
+        // The creator profile starts as a private DRAFT from what the applicant told us (BUILD_SPEC §3K).
+        const phone = await trx.selectFrom('applications').select('phone_encrypted').where('id', '=', app.id).executeTakeFirstOrThrow();
+        await createProfileForApplication(trx, { ...app, phone_encrypted: phone.phone_encrypted }, u.id);
         await admission.completeSlot(trx, app.id);
         await repo.event({ applicationId: app.id, action: 'CLAIM', from: app.state, to: 'ACTIVATED', actorType: 'APPLICANT', actorUserId: u.id });
         await audit(trx, {
@@ -166,9 +170,11 @@ export function createAuthService(d: ServiceDeps, sessions: SessionStore, admiss
         .orderBy('submitted_at', 'desc')
         .limit(1)
         .executeTakeFirst();
+      const profile = await db.selectFrom('creators').select(['slug', 'profile_status']).where('user_id', '=', auth.userId).executeTakeFirst();
       return {
         user: sessionUser(u),
         application: app ? { reference: app.reference, state: app.state, submittedAt: app.submitted_at.toISOString() } : null,
+        profile: profile ? { slug: profile.slug, status: profile.profile_status } : null,
         onboarding: { status: await admission.onboardingStatus() },
       };
     },

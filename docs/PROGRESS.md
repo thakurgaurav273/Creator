@@ -6,7 +6,7 @@
 | P0.5 Monorepo + React conversion (UI only, still on mock data) | **Done** (2026-12-12). Q18, Q19, Q20, Q22 use the documented defaults (ADR-010 §9) pending founder confirmation. | **Passed:** typecheck 7/7 packages, lint 7/7, parity 453/453 screens. Migrations and unit tests: none exist yet (P1). | See P0.5 log. Landing not prerendered yet (ADR-003, moves to P3). |
 | P1 Foundation | **Done locally** (2026-12-12). The "CI green" part waits for a GitHub remote and push approval (Q38). | **Passed locally:** compose up (8 services healthy); migrate up → down → up (standalone PG17, compose, integration test); lint 8/8; typecheck 8/8; 51 unit + 33 integration tests; production builds; actionlint 0 errors. **Not run:** the workflow on GitHub. | See P1 log. ADR-011; Q36–Q39 added. |
 | P2 Auth, applications, admission, staff MFA, outbox | **Done** (2026-12-12) | **Passed:** scenario 1 up to login, both as an integration test and against the running compose stack (real SMTP to Mailpit, through the nginx proxies). Also passed: lint 8/8, typecheck 8/8, OpenAPI drift check, 111 unit + 113 integration tests, migrate up → down → up with 5 migrations, seed run twice (second unchanged), production builds, actionlint. | See P2 log. ADR-012; Q40–Q41. The P1 "CI on GitHub" item is still open (Q38). |
-| P3 Profile and presence | Not started | | |
+| P3 Profile and presence | **Done** (2026-12-14) | **Passed:** scenario 1 complete (apply → approve → claim → login → onboarding → publish → staff approve → public profile, HTML page, directory card, sitemap) and the leak tests. Also passed: lint 8/8, typecheck 8/8, OpenAPI drift check, 149 unit + 132 integration tests, migrate up → down → up with 6 migrations, an S3 test against SeaweedFS, and API image build with sharp. | See P3 log. ADR-013. |
 | P4 Workspace core | Not started | | |
 | P5 Money | Not started | | |
 | P6 Network and directory | Not started | | |
@@ -174,10 +174,65 @@ What is left:
 - The web and admin screens still use the demo adapter and mock data; P8a/P8b wire them. P8a also changes the landing form to read 400 field errors (ADR-012 §14).
 - Admin endpoints for settings lists, team, email log and audit views come in P7. Creator profile rows start in P3.
 
+## P3 log (2026-12-14)
+What was done (details in ADR-013):
+- **Before starting:** the P0–P2 gates were rerun on this tree and passed.
+- **Migration `0006_profiles`:** 15 tables.
+  - creators, with a profile state machine and CHECKs.
+  - The creator's presence: social_accounts, bio_links, audience_snapshots, services, portfolio_items, media_assets, media_kits.
+  - History and analytics: profile_events, profile_edits, profile_view_daily, profile_referrer_daily.
+  - The remaining tables are in the migration.
+- **Contracts:**
+  - Rules: profile states and actions, slugs (with Devanagari transliteration), the publish checklist, profile strength, referrer buckets and audience-line parsing.
+  - DTOs for every P3 endpoint.
+- **51 new API operations (137 total):**
+  - Profile (`/me/profile`, preview, publish, unpublish, onboarding, trust summary).
+  - CRUD and ordering for socials, bio links, audience, services and portfolio.
+  - Media kit (settings, preview, share link, public read by token).
+  - Uploads (presign, confirm, get, delete) and image serving.
+  - Insights (event intake, creator dashboard).
+  - The public directory list, profile JSON, the profile HTML page and the sitemap.
+  - Staff profile review (list, detail, approve, request changes, edits reviewed).
+- **Media pipeline:** presigned PUT → confirm → `media.process` job.
+  - The job checks magic bytes, re-encodes to WebP (400/1600 px) without EXIF and deletes the original.
+  - Images are served through the API: public ones unsigned, others with HMAC-signed URLs.
+  - Hourly `media.cleanup`.
+- **Claim hook:** claiming the account creates the DRAFT profile in the same transaction. `GET /me` returns `profile {slug, status}`. `rotate-keys` also covers `creators.phone_encrypted`.
+- **Emails:** `profile_published` and `profile_changes_requested`.
+- **Infrastructure:**
+  - nginx sends `/creators/<slug>` and `/sitemap.xml` to the API; `/creators` and `/creators/shortlist` stay in the SPA.
+  - Compose gives the api and worker the S3 settings and `WEB_INDEX_URL`.
+  - `docs/CONFIG.md` documents the S3 variables and `WEB_INDEX_URL`.
+
+Commands run and results:
+- `pnpm lint` → 8/8. `pnpm typecheck` → 8/8. `pnpm openapi:generate` then `pnpm openapi:check` → up to date.
+- `pnpm test:unit` → **149 passed**, 10 files. New in P3 (36): all 288 profile state × action × state combinations (14 allowed), slugs (Latin, accented, Devanagari, reserved, length, clash candidates), referrer buckets, publish checklist and strength, audience lines, signed media URLs (variant, id, expiry, key), image sniffing, SSR escaping and shell injection.
+- `pnpm test:integration --force` → **132 passed**, 12 files. New in P3:
+  - Scenario 1 extended to the full P3 path.
+  - Profiles (17):
+    - Lifecycle, versions, slugs, the publish checklist and consent version.
+    - The review flow, with emails, edit records, events, audit and unpublish/republish.
+    - Permissions per role, bio link limit and order, featured limit, validation, socials ownership reset, audience.
+    - IDOR: another creator's item → 404.
+    - Uploads: WebP, EXIF removed, signed and public access, forged signature, rejects, delete, 503 when storage is down.
+    - Leak tests: every private field seeded with markers, checked against profile JSON, cards, HTML page, sitemap and shared media kit.
+    - SSR escaping, insights dedupe, media kit settings, key rotation of the creator phone.
+  - S3 (2, SeaweedFS 4.57 via Testcontainers): presigned PUT with signed headers, head, size-capped get, delete; a PUT with a different content type → 403.
+  - Migrations up → down → up with 0006.
+- `docker build -f apps/api/Dockerfile` → sharp re-encodes inside the Alpine image. `nginx -t` on the new template → ok.
+- `docker compose up -d --wait` → all services healthy; through nginx: `/sitemap.xml` 200 XML, an unknown `/creators/<slug>` 404 with `noindex` rendered into the real web shell, `/creators` and `/creators/shortlist` served by the SPA, `GET /api/v1/public/creators` → empty list. SeaweedFS answers the browser's CORS preflight for a PUT from the web origin. Stack stopped afterwards (volumes kept).
+
+What is left:
+- `scripts/smoke-scenario1.ts` (run in CI against the stack) still stops at login; the full P3 path is covered by the integration test.
+- The R2 bucket needs a CORS rule for PUT from `APP_ORIGIN` (P10 staging setup, CONFIG.md).
+- Directory filters, search and featured (P6); staff hide/restore and `/me/application` (P7); the web profile editor, uploads and public page (P8a); the admin profile review screens (P8b).
+- P1's "CI green on GitHub" still needs a remote and push approval (Q38).
+
 ## API ready, no UI yet
 See FRONTEND_CONTRACT.md §8.2 ("API ready, no UI yet"). Will be copied here as each endpoint is built.
 - `GET /api/v1/public/reference` (P1): the forms still use the lists in `@grovyn/contracts` until P8a wires this endpoint.
 - All P2 endpoints (applications, auth, `/me`, staff auth, review queue, waiting room): the web pages and the admin panel call them from P8a/P8b. Until then the landing and auth pages say "not connected".
+- All P3 endpoints (profile, presence, uploads, media kit, insights, public directory list and profile, staff profile review): wired in P8a/P8b. The public profile HTML page (`/creators/<slug>`) and the sitemap already work through nginx.
 
 ## Out of scope (returns 501)
 public feed, messaging, AI features, payment settlement, e-signatures, team accounts, gamification, official social API integrations, Instagram automations, emails to brands on a creator's behalf.

@@ -35,16 +35,23 @@ The source of truth is `ERROR_CATALOGUE` in `packages/contracts/src/errors.ts`. 
 | `APPLICATION_EXISTS` | 409 | This email already has an active application. |
 | `ACCOUNT_EXISTS` | 409 | This email already has an account (apply → sign in instead; claim; staff invite). |
 | `EMAIL_TAKEN` | 409 | The new email belongs to another account. |
+| `SLUG_TAKEN` | 409 | The chosen profile link (slug) belongs to another creator. |
 | `TOKEN_EXPIRED` | 410 | The link has expired. |
 | `TOKEN_USED` | 410 | The single-use link was already used, or a newer link replaced it. |
+| `UPLOAD_EXPIRED` | 410 | The upload was confirmed after its presigned URL expired, or the file never arrived. Start a new upload. |
 | `PAYLOAD_TOO_LARGE` | 413 | The body is larger than `BODY_LIMIT_KB` (default 100 KB). |
 | `INVALID_TRANSITION` | 422 | The action is not allowed from the current state (state machines in `packages/contracts`). |
 | `EMAIL_NOT_CONFIRMED` | 422 | Approval needs the applicant's email to be confirmed first. |
 | `RESUBMIT_COOLDOWN` | 422 | Applying again before the reapply date. `details.reapplyFrom` is the date (YYYY-MM-DD, Asia/Kolkata). |
 | `REAPPLY_NOT_ALLOWED` | 422 | The last application was rejected without the option to reapply. |
 | `CONSENT_VERSION_OUTDATED` | 422 | The form sent an old privacy notice version. `details.currentVersion` has the current one. |
+| `PROFILE_INCOMPLETE` | 422 | Publishing before the required fields are filled. `details.missing` lists the checklist keys. |
+| `BIO_LINK_LIMIT` | 422 | An 11th link in bio. |
+| `FEATURE_LIMIT` | 422 | A 7th featured portfolio piece. |
+| `MEDIA_NOT_READY` | 422 | Attaching an upload that is not READY (still processing, rejected or not yours). |
 | `RATE_LIMITED` | 429 | Too many attempts. `Retry-After` header and `details.retryAfterSeconds`. |
 | `INTERNAL_ERROR` | 500 | Unexpected failure. It is logged with the request ID. |
 | `OUT_OF_SCOPE` | 501 | The feature is out of scope at launch: feed, messaging, AI, payment settlement, e-signatures, team accounts, official social integrations, Instagram automations. |
 | `APPLICATIONS_PAUSED` | 503 | Staff have paused new creator applications. |
 | `SERVICE_UNAVAILABLE` | 503 | Not ready to take requests (for example during maintenance). `GET /readyz` reports readiness with its own body, not this envelope. |
+| `STORAGE_UNAVAILABLE` | 503 | Object storage is not configured or not reachable; uploads cannot start. |

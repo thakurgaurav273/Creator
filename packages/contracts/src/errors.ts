@@ -27,9 +27,11 @@ export const ERROR_CATALOGUE = {
   APPLICATION_EXISTS: { status: 409, message: 'You already have an application with this email.' },
   ACCOUNT_EXISTS: { status: 409, message: 'An account with this email already exists. Please sign in instead.' },
   EMAIL_TAKEN: { status: 409, message: 'That email is already used by another account.' },
+  SLUG_TAKEN: { status: 409, message: 'That profile link is taken. Try another one.' },
   // 410
   TOKEN_EXPIRED: { status: 410, message: 'This link has expired. Please request a new one.' },
   TOKEN_USED: { status: 410, message: 'This link was already used. Please request a new one.' },
+  UPLOAD_EXPIRED: { status: 410, message: 'This upload took too long. Please choose the file again.' },
   // 413
   PAYLOAD_TOO_LARGE: { status: 413, message: 'The request body is too large.' },
   // 422
@@ -44,12 +46,17 @@ export const ERROR_CATALOGUE = {
     status: 422,
     message: 'The privacy notice has changed. Reload the page to see the latest version.',
   },
+  PROFILE_INCOMPLETE: { status: 422, message: 'Your profile needs a few more details before it can be published.' },
+  BIO_LINK_LIMIT: { status: 422, message: 'You can add up to 10 links.' },
+  FEATURE_LIMIT: { status: 422, message: 'You can feature up to 6 pieces.' },
+  MEDIA_NOT_READY: { status: 422, message: 'This image is still being processed or was not accepted. Try again in a moment.' },
   // 429
   RATE_LIMITED: { status: 429, message: 'Too many attempts. Please wait a moment and try again.' },
   // 5xx
   INTERNAL_ERROR: { status: 500, message: 'Something went wrong on our side. Please try again.' },
   OUT_OF_SCOPE: { status: 501, message: 'This feature is not part of Grovyn yet.' },
   APPLICATIONS_PAUSED: { status: 503, message: 'Applications are paused for a short while. Please try again later.' },
+  STORAGE_UNAVAILABLE: { status: 503, message: 'Uploads are not available right now. Please try again later.' },
   SERVICE_UNAVAILABLE: { status: 503, message: 'Grovyn is not ready to take requests. Please try again shortly.' },
 } as const satisfies Record<string, { status: number; message: string }>;
 

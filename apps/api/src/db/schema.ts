@@ -89,6 +89,8 @@ export interface JobsTable extends Timestamps {
 
 type Created = { created_at: ColumnType<Date, never, never> };
 type Json<T = unknown> = ColumnType<T, string | undefined, string>;
+/** A nullable jsonb column: insert/update take a JSON string or null. */
+type NullableJson<T> = ColumnType<T | null, string | null | undefined, string | null>;
 
 export type UserStatus = 'ACTIVE' | 'LOCKED' | 'SUSPENDED' | 'DELETION_PENDING' | 'DELETED';
 export interface UsersTable extends Timestamps {
@@ -154,7 +156,7 @@ export interface PolicyVersionsTable extends Timestamps {
   is_current: Generated<boolean>;
 }
 
-export type AuditCategory = 'AUTH' | 'DECISIONS' | 'ENQUIRIES' | 'PRIVACY' | 'SETTINGS' | 'EXPORTS' | 'TEAM';
+export type AuditCategory = 'AUTH' | 'DECISIONS' | 'ENQUIRIES' | 'PRIVACY' | 'SETTINGS' | 'EXPORTS' | 'TEAM' | 'PROFILES';
 export type ActorType = 'STAFF' | 'CREATOR' | 'APPLICANT' | 'SYSTEM';
 export interface AuditLogTable {
   id: Generated<string>;
@@ -326,7 +328,7 @@ export interface ConsentsTable {
   user_id: string | null;
   application_id: string | null;
   email: string | null;
-  purpose: 'APPLICATION_PRIVACY' | 'AGE_18_PLUS';
+  purpose: 'APPLICATION_PRIVACY' | 'AGE_18_PLUS' | 'PROFILE_PUBLICATION';
   policy_version: string;
   granted_at: Generated<Date>;
   withdrawn_at: Date | null;
@@ -366,6 +368,21 @@ export interface Database {
   districts: DistrictsTable;
   reference_seed_runs: ReferenceSeedRunsTable;
   jobs: JobsTable;
+  creators: CreatorsTable;
+  creator_subcategories: { creator_id: string; subcategory_id: string };
+  creator_formats: { creator_id: string; format_id: string };
+  creator_collab_types: { creator_id: string; collab_type_id: string };
+  creator_languages: { creator_id: string; language_code: string; sort_order: Generated<number> };
+  profile_events: ProfileEventsTable;
+  profile_edits: ProfileEditsTable;
+  media_assets: MediaAssetsTable;
+  social_accounts: SocialAccountsTable;
+  bio_links: BioLinksTable;
+  audience_snapshots: AudienceSnapshotsTable;
+  services: ServicesTable;
+  portfolio_items: PortfolioItemsTable;
+  media_kits: MediaKitsTable;
+  profile_view_daily: ProfileViewDailyTable;
 }
 
 /** The simple option lists share one shape and one seeding/serialising path. */
@@ -379,3 +396,202 @@ export const OPTION_TABLES = [
   'timelines',
 ] as const satisfies readonly (keyof Database)[];
 export type OptionTableName = (typeof OPTION_TABLES)[number];
+
+// ---------------------------------------------------------------------------------------------------------------
+// P3 profile and presence (migration 0006).
+
+/** DATE columns are read as 'YYYY-MM-DD' strings (pool.ts type parser), written as strings. */
+type DateCol = ColumnType<string, string, string>;
+type NullableDateCol = ColumnType<string | null, string | null | undefined, string | null>;
+type BigintCol = ColumnType<string, number | string | bigint, number | string | bigint>;
+type NullableBigintCol = ColumnType<string | null, number | string | bigint | null | undefined, number | string | bigint | null>;
+
+export type DbProfileStatus = 'DRAFT' | 'IN_REVIEW' | 'CHANGES_REQUESTED' | 'PUBLISHED' | 'HIDDEN_BY_CREATOR' | 'HIDDEN_BY_ADMIN';
+
+export interface CreatorsTable extends Timestamps {
+  id: Generated<string>;
+  user_id: string;
+  application_id: string | null;
+  slug: string;
+  display_name: string;
+  full_name: string | null;
+  headline: string | null;
+  bio: string | null;
+  city: string | null;
+  district_id: string | null;
+  state_id: string | null;
+  country_code: string | null;
+  primary_category_id: string | null;
+  availability: Generated<'OPEN' | 'LIMITED' | 'NOT_AVAILABLE'>;
+  profile_status: Generated<DbProfileStatus>;
+  publication_consent_at: Date | null;
+  submitted_for_review_at: Date | null;
+  reviewed_by_grovyn_at: Date | null;
+  reviewed_by: string | null;
+  review_message: string | null;
+  first_published_at: Date | null;
+  published_at: Date | null;
+  public_updated_at: Generated<Date>;
+  hidden_reason: string | null;
+  founding_badge_at: Date | null;
+  founding_badge_by: string | null;
+  made_with_grovyn: Generated<boolean>;
+  show_rates: Generated<boolean>;
+  visibility: ColumnType<Record<string, boolean>, string | undefined, string>;
+  avatar_media_id: string | null;
+  cover_media_id: string | null;
+  phone_encrypted: string | null;
+  version: Generated<number>;
+}
+
+export interface ProfileEventsTable extends Created {
+  id: Generated<string>;
+  creator_id: string;
+  action: string;
+  from_status: string;
+  to_status: string;
+  actor_type: 'CREATOR' | 'STAFF' | 'SYSTEM';
+  actor_user_id: string | null;
+  message: string | null;
+}
+
+export interface ProfileEditsTable {
+  id: Generated<string>;
+  creator_id: string;
+  field: string;
+  from_value: Json;
+  to_value: Json;
+  edited_at: Generated<Date>;
+  reviewed_at: Date | null;
+  reviewed_by: string | null;
+}
+
+export type MediaPurpose = 'AVATAR' | 'COVER' | 'PORTFOLIO';
+export type MediaStatus = 'PENDING' | 'PROCESSING' | 'READY' | 'REJECTED';
+export interface MediaVariant {
+  key: string;
+  mime: string;
+  width: number;
+  height: number;
+  bytes: number;
+}
+export interface MediaAssetsTable extends Timestamps {
+  id: Generated<string>;
+  owner_creator_id: string;
+  purpose: MediaPurpose;
+  storage_key: string;
+  declared_mime: string;
+  declared_bytes: number;
+  mime: string | null;
+  bytes: number | null;
+  width: number | null;
+  height: number | null;
+  sha256: Buffer | null;
+  status: Generated<MediaStatus>;
+  reject_reason: string | null;
+  variants: ColumnType<Record<string, MediaVariant>, string | undefined, string>;
+  upload_expires_at: Date;
+  confirmed_at: Date | null;
+  processed_at: Date | null;
+  deleted_at: Date | null;
+}
+
+export interface SocialAccountsTable extends Timestamps {
+  id: Generated<string>;
+  creator_id: string;
+  platform_id: string;
+  handle: string | null;
+  url: string;
+  show_on_profile: Generated<boolean>;
+  ownership_status: Generated<'ADDED_BY_CREATOR' | 'OWNERSHIP_CHECKED'>;
+  ownership_method: string | null;
+  ownership_checked_by: string | null;
+  ownership_checked_at: Date | null;
+  follower_count: NullableBigintCol;
+  follower_source: 'SELF_REPORTED' | null;
+  follower_as_of: NullableDateCol;
+  is_primary: Generated<boolean>;
+  sort_order: Generated<number>;
+}
+
+export interface BioLinksTable extends Timestamps {
+  id: Generated<string>;
+  creator_id: string;
+  title: string;
+  url: string;
+  enabled: Generated<boolean>;
+  sort_order: Generated<number>;
+}
+
+export interface AudienceSnapshotsTable extends Timestamps {
+  id: Generated<string>;
+  creator_id: string;
+  platform_id: string | null;
+  source: Generated<'SELF_REPORTED'>;
+  source_note: string | null;
+  as_of: DateCol;
+  rows: Json<{ label: string; value: string }[]>;
+  top_cities: NullableJson<{ label: string; value: string }[]>;
+  age_bands: NullableJson<{ label: string; value: string }[]>;
+  gender_split: NullableJson<{ label: string; value: string }[]>;
+}
+
+export interface ServicesTable extends Timestamps {
+  id: Generated<string>;
+  creator_id: string;
+  name: string;
+  description: string | null;
+  platform_id: string | null;
+  format_id: string | null;
+  rate_min_paise: NullableBigintCol;
+  rate_max_paise: NullableBigintCol;
+  currency: Generated<string>;
+  rate_visibility: Generated<'PRIVATE' | 'PUBLIC_RANGE'>;
+  turnaround_days: number | null;
+  includes: Json<string[]>;
+  sort_order: Generated<number>;
+  active: Generated<boolean>;
+}
+
+export interface PortfolioItemsTable extends Timestamps {
+  id: Generated<string>;
+  creator_id: string;
+  kind: 'REEL' | 'YOUTUBE' | 'PHOTO' | 'LINK';
+  title: string;
+  description: string | null;
+  brand_name: string | null;
+  url: string | null;
+  media_id: string | null;
+  views: NullableBigintCol;
+  views_recorded_on: NullableDateCol;
+  views_source: Generated<'SELF_REPORTED'>;
+  is_featured: Generated<boolean>;
+  is_case_study: Generated<boolean>;
+  collaboration_id: string | null;
+  visibility: Generated<'PUBLIC' | 'PRIVATE'>;
+  sort_order: Generated<number>;
+  published_on: NullableDateCol;
+}
+
+export interface MediaKitsTable extends Timestamps {
+  creator_id: string;
+  sections: ColumnType<Record<string, boolean>, string | undefined, string>;
+  theme: Generated<'PAPER'>;
+  share_token_hash: Buffer | null;
+  share_enabled: Generated<boolean>;
+  share_created_at: Date | null;
+  last_shared_at: Date | null;
+  version: Generated<number>;
+}
+
+export interface ProfileViewDailyTable {
+  creator_id: string;
+  day: DateCol;
+  profile_views: Generated<number>;
+  portfolio_views: Generated<number>;
+  shares: Generated<number>;
+  enquiry_clicks: Generated<number>;
+  referrers: ColumnType<Record<string, number>, string | undefined, string>;
+}
+
+export type { BigintCol, DateCol };

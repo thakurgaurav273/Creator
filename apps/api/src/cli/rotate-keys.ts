@@ -23,6 +23,7 @@ interface Column {
 
 export const ENCRYPTED_COLUMNS: Column[] = [
   { table: 'applications', id: 'id', column: 'phone_encrypted' },
+  { table: 'creators', id: 'id', column: 'phone_encrypted' },
   { table: 'staff_members', id: 'user_id', column: 'totp_secret_encrypted' },
   { table: 'staff_members', id: 'user_id', column: 'totp_pending_secret_encrypted' },
   { table: 'jobs', id: 'id', column: 'payload', jsonKey: 'data', where: "type = 'email.send' AND status IN ('QUEUED', 'RUNNING')" },

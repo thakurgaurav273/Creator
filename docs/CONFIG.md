@@ -23,6 +23,7 @@ Each process validates its environment at boot (zod, `apps/api/src/config/index.
 | `CREATOR_SESSION_IDLE_DAYS` / `CREATOR_SESSION_MAX_DAYS` | `30` / `90` | Creator session idle and absolute timeouts. |
 | `STAFF_SESSION_IDLE_MINUTES` / `STAFF_SESSION_MAX_HOURS` | `30` / `12` | Console session idle and absolute timeouts. |
 | `DATA_DIR` | `data` | Folder with the common-password list (`data/README.md`). |
+| `WEB_INDEX_URL` | unset | URL of the web app's built `index.html`. When set, `/creators/<slug>` pages are rendered into that shell (cached 5 minutes); without it the API serves a complete standalone page. |
 
 ### Security settings (API, worker, `bootstrap-admin`, `rotate-keys`)
 
@@ -53,6 +54,21 @@ Uses `NODE_ENV`, `APP_VERSION`, `LOG_LEVEL`, `DATABASE_URL`, `DB_POOL_MAX` and `
 | `RESEND_API_KEY` | — | Required for `resend`. |
 
 The worker also needs the security settings above (it decrypts queued emails and writes claim links).
+
+### Object storage (API and worker, from P3)
+
+Uploads go straight from the browser to a private S3-compatible bucket (Cloudflare R2 in production, SeaweedFS locally). Set all three of bucket, key id and secret, or none: without them uploads answer 503 `STORAGE_UNAVAILABLE`. Production refuses to start without storage.
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `S3_ENDPOINT` | unset (AWS) | S3 API endpoint the API and worker use, e.g. `http://storage:8333` or `https://<account>.r2.cloudflarestorage.com`. |
+| `S3_PUBLIC_ENDPOINT` | `S3_ENDPOINT` | Endpoint written into presigned upload URLs, i.e. the address the browser can reach (`http://127.0.0.1:8333` locally). |
+| `S3_REGION` | `auto` | Signing region (`auto` for R2, `us-east-1` for SeaweedFS). |
+| `S3_BUCKET` | — | Private bucket. Objects are never public: images are served as re-encoded variants by `GET /api/v1/media/{id}/{variant}`. |
+| `S3_ACCESS_KEY_ID` / `S3_SECRET_ACCESS_KEY` | — | Credentials with read, write and delete on the bucket only. |
+| `S3_FORCE_PATH_STYLE` | `true` | Path-style URLs (needed for SeaweedFS; works with R2). |
+
+The bucket must allow cross-origin `PUT` from `APP_ORIGIN` with the `Content-Type` and `Content-Length` headers (R2: bucket CORS policy).
 
 ## Migrations and seeds (`migrate`, `seed:reference`)
 

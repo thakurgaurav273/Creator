@@ -154,6 +154,34 @@ export const TEMPLATES = {
       ]),
     }),
   },
+  profile_published: {
+    version: 1,
+    render: (v: Common & { displayName: string; profileUrl: string }): Rendered => ({
+      subject: 'Your Grovyn profile is live',
+      ...body([
+        `Hi ${v.displayName},`,
+        'The Grovyn team has reviewed your profile and it is now public. Anyone with the link can see it:',
+        v.profileUrl,
+        'You can change what is shown, or hide your profile, at any time from your workspace.',
+        signOff(v.supportEmail),
+      ]),
+    }),
+  },
+  profile_changes_requested: {
+    version: 1,
+    render: (v: Common & { displayName: string; message: string; editUrl: string }): Rendered => ({
+      subject: 'A few changes to your Grovyn profile',
+      ...body([
+        `Hi ${v.displayName},`,
+        'The Grovyn team looked at your profile before it goes public and asks for a few changes:',
+        v.message,
+        'Make the changes and send it again from here:',
+        v.editUrl,
+        'Your profile stays private until it is approved.',
+        signOff(v.supportEmail),
+      ]),
+    }),
+  },
   staff_invite: {
     version: 1,
     render: (v: Common & { name: string; acceptUrl: string }): Rendered => ({

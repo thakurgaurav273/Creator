@@ -25,6 +25,16 @@ import type { ReferenceService } from './modules/reference/service';
 import { staffRoutes } from './modules/staff/routes';
 import type { StaffService } from './modules/staff/service';
 import { systemRoutes, type HealthChecks } from './modules/system/routes';
+import { adminProfileRoutes } from './modules/admin-profiles/routes';
+import type { AdminProfileService } from './modules/admin-profiles/service';
+import { mediaRoutes } from './modules/media/routes';
+import type { MediaService } from './modules/media/service';
+import { presenceRoutes } from './modules/presence/routes';
+import type { PresenceService } from './modules/presence/service';
+import { profileRoutes } from './modules/profiles/routes';
+import type { ProfileService } from './modules/profiles/service';
+import { publicRoutes } from './modules/public/routes';
+import type { PublicService } from './modules/public/service';
 import pkg from '../package.json' with { type: 'json' };
 
 /** Version of the API contract (OpenAPI info.version). The running build's version is APP_VERSION. */
@@ -36,6 +46,11 @@ export interface Services {
   staff: StaffService;
   adminApplications: AdminApplicationService;
   admission: AdmissionService;
+  profiles: ProfileService;
+  presence: PresenceService;
+  media: MediaService;
+  public: PublicService;
+  adminProfiles: AdminProfileService;
 }
 
 export interface RouteDeps {
@@ -67,7 +82,12 @@ export function buildRoutes(deps: RouteDeps): RouteSpec[] {
       ...authRoutes(s.auth),
       ...applicationRoutes(s.applications),
       ...staffRoutes(s.staff),
-      ...adminApplicationRoutes(s.adminApplications, s.admission)
+      ...adminApplicationRoutes(s.adminApplications, s.admission),
+      ...profileRoutes(s.profiles),
+      ...presenceRoutes(s.presence),
+      ...mediaRoutes(s.media),
+      ...publicRoutes(s.public),
+      ...adminProfileRoutes(s.adminProfiles)
     );
   }
   const doc = { current: null as ReturnType<typeof buildOpenApi> | null };
