@@ -1,0 +1,8 @@
+{
+  "extends": "@grovyn/config/tsconfig.react.json",
+  "compilerOptions": {
+    // strict stays on. noUncheckedIndexedAccess is off until P8b replaces the mock data (ADR-010).
+    "noUncheckedIndexedAccess": false
+  },
+  "include": ["src", "vite.config.ts"]
+}

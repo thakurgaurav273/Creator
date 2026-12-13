@@ -1,0 +1,4 @@
+{
+  "extends": "@grovyn/config/tsconfig.react.json",
+  "include": ["src"]
+}
