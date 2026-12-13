@@ -1,4 +1,4 @@
-import { API_CONTRACT_VERSION, buildRoutes } from './app';
+import { API_CONTRACT_VERSION, buildRoutes, type Services } from './app';
 import { buildOpenApi } from './lib/openapi';
 
 /** The committed OpenAPI document; the typed client is generated from it. */
@@ -12,6 +12,7 @@ const unused = new Proxy({} as never, {
 });
 
 export function generateOpenApiJson(): string {
-  const routes = buildRoutes({ config: { APP_VERSION: 'n/a' } as never, checks: unused, reference: unused });
+  const services: Services = { applications: unused, auth: unused, staff: unused, adminApplications: unused, admission: unused };
+  const routes = buildRoutes({ config: { APP_VERSION: 'n/a', COOKIE_SECURE: true }, checks: unused, reference: unused, services });
   return JSON.stringify(buildOpenApi(routes, API_CONTRACT_VERSION), null, 2) + '\n';
 }

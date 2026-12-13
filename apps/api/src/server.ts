@@ -1,11 +1,13 @@
 import { createServer } from 'node:http';
 import { createApp } from './app';
-import { apiEnvSchema, ConfigError, loadConfig, migrationsDir } from './config';
+import { apiEnvSchema, ConfigError, dataDir, loadConfig, migrationsDir } from './config';
 import { assertSchemaUpToDate, schemaStatus, SchemaBehindError } from './db/migrations';
 import { createDb, createPool } from './db/pool';
 import { createLogger } from './lib/logger';
+import { loadPasswordPolicy } from './modules/auth/passwords';
 import { createReferenceRepo } from './modules/reference/repo';
 import { createReferenceService } from './modules/reference/service';
+import { sessionConfigOf, wireServices } from './wire';
 
 async function main(): Promise<void> {
   let config;
@@ -37,6 +39,12 @@ async function main(): Promise<void> {
   }
 
   const db = createDb(pool);
+  const { services, authResolver } = wireServices({
+    db,
+    security: config,
+    passwords: loadPasswordPolicy(dataDir(config)),
+    sessions: sessionConfigOf(config),
+  });
   const app = createApp({
     config,
     logger,
@@ -52,6 +60,8 @@ async function main(): Promise<void> {
       migrationsUpToDate: async () => (await schemaStatus(pool, dir)).pending.length === 0,
     },
     reference: createReferenceService(createReferenceRepo(db)),
+    services,
+    authResolver,
   });
 
   const server = createServer(app);

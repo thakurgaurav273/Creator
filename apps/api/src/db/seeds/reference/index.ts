@@ -4,6 +4,7 @@ import type { Db } from '../../pool';
 import type { Database, OptionTableName } from '../../schema';
 import { COUNTRIES, COUNTRIES_SOURCE } from './countries';
 import { CG_DISTRICTS, CG_DISTRICTS_SOURCE } from './districts-cg';
+import { POLICY_VERSIONS, REVIEW_RUBRIC } from './platform';
 import { GST_STATES, GST_STATES_SOURCE } from './states-in';
 import {
   BUDGET_RANGE_OPTIONS,
@@ -139,6 +140,42 @@ export const DATASETS: Dataset[] = [
         SELECT 'IN', * FROM unnest(${GST_STATES.map((s) => s.name)}::text[], ${GST_STATES.map((s) => s.gstStateCode)}::text[])
         ON CONFLICT (gst_state_code) DO UPDATE SET name = EXCLUDED.name WHERE states.name IS DISTINCT FROM EXCLUDED.name
       `.execute(trx);
+    },
+  },
+  {
+    name: 'review-rubric',
+    version: '2026-12-12',
+    source: 'Admin panel: initialData.ts L560–565 (founder-authored review checklist)',
+    data: REVIEW_RUBRIC,
+    apply: async (trx) => {
+      await sql`
+        INSERT INTO review_rubric_items (key, label, sort_order)
+        SELECT * FROM unnest(${REVIEW_RUBRIC.map((r) => r.key)}::text[], ${REVIEW_RUBRIC.map((r) => r.label)}::text[],
+                             ${REVIEW_RUBRIC.map((_, i) => i + 1)}::int[])
+        ON CONFLICT (key) DO UPDATE SET label = EXCLUDED.label, sort_order = EXCLUDED.sort_order
+        WHERE (review_rubric_items.label, review_rubric_items.sort_order) IS DISTINCT FROM (EXCLUDED.label, EXCLUDED.sort_order)
+      `.execute(trx);
+    },
+  },
+  {
+    name: 'policy-versions',
+    version: '2026-12-12',
+    source: 'D10: versioned policy records with placeholder text; version string from the landing form',
+    data: POLICY_VERSIONS,
+    apply: async (trx) => {
+      for (const p of POLICY_VERSIONS) {
+        // Texts of a published version never change; only new versions are added.
+        await sql`
+          INSERT INTO policy_versions (version, kind, title, body, effective_at, is_current)
+          VALUES (${p.version}, ${p.kind}, ${p.title}, ${p.body}, ${p.effectiveAt}::timestamptz, false)
+          ON CONFLICT (version) DO NOTHING
+        `.execute(trx);
+      }
+      const current = POLICY_VERSIONS.filter((p) => p.current);
+      for (const p of current) {
+        await sql`UPDATE policy_versions SET is_current = false WHERE kind = ${p.kind} AND version <> ${p.version} AND is_current`.execute(trx);
+        await sql`UPDATE policy_versions SET is_current = true WHERE version = ${p.version} AND NOT is_current`.execute(trx);
+      }
     },
   },
   {

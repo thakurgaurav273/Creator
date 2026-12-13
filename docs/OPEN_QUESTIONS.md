@@ -56,3 +56,10 @@ Status: OPEN until Gaurav answers.
 | Q37 | **`.env.example` files.** BUILD_SPEC §11 wants a commented `.env.example` per app. This workspace's permission rules block writing any `.env.*` file, so `apps/api/.env.example` and a root one could not be created. | Every variable is documented in `docs/CONFIG.md`, and docker-compose has safe local defaults. Either allow `.env.example` in the permission rules, or copy the tables from CONFIG.md into those files yourself. | P9 |
 | Q38 | **CI on GitHub.** The repository has no remote, and `git push` needs your approval. `.github/workflows/ci.yml` passes actionlint, and every step of its `check` job was run locally (PROGRESS.md P1 log), but it has never run on GitHub. | Nothing is pushed. Tell me the remote and approve the push, and I will run the workflow and report the result. | P10 |
 | Q39 | **Object storage locally.** MinIO's images were withdrawn from Docker Hub (the project was archived in April 2026), so `minio/minio` can no longer be pulled. | Local and CI storage use SeaweedFS 4.57 (`weed mini`, S3 API, private bucket) — see ADR-011. Production stays on Cloudflare R2. The app only uses the S3 API, so the choice can change later. | P3 |
+
+## Added in Phase 2 (2026-12-12)
+
+| # | Question | Default used until answered | Needed before |
+|---|---|---|---|
+| Q40 | **Email language.** The 10 P2 emails (confirmation, status link, information request, approved, waiting, rejected, password reset, email change, email changed, staff invite) are written in English only. The principle says English, Hindi and Hinglish must work everywhere. | Emails are UTF-8 and show Devanagari names correctly. A Hindi version needs copy from you (no machine translation). Send the Hindi wording, or confirm English-only emails at launch. | P10 |
+| Q41 | **Waiting-room slot length.** An approved applicant has 72 hours (the claim link lifetime) to set up their account before the place goes to the next person. They then go back to the waiting room and get a new link when it is their turn again. | 72 h, as in BUILD_SPEC §3A. Tell me if you want a longer window or a reminder email before it ends. | P3 |

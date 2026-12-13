@@ -3,9 +3,13 @@ import { hostname } from 'node:os';
 import { ConfigError, loadConfig, migrationsDir, workerEnvSchema } from './config';
 import { assertSchemaUpToDate, SchemaBehindError } from './db/migrations';
 import { createDb, createPool } from './db/pool';
-import { JOB_HANDLERS } from './jobs/handlers';
+import { jobHandlers } from './jobs/handlers';
+import { ensureRecurring } from './jobs/recurring';
 import { JobRunner } from './jobs/runner';
 import { createLogger } from './lib/logger';
+import { createAdmissionService } from './modules/admission/service';
+import { logSender, resendSender, smtpSender, type EmailSender } from './modules/email/senders';
+import { buildDeps } from './wire';
 
 async function main(): Promise<void> {
   let config;
@@ -35,10 +39,32 @@ async function main(): Promise<void> {
   }
 
   const db = createDb(pool);
+  const deps = buildDeps({ db, security: config });
+  const sender: EmailSender =
+    config.EMAIL_PROVIDER === 'smtp'
+      ? smtpSender(config.SMTP_URL as string)
+      : config.EMAIL_PROVIDER === 'resend'
+        ? resendSender(config.RESEND_API_KEY as string)
+        : logSender();
+  const handlers = jobHandlers({
+    db,
+    ring: deps.ring,
+    sender,
+    emailFrom: config.EMAIL_FROM,
+    supportEmail: config.SUPPORT_EMAIL,
+    admission: createAdmissionService(deps),
+  });
   const heartbeatFile = config.WORKER_HEARTBEAT_FILE;
+  let lastRecurringCheck = 0;
   const runner = new JobRunner({
     db,
-    handlers: JOB_HANDLERS,
+    handlers,
+    beforePoll: async () => {
+      // Recurring jobs run every minute or hour; checking every 15 s is enough.
+      if (Date.now() - lastRecurringCheck < 15_000) return;
+      lastRecurringCheck = Date.now();
+      await ensureRecurring(db);
+    },
     workerId: `${hostname()}:${process.pid}`,
     logger,
     batchSize: config.WORKER_BATCH_SIZE,
@@ -55,7 +81,7 @@ async function main(): Promise<void> {
         }
       : {}),
   });
-  logger.info({ jobTypes: Object.keys(JOB_HANDLERS) }, 'worker started');
+  logger.info({ jobTypes: Object.keys(handlers), emailProvider: sender.name }, 'worker started');
   const running = runner.start(config.WORKER_POLL_MS);
 
   let stopping = false;

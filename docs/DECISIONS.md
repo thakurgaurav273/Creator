@@ -109,3 +109,52 @@ As listed in BUILD_SPEC §15; each is configurable.
 13. **Object storage: SeaweedFS instead of MinIO.** This deviates from BUILD_SPEC §4/§11. MinIO's community images were removed from Docker Hub and the project was archived in April 2026, so `minio/minio` cannot be pulled ([Encore](https://encore.dev/articles/run-s3-locally), [pinggy](https://pinggy.io/blog/minio_archived_self_hosted_s3_alternatives/)). SeaweedFS 4.57 `weed mini` serves the S3 API on :8333 with a private bucket created at start (anonymous requests get 403). Production stays on Cloudflare R2. The app will use only the S3 API (P3), so this choice is reversible. (Q39)
 14. **Config documentation.** The workspace's permission rules block writing `.env.*` files, so the per-app `.env.example` files from §11 are replaced by `docs/CONFIG.md` for now (Q37).
 **Consequences:** P2 adds auth tables, the outbox handler and the generated client on top of this without changing these layers. Changing the storage backend, ID type or district spelling later is a config or seed change.
+
+## ADR-012 Phase 2 decisions (auth, applications, admission, staff MFA, outbox)
+**Context:** P2 builds the account and admission backbone (BUILD_SPEC §3A–B, §7, §9) and passes scenario 1 up to login. These choices are reversible.
+**Decision:**
+1. **Libraries (2026-12-12).** @node-rs/argon2 2.2 (prebuilt binaries; no build scripts), otplib 13.6, nodemailer 10.6, cookie-parser 1.4. argon2id uses the OWASP baseline (19 MiB, t=2, p=1).
+2. **Passwords.** At least 10 characters for creators and 12 for staff. Passwords from the common-password list (117,572 entries of 10+ characters from SecLists, MIT; `apps/api/data/README.md`) are rejected, and so are passwords containing the email's local part. Unknown accounts are checked against a dummy hash so timing is uniform.
+3. **Sessions.** Opaque 32-byte tokens stored as SHA-256. Every login and every MFA or password change creates a new session.
+   - Creator cookie `grovyn_session`: httpOnly, SameSite=Lax, path `/`. Idle 30 days, absolute 90 days.
+   - Staff cookie `grovyn_admin_session`: httpOnly, SameSite=Strict, path `/api/v1/admin`. Idle 30 minutes, absolute 12 hours, as the admin footer says.
+   - Password reset revokes every session of the account. Password change revokes the others and renews the current one.
+   - Suspended users (Q29: `users.status` gains SUSPENDED) lose their sessions on their next request.
+4. **CSRF.** Every POST/PUT/PATCH/DELETE under `/api` needs:
+   - `X-CSRF-Token` equal to the `grovyn_csrf` cookie (double submit; `GET /api/v1/auth/csrf`);
+   - and, when the browser sends `Origin`, an origin in {APP_ORIGIN, ADMIN_ORIGIN, CORS_ORIGINS}.
+   This applies to public forms too, so login CSRF is covered.
+5. **Rate limits and lockout.** Fixed windows in `rate_limit_buckets` (`lib/rate-limit.ts`). Login locks an email after 5 failures in 15 minutes from any network, and emails without an account are counted the same way, so the lock reveals nothing. Per-IP limits use an HMAC pseudonym of the IP, never the raw address. The limits are placeholders to tune from load tests (P9).
+6. **Applicant access (Q18 default, as built).** There is no account before approval.
+   - The confirmation link (24 h, single use) confirms the email.
+   - `POST /public/applications/status-link` emails a status link. It is 24 h and reusable until it expires, so the status page can reload. It also carries a fresh confirm link while the email is unconfirmed, and a fresh claim link while APPROVED that ends with the onboarding slot.
+   - The status token is sent in a POST body, never in an API URL.
+   - The information-request answer (`/respond`) keeps the state at ADDITIONAL_INFORMATION_REQUIRED and sets "Creator replied"; the reviewer moves it back to review.
+7. **States not stored.** NOT_STARTED and REGISTRATION_STARTED (§3B) have no rows: the landing form keeps step 1 in the browser. The 7 stored states, the actions and the transition table live in `packages/contracts/src/applications.ts`. Besides the staff actions there are three system actions: ADMIT, EXPIRE and CLAIM. A unit test covers all 441 state × action × state combinations (7 × 9 × 7): 15 allowed, 426 forbidden.
+8. **Waiting room.** Approval admits the applicant only when onboarding is open and there is room. "Room" means active slots < `max_active_onboarding` and admissions in the last minute and hour are under `per_minute` and `per_hour`; with the waiting room off, every approval is admitted.
+   - Admission creates an ACTIVE slot and a claim link that both end after 72 h.
+   - Claiming the account completes the slot. An unclaimed slot expires and the application goes back to WAITING_FOR_CAPACITY (EXPIRE).
+   - Releases run every minute (worker) or on demand (admin). They admit up to `batch` in approval order, serialised by a row lock on `admission_settings`; a test runs two releases at once.
+   - Applicants see only real state: the waiting email has no position or wait time.
+   - P3 may keep the slot open until the profile is set up; for now "setting up now" means approved but not yet claimed.
+9. **Claim.** The claim link proves the applicant controls the inbox, so `email_verified_at` is set at claim and the application consents are linked to the new user. Creator sign-in requires an ACTIVATED application, so staff-only accounts cannot sign in to the creator app.
+10. **Staff MFA (D7, ADR-009.8).**
+    - The first admins come from `bootstrap-admin`. It refuses when a super admin exists unless `--allow-additional` is passed, prints the one-time 24 h link and also emails it.
+    - Invitation → password → the session reaches only the MFA endpoints → TOTP setup (secret stored AES-256-GCM, shown once) → first code confirms setup → the member is ACTIVE.
+    - Each sign-in is password, then code. A code is accepted once (the last time step is stored and updated atomically), with ±30 s drift.
+    - 5 wrong codes in 15 minutes return 429.
+    - Step-up (password + code) elevates the session for 5 minutes. P2 requires it for the emergency pause.
+    - Staff login events record PASSWORD, MFA and INVITE steps with hashed email and IP.
+11. **Transactional outbox.** An email is an `email_log` row plus an `email.send` job, written in the same transaction as the change that causes it. The recipient and variables (which can include one-time links) are encrypted in the job payload.
+    - The worker sends through SMTP (Mailpit locally) or Resend (Idempotency-Key = email_log id).
+    - There are 5 attempts with backoff, then the job is DEAD and the email FAILED.
+    - The `log` provider sends nothing and records SKIPPED; it is refused in production.
+    - Delivery is at least once.
+    - No separate `outbox` table: the jobs table is the outbox (§6 lists both; one is enough).
+12. **Email templates in code** (`modules/email/templates.ts`, versioned; email_log records key + version) instead of an `email_templates` table. Wording changes go through code review, as the admin panel says. The copy is English only for now (Q40).
+13. **Idempotency.** `withIdempotency()` stores the response with the key in the same transaction; a concurrent duplicate waits on the primary key, then replays. For applications the `submissionId` is the key; an `Idempotency-Key` header, if sent, must match it.
+14. **Validation status.** Field errors are 400 VALIDATION_FAILED, as BUILD_SPEC §8 says. The legacy landing code expects 422 for field errors; P8a changes the client, not the API.
+15. **Naming.** No API field or public text says "verified". The confirmed-email flag is `emailConfirmed`, and the rejection reason "Unverifiable identity" became IDENTITY_NOT_CONFIRMED ("Identity not confirmed"). The endpoint paths `/auth/email/verify` and `/admin/auth/mfa/verify` are the spec's names and describe an action, not a status. The email-change link goes to `/confirm-email`.
+16. **Rotation and cleanup.** `rotate-keys` re-encrypts applications.phone, staff TOTP secrets and queued email payloads. It is idempotent and works in batches. `cleanup.purge` (hourly) deletes auth tokens 7 days after expiry, sessions 30 days after they end, expired idempotency keys, rate-limit windows older than 1 day, and finished jobs older than 14 days.
+17. **Local stack.** The compose api and worker run with `NODE_ENV=development` and `COOKIE_SECURE=false`, because the stack is plain http. Production rules (https origins, Secure cookies, a real email provider) are enforced only when `NODE_ENV=production`. The compose file holds public, local-only keys.
+**Consequences:** The admin endpoints beyond the review queue and waiting room (settings lists, team, email log) come in P7. The web and admin screens are wired in P8a/P8b. Creator profiles (`creators` rows) start in P3 at onboarding.

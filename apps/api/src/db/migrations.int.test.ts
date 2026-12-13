@@ -8,21 +8,38 @@ import { assertSchemaUpToDate, listMigrationFiles, migrate, SchemaBehindError, s
 // Gate P1: migrate up → down → up works, on a real PostgreSQL 17, as the DDL role.
 
 const APP_TABLES = [
+  'admission_settings',
+  'admission_slots',
+  'application_events',
+  'application_notes',
+  'applications',
+  'audit_log',
+  'auth_tokens',
   'budget_ranges',
   'categories',
   'collab_types',
+  'consents',
   'content_platforms',
   'countries',
   'districts',
+  'email_log',
   'formats',
+  'idempotency_keys',
   'industries',
   'jobs',
   'languages',
+  'policy_versions',
+  'rate_limit_buckets',
   'reference_seed_runs',
+  'review_rubric_items',
+  'sessions',
   'social_platforms',
+  'staff_login_events',
+  'staff_members',
   'states',
   'subcategories',
   'timelines',
+  'users',
 ];
 
 let t: TestDatabase;

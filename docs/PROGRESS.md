@@ -5,7 +5,7 @@
 | P0 Audit | **Done, waiting for founder review** (2026-12-12) | Gate = founder has seen it. Not yet passed. | FRONTEND_CONTRACT.md rewritten and verified against the code; 8 VERIFY markers resolved; Q17–Q35 added (Q18, Q19, Q20, Q22 block P0.5); ADR-009 logged. |
 | P0.5 Monorepo + React conversion (UI only, still on mock data) | **Done** (2026-12-12). Q18, Q19, Q20, Q22 use the documented defaults (ADR-010 §9) pending founder confirmation. | **Passed:** typecheck 7/7 packages, lint 7/7, parity 453/453 screens. Migrations and unit tests: none exist yet (P1). | See P0.5 log. Landing not prerendered yet (ADR-003, moves to P3). |
 | P1 Foundation | **Done locally** (2026-12-12). The "CI green" part waits for a GitHub remote and push approval (Q38). | **Passed locally:** compose up (8 services healthy); migrate up → down → up (standalone PG17, compose, integration test); lint 8/8; typecheck 8/8; 51 unit + 33 integration tests; production builds; actionlint 0 errors. **Not run:** the workflow on GitHub. | See P1 log. ADR-011; Q36–Q39 added. |
-| P2 Auth, applications, admission, staff MFA, outbox | Not started | | |
+| P2 Auth, applications, admission, staff MFA, outbox | **Done** (2026-12-12) | **Passed:** scenario 1 up to login, both as an integration test and against the running compose stack (real SMTP to Mailpit, through the nginx proxies). Also passed: lint 8/8, typecheck 8/8, OpenAPI drift check, 111 unit + 113 integration tests, migrate up → down → up with 5 migrations, seed run twice (second unchanged), production builds, actionlint. | See P2 log. ADR-012; Q40–Q41. The P1 "CI on GitHub" item is still open (Q38). |
 | P3 Profile and presence | Not started | | |
 | P4 Workspace core | Not started | | |
 | P5 Money | Not started | | |
@@ -125,9 +125,59 @@ What is left for P1:
 
 Carried to later phases: the generated typed client (P2, from `openapi.json`); `bootstrap:admin` (P2); per-app `.env.example` files (Q37); coverage thresholds (§12 final gate).
 
+## P2 log (2026-12-12)
+What was done (details in ADR-012):
+- **Migrations**
+  - `0004_identity_platform`: users (status gains SUSPENDED, Q29), sessions, staff_members, staff_login_events, policy_versions, audit_log (append-only for the runtime role), idempotency_keys, rate_limit_buckets, email_log.
+  - `0005_admission`: applications (one active per email, CHECKs for every state), application_events, application_notes, review_rubric_items, admission_settings (single row), admission_slots, auth_tokens, consents.
+- **Seeds:** review rubric (4 items from the admin data) and the policy version `2026-11-v1` (placeholder text, D10).
+- **Contracts:** the application state machine and enums, staff roles and permissions (Q1), and the request/response DTOs for every P2 endpoint. 23 new error codes, in `docs/ERRORS.md`.
+- **46 API operations.** OpenAPI 3.1 now includes request bodies, query and path parameters, the CSRF and Idempotency-Key headers, cookie security schemes, and the permission and step-up rules.
+  - Public applications: submit (idempotent by submissionId), confirm email, status link, status, respond.
+  - Creator auth: csrf, session, claim, login, logout, logout-all, password forgot/reset/change, email change/confirm, `GET /me`.
+  - Staff auth: invite accept, login, MFA setup/enroll/verify, step-up, logout, `GET /admin/me`.
+  - Review queue (12 operations): list, detail, start-review, approve, request-info, reject, back-to-review, reconsider, assign, resend-confirmation, rubric, notes.
+  - Waiting room (5 operations): settings get/patch, emergency pause (step-up), release batch, summary.
+- **Security:** argon2id plus a common-password list (117,572 entries, SecLists MIT), server-side sessions with rotation, CSRF (Origin + double submit), rate limits and lockout without account enumeration, AES-256-GCM field encryption with key ids, HMAC pseudonyms for IPs and emails, and an audit log for staff and sensitive creator actions.
+- **Worker:** `email.send` (SMTP/Resend/log adapters, 5 attempts), `admission.release` every minute (expire unclaimed slots, admit waiting), `cleanup.purge` hourly. Recurring jobs are scheduled through the jobs table.
+- **CLIs:** `bootstrap-admin` (D7) and `rotate-keys`.
+- **Compose:** the api and worker get the security settings and the worker sends to Mailpit. `apps/api/scripts/smoke-scenario1.ts` runs scenario 1 against a running stack; CI runs it after the compose smoke test.
+
+Commands run and results:
+- `pnpm lint` → 8/8 successful (one unused import fixed). `pnpm typecheck` → 8/8 successful. `pnpm openapi:check` → up to date.
+- `pnpm test:unit` → **111 passed**, 9 files. New in P2:
+  - all 441 application transitions (15 allowed, 426 forbidden);
+  - token lifetimes 72 h / 30 min / 24 h;
+  - crypto: round trip, tampering, key ring;
+  - passwords: argon2id, common list, email part;
+  - IST date boundary, canonical idempotency hash, permission map;
+  - every email template (links present, HTML escaped, no "verif", no wait times in the waiting email);
+  - the landing request schema (normalisation, Devanagari names);
+  - CSRF and cookie flags.
+- `pnpm test:integration` → **113 passed**, 10 files, PostgreSQL 17 via Testcontainers. New in P2:
+  - Scenario 1 end to end through HTTP and the worker.
+  - Applications (25): validation messages, idempotent replay, concurrent duplicates, one active per email, consent version, pause 503, duplicate-network flag, per-email rate limit, CSRF and origin, confirm/used/expired links, status link with no enumeration, information request → response.
+  - Creator auth (13): claim password rules, generic login errors, lockout also for unknown emails, staff-only accounts refused, suspension, cookie flags, logout and logout-all, idle timeout, reset revoking sessions, change password, email change with notice.
+  - Staff (9): invitation → MFA-only session → enroll, cookie scope, MFA required, code replay refused, 5 wrong codes → 429, failed login event, suspension, permissions per role, step-up for pause (5 minutes).
+  - Review and waiting room (20): pagination and search, 409 version conflict, 422 transitions, approval needs a confirmed email, rubric note rule, reject → cooldown → reapply, no reapply, duplicate needs an internal note, reconsider, assign, resend confirmation, notes stay internal, approval waits with no room, release order and batch, onboarding closed, slot expiry → waiting → re-admitted, per-minute cap, two releases at once, settings version and audit, real summary counts.
+  - Platform (12): audit log append-only for the runtime role and free of emails/tokens, email failure → retry → SENT, 5 failures → DEAD, encrypted job payload, log provider → SKIPPED, recurring jobs deduplicated, cleanup, key rotation (rerun changes nothing), bootstrap CLI (first admin, refuses a second, bad arguments, config errors that do not echo secrets).
+- Mutation check: switching the approval email to the waiting template made scenario 1 fail ("no /claim link"); restored → pass.
+- Standalone PostgreSQL 17.6 (throwaway, port 5441, removed): migrate up (0001–0005), down --all (only `pgmigrations` left), up; seed 15 applied, second run 15 unchanged. The bootstrap CLI run here found a real bug: the super-admin check sent the role array wrongly ("malformed array literal"). Fixed, then it created the first invitation and refused the second.
+- `docker compose build` (one at a time) → api 310 MB, web 92.5 MB, admin 91.8 MB. argon2 (native, musl) runs in the image.
+- `docker compose up -d --wait` on a fresh volume → all services healthy; migrate applied 0001–0005; worker started with `email.send, admission.release, cleanup.purge` and provider smtp.
+- `docker compose run --rm api node dist/cli/bootstrap-admin.js …` then `ADMIN_INVITE_URL=… tsx scripts/smoke-scenario1.ts` → 10/10 checks, "scenario 1 (up to login) passed". Mailpit received 3 emails (staff invite, application confirmation, approval); email_log shows all 3 SENT; audit log: team.invite, team.mfa_enabled, application.approve, auth.claim, auth.login; recurring jobs SUCCEEDED.
+- Inside compose: migrate down --all (0005…0001) → up (0001…0005) → seed 15 applied → stack up again, `/readyz` 200.
+- `pnpm build` → 3/3; no demo code in `apps/web/dist`. `actionlint` → 0 errors.
+
+What is left:
+- P1's "CI green on GitHub" still needs a remote and push approval (Q38). The workflow now also runs scenario 1 against the stack.
+- The web and admin screens still use the demo adapter and mock data; P8a/P8b wire them. P8a also changes the landing form to read 400 field errors (ADR-012 §14).
+- Admin endpoints for settings lists, team, email log and audit views come in P7. Creator profile rows start in P3.
+
 ## API ready, no UI yet
 See FRONTEND_CONTRACT.md §8.2 ("API ready, no UI yet"). Will be copied here as each endpoint is built.
 - `GET /api/v1/public/reference` (P1): the forms still use the lists in `@grovyn/contracts` until P8a wires this endpoint.
+- All P2 endpoints (applications, auth, `/me`, staff auth, review queue, waiting room): the web pages and the admin panel call them from P8a/P8b. Until then the landing and auth pages say "not connected".
 
 ## Out of scope (returns 501)
 public feed, messaging, AI features, payment settlement, e-signatures, team accounts, gamification, official social API integrations, Instagram automations, emails to brands on a creator's behalf.

@@ -13,6 +13,8 @@ await build({
     worker: 'src/worker.ts',
     'cli/migrate': 'src/cli/migrate.ts',
     'cli/seed-reference': 'src/cli/seed-reference.ts',
+    'cli/bootstrap-admin': 'src/cli/bootstrap-admin.ts',
+    'cli/rotate-keys': 'src/cli/rotate-keys.ts',
   },
   outdir: 'dist',
   bundle: true,

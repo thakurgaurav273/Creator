@@ -16,7 +16,16 @@ import { REFERENCE_CACHE_CONTROL } from './routes';
 let t: TestDatabase;
 let pool: pg.Pool;
 
-const config = { APP_VERSION: 'test', CORS_ORIGINS: [], TRUST_PROXY_HOPS: 0, BODY_LIMIT_KB: 100 };
+const config = {
+  APP_VERSION: 'test',
+  CORS_ORIGINS: [],
+  TRUST_PROXY_HOPS: 0,
+  BODY_LIMIT_KB: 100,
+  COOKIE_SECURE: false,
+  APP_ORIGIN: 'https://creator.test',
+  ADMIN_ORIGIN: 'https://console.test',
+  HASH_KEY: Buffer.alloc(32, 1).toString('base64'),
+};
 const appFor = (p: pg.Pool) =>
   createApp({
     config,

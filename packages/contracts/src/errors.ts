@@ -4,12 +4,52 @@ import { z } from 'zod';
 // default message. docs/ERRORS.md documents the same list; a test fails if the two drift apart.
 // Codes are added by the phase that first returns them.
 export const ERROR_CATALOGUE = {
+  // 400
   VALIDATION_FAILED: { status: 400, message: 'Some fields need attention.' },
   INVALID_JSON: { status: 400, message: 'The request body is not valid JSON.' },
+  TOKEN_INVALID: { status: 400, message: 'This link is not valid. Please request a new one.' },
+  // 401
+  UNAUTHENTICATED: { status: 401, message: 'Please sign in to continue.' },
+  INVALID_CREDENTIALS: { status: 401, message: 'Email or password is incorrect.' },
+  MFA_REQUIRED: { status: 401, message: 'Enter the code from your authenticator app to continue.' },
+  MFA_SETUP_REQUIRED: { status: 401, message: 'Set up your authenticator app to continue.' },
+  INVALID_MFA_CODE: { status: 401, message: "That code didn't work. Enter the newest 6-digit code." },
+  // 403
+  FORBIDDEN: { status: 403, message: "You don't have permission to do this." },
+  CSRF_FAILED: { status: 403, message: 'Your session check failed. Reload the page and try again.' },
+  STEP_UP_REQUIRED: { status: 403, message: "Confirm it's you to continue." },
+  ACCOUNT_SUSPENDED: { status: 403, message: 'This account is suspended. Email contact@grovyn.in for help.' },
+  // 404
   NOT_FOUND: { status: 404, message: 'Not found.' },
+  // 409
+  VERSION_CONFLICT: { status: 409, message: 'Someone else changed this. Reload to see the latest version.' },
+  IDEMPOTENCY_KEY_REUSED: { status: 409, message: 'This request ID was already used for a different request.' },
+  APPLICATION_EXISTS: { status: 409, message: 'You already have an application with this email.' },
+  ACCOUNT_EXISTS: { status: 409, message: 'An account with this email already exists. Please sign in instead.' },
+  EMAIL_TAKEN: { status: 409, message: 'That email is already used by another account.' },
+  // 410
+  TOKEN_EXPIRED: { status: 410, message: 'This link has expired. Please request a new one.' },
+  TOKEN_USED: { status: 410, message: 'This link was already used. Please request a new one.' },
+  // 413
   PAYLOAD_TOO_LARGE: { status: 413, message: 'The request body is too large.' },
+  // 422
+  INVALID_TRANSITION: { status: 422, message: "This can't be done from the current state." },
+  EMAIL_NOT_CONFIRMED: { status: 422, message: "The applicant hasn't confirmed their email yet." },
+  RESUBMIT_COOLDOWN: { status: 422, message: 'You can apply again later.' },
+  REAPPLY_NOT_ALLOWED: {
+    status: 422,
+    message: "You can't apply again with this email. Email contact@grovyn.in if you think this is a mistake.",
+  },
+  CONSENT_VERSION_OUTDATED: {
+    status: 422,
+    message: 'The privacy notice has changed. Reload the page to see the latest version.',
+  },
+  // 429
+  RATE_LIMITED: { status: 429, message: 'Too many attempts. Please wait a moment and try again.' },
+  // 5xx
   INTERNAL_ERROR: { status: 500, message: 'Something went wrong on our side. Please try again.' },
   OUT_OF_SCOPE: { status: 501, message: 'This feature is not part of Grovyn yet.' },
+  APPLICATIONS_PAUSED: { status: 503, message: 'Applications are paused for a short while. Please try again later.' },
   SERVICE_UNAVAILABLE: { status: 503, message: 'Grovyn is not ready to take requests. Please try again shortly.' },
 } as const satisfies Record<string, { status: number; message: string }>;
 
@@ -23,6 +63,8 @@ export const ErrorEnvelope = z
       message: z.string(),
       /** Field path → message, for 400 VALIDATION_FAILED. */
       fields: z.record(z.string(), z.string()).optional(),
+      /** Extra machine-readable detail for some codes (e.g. reapplyFrom for RESUBMIT_COOLDOWN). */
+      details: z.record(z.string(), z.unknown()).optional(),
       requestId: z.string(),
     }),
   })

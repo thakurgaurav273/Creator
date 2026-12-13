@@ -62,6 +62,8 @@ export interface RunnerOptions {
   lockTimeoutS: number;
   /** Called after every poll, so a healthcheck can tell the loop is alive. */
   onPoll?: () => void;
+  /** Runs before every poll (e.g. queue the next run of recurring jobs). Errors are logged, not thrown. */
+  beforePoll?: () => Promise<void>;
 }
 
 export class JobRunner {
@@ -154,6 +156,8 @@ export class JobRunner {
   async start(pollMs: number): Promise<void> {
     while (!this.stopping) {
       let n = 0;
+      if (this.o.beforePoll)
+        await this.o.beforePoll().catch((err: unknown) => this.o.logger.error({ err }, 'before-poll hook failed'));
       const tick = this.runOnce().then(
         (c) => (n = c),
         (err: unknown) => this.o.logger.error({ err }, 'job poll failed')

@@ -8,6 +8,19 @@ name: grovyn
 x-db-runtime: &db-runtime postgres://app_runtime:${APP_RUNTIME_PASSWORD:-local-runtime-pw}@postgres:5432/grovyn
 x-db-migrator: &db-migrator postgres://app_migrator:${APP_MIGRATOR_PASSWORD:-local-migrator-pw}@postgres:5432/grovyn
 
+# Shared by the api, worker and admin CLIs. The key defaults are for this local stack only (they are public in
+# this file); staging and production take real keys from the host's secret manager (docs/CONFIG.md).
+x-app-security: &app-security
+  # Local plain-http stack: production rules (https origins, Secure cookies, a real email provider) are enforced
+  # only when NODE_ENV=production, which staging and production set.
+  NODE_ENV: development
+  APP_ORIGIN: ${APP_ORIGIN:-http://127.0.0.1:8080}
+  ADMIN_ORIGIN: ${ADMIN_ORIGIN:-http://127.0.0.1:8082}
+  ENCRYPTION_KEYS: ${ENCRYPTION_KEYS:-local1:papV4qXPgzLn9ke/nCKTLZ/xd8WojV5IzPbU7yVUGhA=}
+  ENCRYPTION_ACTIVE_KEY_ID: ${ENCRYPTION_ACTIVE_KEY_ID:-local1}
+  HASH_KEY: ${HASH_KEY:-7HWHDQLLmVINXM6FQr9t38znEKVoQLu10R0v07zic30=}
+  SUPPORT_EMAIL: ${SUPPORT_EMAIL:-contact@grovyn.in}
+
 services:
   postgres:
     image: postgres:17.12-alpine
@@ -73,12 +86,17 @@ services:
   api:
     image: grovyn-api:local
     environment:
+      <<: *app-security
       APP_VERSION: ${APP_VERSION:-0.1.0-local}
       DATABASE_URL: *db-runtime
+      # For the admin CLIs run with `docker compose run --rm api node dist/cli/…` (bootstrap-admin, rotate-keys).
+      DATABASE_MIGRATOR_URL: *db-migrator
       LOG_LEVEL: ${LOG_LEVEL:-info}
       # The web and admin containers proxy /api/ to here (one hop).
       TRUST_PROXY_HOPS: "1"
       CORS_ORIGINS: ${CORS_ORIGINS:-}
+      # The local stack is plain http; anything public must use https and COOKIE_SECURE=true.
+      COOKIE_SECURE: "false"
     ports:
       - "127.0.0.1:${API_PORT:-3000}:3000"
     depends_on:
@@ -89,12 +107,18 @@ services:
     image: grovyn-api:local
     command: ["node", "--enable-source-maps", "dist/worker.js"]
     environment:
+      <<: *app-security
       APP_VERSION: ${APP_VERSION:-0.1.0-local}
       DATABASE_URL: *db-runtime
       LOG_LEVEL: ${LOG_LEVEL:-info}
       WORKER_HEARTBEAT_FILE: /tmp/worker-heartbeat
+      # Every email goes to Mailpit locally (web UI on :8025).
+      EMAIL_PROVIDER: smtp
+      SMTP_URL: smtp://mailpit:1025
+      EMAIL_FROM: Grovyn <no-reply@grovyn.local>
     depends_on:
       migrate: { condition: service_completed_successfully }
+      mailpit: { condition: service_healthy }
     restart: unless-stopped
     healthcheck:
       # Healthy while the poll loop has touched the heartbeat file in the last 30 s.

@@ -19,6 +19,21 @@ Each process validates its environment at boot (zod, `apps/api/src/config/index.
 | `TRUST_PROXY_HOPS` | `0` | Reverse proxies in front of the API (Express "trust proxy"). `1` behind the web/admin nginx. |
 | `BODY_LIMIT_KB` | `100` | Maximum JSON body. Larger bodies get 413 `PAYLOAD_TOO_LARGE`. |
 | `SHUTDOWN_GRACE_MS` | `10000` | How long to wait for in-flight requests on SIGTERM. |
+| `COOKIE_SECURE` | `true` | Secure flag on cookies. `false` only for plain-http local stacks; refused in production. |
+| `CREATOR_SESSION_IDLE_DAYS` / `CREATOR_SESSION_MAX_DAYS` | `30` / `90` | Creator session idle and absolute timeouts. |
+| `STAFF_SESSION_IDLE_MINUTES` / `STAFF_SESSION_MAX_HOURS` | `30` / `12` | Console session idle and absolute timeouts. |
+| `DATA_DIR` | `data` | Folder with the common-password list (`data/README.md`). |
+
+### Security settings (API, worker, `bootstrap-admin`, `rotate-keys`)
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `APP_ORIGIN` | required | Public origin of the creator web app, e.g. `https://creator.grovyn.in`. Used in email links and the CSRF origin check. Must be https in production. |
+| `ADMIN_ORIGIN` | required | Origin of the admin panel. Used in staff invitation links and the CSRF origin check. Must be https in production. |
+| `ENCRYPTION_KEYS` | required | `id:base64` pairs, comma-separated, each 32 random bytes (`openssl rand -base64 32`). Keep every key that still encrypts data. |
+| `ENCRYPTION_ACTIVE_KEY_ID` | required | Key id used for new ciphertext. Rotate: add a key, make it active, deploy, run `rotate-keys`, then remove the old key. |
+| `HASH_KEY` | required | Base64 of ≥32 random bytes. HMAC key that pseudonymises IPs and emails in rate limits, duplicate checks and logs. |
+| `SUPPORT_EMAIL` | `contact@grovyn.in` | Shown in emails (D8). |
 
 ## Worker (`node dist/worker.js`)
 
@@ -32,6 +47,12 @@ Uses `NODE_ENV`, `APP_VERSION`, `LOG_LEVEL`, `DATABASE_URL`, `DB_POOL_MAX` and `
 | `WORKER_LOCK_TIMEOUT_S` | `600` | A RUNNING job whose lock is older than this is treated as abandoned and claimed again. |
 | `WORKER_HEARTBEAT_FILE` | unset | If set, touched after every poll. The container healthcheck reads its age. |
 | `SHUTDOWN_GRACE_MS` | `30000` | How long to let the current job finish on SIGTERM. |
+| `EMAIL_PROVIDER` | `log` | `smtp` (Mailpit locally), `resend` (production, D5), or `log` (development only: sends nothing, records SKIPPED; refused in production). |
+| `EMAIL_FROM` | `Grovyn <no-reply@grovyn.in>` | Sender. |
+| `SMTP_URL` | — | Required for `smtp`, e.g. `smtp://mailpit:1025`. |
+| `RESEND_API_KEY` | — | Required for `resend`. |
+
+The worker also needs the security settings above (it decrypts queued emails and writes claim links).
 
 ## Migrations and seeds (`migrate`, `seed:reference`)
 
@@ -41,6 +62,17 @@ Uses `NODE_ENV`, `APP_VERSION`, `LOG_LEVEL`, `DATABASE_URL`, `DB_POOL_MAX` and `
 | `DATABASE_URL` | — | Used only when `DATABASE_MIGRATOR_URL` is unset. One of the two is required. |
 | `MIGRATIONS_DIR`, `LOG_LEVEL`, `APP_VERSION` | as above | |
 
+## Admin CLIs
+
+```sh
+# First console admin (D7). Prints a one-time 24 h link and queues it as an email.
+docker compose run --rm api node dist/cli/bootstrap-admin.js --email you@example.com --name "Your Name"
+# Re-encrypt stored secrets after changing ENCRYPTION_ACTIVE_KEY_ID.
+docker compose run --rm api node dist/cli/rotate-keys.js
+```
+
+Both need `DATABASE_MIGRATOR_URL` (or `DATABASE_URL`) plus the security settings.
+
 ## Local development against the compose Postgres
 
 Run `docker compose up -d postgres`, then from `apps/api`:
@@ -49,6 +81,8 @@ Run `docker compose up -d postgres`, then from `apps/api`:
 export DATABASE_MIGRATOR_URL=postgres://app_migrator:local-migrator-pw@127.0.0.1:5434/grovyn
 export DATABASE_URL=postgres://app_runtime:local-runtime-pw@127.0.0.1:5434/grovyn
 export CORS_ORIGINS=http://localhost:5173,http://localhost:5174
+export APP_ORIGIN=http://localhost:5173 ADMIN_ORIGIN=http://localhost:5174 COOKIE_SECURE=false
+export ENCRYPTION_KEYS="dev1:$(openssl rand -base64 32)" ENCRYPTION_ACTIVE_KEY_ID=dev1 HASH_KEY="$(openssl rand -base64 32)"
 pnpm migrate:up && pnpm seed:reference && pnpm dev
 ```
 
@@ -70,5 +104,9 @@ The `dev`, `migrate:*` and `seed:reference` scripts also read `apps/api/.env` if
 | `MAILPIT_UI_PORT` / `MAILPIT_SMTP_PORT` | `8025` / `1025` | Mail catcher. |
 | `API_PORT` / `WEB_PORT` / `ADMIN_PORT` | `3000` / `8080` / `8082` | Host ports. |
 | `APP_VERSION`, `LOG_LEVEL`, `CORS_ORIGINS` | as above | Passed to the api and worker. |
+| `APP_ORIGIN` / `ADMIN_ORIGIN` | `http://127.0.0.1:8080` / `http://127.0.0.1:8082` | The proxied web and admin apps. |
+| `ENCRYPTION_KEYS`, `ENCRYPTION_ACTIVE_KEY_ID`, `HASH_KEY` | fixed local values in the file | Public, local only. Never reuse them anywhere else. |
+
+The compose api and worker run with `NODE_ENV=development` and `COOKIE_SECURE=false` because the local stack is plain http. The worker sends all email to Mailpit (`EMAIL_PROVIDER=smtp`).
 
 All host ports bind to 127.0.0.1 only.

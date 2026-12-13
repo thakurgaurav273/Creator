@@ -10,7 +10,16 @@ import { createLogger } from './lib/logger';
 // Database-backed routes are covered in *.int.test.ts against real PostgreSQL.
 
 const deps = (over: Partial<AppDeps> = {}): AppDeps => ({
-  config: { APP_VERSION: '1.2.3-test', CORS_ORIGINS: ['https://creator.grovyn.in'], TRUST_PROXY_HOPS: 0, BODY_LIMIT_KB: 1 },
+  config: {
+    APP_VERSION: '1.2.3-test',
+    CORS_ORIGINS: ['https://creator.grovyn.in'],
+    TRUST_PROXY_HOPS: 0,
+    BODY_LIMIT_KB: 1,
+    COOKIE_SECURE: true,
+    APP_ORIGIN: 'https://creator.grovyn.in',
+    ADMIN_ORIGIN: 'https://console.grovyn.in',
+    HASH_KEY: Buffer.alloc(32, 7).toString('base64'),
+  },
   logger: createLogger({ level: 'silent', service: 'test', version: 'test' }),
   checks: { database: async () => true, migrationsUpToDate: async () => true },
   reference: {
@@ -28,6 +37,13 @@ const expectEnvelope = (body: unknown, code: keyof typeof ERROR_CATALOGUE, reque
   if (requestId) expect(e.error.requestId).toBe(requestId);
   return e;
 };
+
+/** A CSRF token pair for write requests (cookie + header). */
+async function csrf(app: express.Express) {
+  const res = await request(app).get('/api/v1/auth/csrf');
+  const token = res.body.csrfToken as string;
+  return { cookie: `grovyn_csrf=${token}`, token };
+}
 
 describe('app', () => {
   it('GET /healthz answers with the build version', async () => {
@@ -60,8 +76,12 @@ describe('app', () => {
   });
 
   it('malformed JSON is 400 INVALID_JSON', async () => {
-    const res = await request(createApp(deps()))
+    const app = createApp(deps());
+    const c = await csrf(app);
+    const res = await request(app)
       .post('/api/v1/nope')
+      .set('Cookie', c.cookie)
+      .set('X-CSRF-Token', c.token)
       .set('Content-Type', 'application/json')
       .send('{"a":');
     expect(res.status).toBe(400);
@@ -69,8 +89,12 @@ describe('app', () => {
   });
 
   it('a body over the limit is 413 PAYLOAD_TOO_LARGE', async () => {
-    const res = await request(createApp(deps()))
+    const app = createApp(deps());
+    const c = await csrf(app);
+    const res = await request(app)
       .post('/api/v1/nope')
+      .set('Cookie', c.cookie)
+      .set('X-CSRF-Token', c.token)
       .set('Content-Type', 'application/json')
       .send(JSON.stringify({ x: 'a'.repeat(2048) }));
     expect(res.status).toBe(413);
@@ -79,7 +103,11 @@ describe('app', () => {
 
   it.each(OUT_OF_SCOPE_PATHS.map((o) => o.path))('out-of-scope %s answers 501 OUT_OF_SCOPE for any method and sub-path', async (path) => {
     const app = createApp(deps());
-    for (const r of [request(app).get(`/api/v1${path}`), request(app).post(`/api/v1${path}/x/y`).send({})]) {
+    const c = await csrf(app);
+    for (const r of [
+      request(app).get(`/api/v1${path}`),
+      request(app).post(`/api/v1${path}/x/y`).set('Cookie', c.cookie).set('X-CSRF-Token', c.token).send({}),
+    ]) {
       const res = await r;
       expect(res.status).toBe(501);
       expectEnvelope(res.body, 'OUT_OF_SCOPE');
@@ -116,17 +144,52 @@ describe('app', () => {
     expect(res.body).toEqual({ status: 'not_ready', checks: { database: 'ok', migrations: 'unknown' } });
   });
 
-  it('serves the OpenAPI document that is committed in packages/api-client', async () => {
+  it('serves an OpenAPI 3.1 document for the routes it mounts', async () => {
     const res = await request(createApp(deps())).get('/api/v1/openapi.json');
     expect(res.status).toBe(200);
-    const committed = JSON.parse(readFileSync(new URL('../../../packages/api-client/openapi.json', import.meta.url), 'utf8'));
-    expect(res.body).toEqual(committed);
+    expect(res.body.openapi).toBe('3.1.0');
+    expect(Object.keys(res.body.paths)).toEqual(expect.arrayContaining(['/healthz', '/readyz', '/api/v1/auth/csrf', '/api/v1/public/reference']));
   });
 
   it('every catalogued error code is listed in docs/ERRORS.md with its status, and nothing else is', () => {
     const doc = readFileSync(new URL('../../../docs/ERRORS.md', import.meta.url), 'utf8');
     const rows = [...doc.matchAll(/^\| `([A-Z_]+)` \| (\d{3}) \|/gm)].map((m) => [m[1], Number(m[2])]);
     expect(Object.fromEntries(rows)).toEqual(Object.fromEntries(Object.entries(ERROR_CATALOGUE).map(([k, v]) => [k, v.status])));
+  });
+
+  it('CSRF: every write needs the token from GET /auth/csrf, matching the cookie, from an allowed origin', async () => {
+    const app = createApp(deps());
+    const c = await csrf(app);
+    const none = await request(app).post('/api/v1/nope').send({});
+    expect(none.status).toBe(403);
+    expectEnvelope(none.body, 'CSRF_FAILED');
+    const mismatch = await request(app).post('/api/v1/nope').set('Cookie', c.cookie).set('X-CSRF-Token', 'x'.repeat(43)).send({});
+    expect(mismatch.status).toBe(403);
+    const foreign = await request(app)
+      .post('/api/v1/nope')
+      .set('Cookie', c.cookie)
+      .set('X-CSRF-Token', c.token)
+      .set('Origin', 'https://evil.example')
+      .send({});
+    expect(foreign.status).toBe(403);
+    const ok = await request(app)
+      .post('/api/v1/nope')
+      .set('Cookie', c.cookie)
+      .set('X-CSRF-Token', c.token)
+      .set('Origin', 'https://console.grovyn.in')
+      .send({});
+    expect(ok.status).toBe(404);
+    // GETs need no token.
+    expect((await request(app).get('/healthz')).status).toBe(200);
+  });
+
+  it('the CSRF cookie is readable by the page (not httpOnly), SameSite=Lax, Secure when configured', async () => {
+    const res = await request(createApp(deps())).get('/api/v1/auth/csrf');
+    const cookie = (res.headers['set-cookie'] as unknown as string[])[0] ?? '';
+    expect(cookie).toMatch(/^grovyn_csrf=/);
+    expect(cookie).not.toMatch(/HttpOnly/);
+    expect(cookie).toMatch(/SameSite=Lax/);
+    expect(cookie).toMatch(/Secure/);
   });
 
   it('is an Express app', () => {

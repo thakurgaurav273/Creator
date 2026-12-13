@@ -1,35 +1,75 @@
 import { randomUUID } from 'node:crypto';
 import { OUT_OF_SCOPE_PATHS } from '@grovyn/contracts';
+import cookieParser from 'cookie-parser';
 import cors from 'cors';
 import express, { type ErrorRequestHandler, type RequestHandler } from 'express';
 import helmet from 'helmet';
 import { pinoHttp } from 'pino-http';
 import { ZodError } from 'zod';
 import type { ApiConfig } from './config';
+import { buildContext, type AuthResolver } from './http/context';
+import { csrfProtection } from './http/csrf';
 import { AppError, envelope, validationError } from './lib/errors';
 import type { Logger } from './lib/logger';
 import { buildOpenApi } from './lib/openapi';
 import { toExpressPath, type RouteSpec } from './lib/routes';
+import type { AdminApplicationService } from './modules/admin-applications/service';
+import { adminApplicationRoutes } from './modules/admin-applications/routes';
+import type { AdmissionService } from './modules/admission/service';
+import { applicationRoutes } from './modules/applications/routes';
+import type { ApplicationService } from './modules/applications/service';
+import { authRoutes } from './modules/auth/routes';
+import type { AuthService } from './modules/auth/service';
 import { referenceRoutes } from './modules/reference/routes';
 import type { ReferenceService } from './modules/reference/service';
+import { staffRoutes } from './modules/staff/routes';
+import type { StaffService } from './modules/staff/service';
 import { systemRoutes, type HealthChecks } from './modules/system/routes';
 import pkg from '../package.json' with { type: 'json' };
 
 /** Version of the API contract (OpenAPI info.version). The running build's version is APP_VERSION. */
 export const API_CONTRACT_VERSION: string = pkg.version;
 
-export interface AppDeps {
-  config: Pick<ApiConfig, 'APP_VERSION' | 'CORS_ORIGINS' | 'TRUST_PROXY_HOPS' | 'BODY_LIMIT_KB'>;
-  logger: Logger;
-  checks: HealthChecks;
-  reference: Pick<ReferenceService, 'get'>;
+export interface Services {
+  applications: ApplicationService;
+  auth: AuthService;
+  staff: StaffService;
+  adminApplications: AdminApplicationService;
+  admission: AdmissionService;
 }
 
-export function buildRoutes(deps: Pick<AppDeps, 'config' | 'checks' | 'reference'>): RouteSpec[] {
+export interface RouteDeps {
+  config: Pick<ApiConfig, 'APP_VERSION' | 'COOKIE_SECURE'>;
+  checks: HealthChecks;
+  reference: Pick<ReferenceService, 'get'>;
+  /** Absent in tests that only exercise the HTTP layer; then only system and reference routes are mounted. */
+  services?: Services;
+}
+
+export interface AppDeps extends RouteDeps {
+  config: Pick<
+    ApiConfig,
+    'APP_VERSION' | 'CORS_ORIGINS' | 'TRUST_PROXY_HOPS' | 'BODY_LIMIT_KB' | 'COOKIE_SECURE' | 'APP_ORIGIN' | 'ADMIN_ORIGIN' | 'HASH_KEY'
+  >;
+  logger: Logger;
+  /** Required when `services` is given. */
+  authResolver?: AuthResolver;
+}
+
+export function buildRoutes(deps: RouteDeps): RouteSpec[] {
   const routes: RouteSpec[] = [
-    ...systemRoutes({ version: deps.config.APP_VERSION, checks: deps.checks }),
+    ...systemRoutes({ version: deps.config.APP_VERSION, checks: deps.checks, secureCookies: deps.config.COOKIE_SECURE }),
     ...referenceRoutes({ reference: deps.reference }),
   ];
+  if (deps.services) {
+    const s = deps.services;
+    routes.push(
+      ...authRoutes(s.auth),
+      ...applicationRoutes(s.applications),
+      ...staffRoutes(s.staff),
+      ...adminApplicationRoutes(s.adminApplications, s.admission)
+    );
+  }
   const doc = { current: null as ReturnType<typeof buildOpenApi> | null };
   routes.push({
     method: 'get',
@@ -37,8 +77,9 @@ export function buildRoutes(deps: Pick<AppDeps, 'config' | 'checks' | 'reference
     operationId: 'getOpenApi',
     summary: 'This OpenAPI 3.1 document.',
     tags: ['System'],
+    auth: 'public',
     responses: [{ status: 200, description: 'OpenAPI document (JSON)' }],
-    handler: (_req, res) => {
+    handler: ({ res }) => {
       doc.current ??= buildOpenApi(routes, API_CONTRACT_VERSION);
       res.set('Cache-Control', 'public, max-age=300').json(doc.current);
     },
@@ -102,6 +143,8 @@ export function createApp(deps: AppDeps): express.Express {
       origin: (origin, cb) => cb(null, !origin || allowed.has(origin)),
       credentials: true,
       maxAge: 600,
+      allowedHeaders: ['Content-Type', 'X-CSRF-Token', 'Idempotency-Key', 'X-Requested-With', 'X-Request-Id'],
+      exposedHeaders: ['X-Request-Id', 'Retry-After', 'Idempotent-Replayed'],
     })
   );
   // API responses are private unless a route says otherwise (BUILD_SPEC §17: never cache /me/* or admin).
@@ -109,9 +152,23 @@ export function createApp(deps: AppDeps): express.Express {
     res.setHeader('Cache-Control', 'no-store');
     next();
   });
+  app.use(cookieParser());
+  app.use('/api', csrfProtection(new Set([deps.config.APP_ORIGIN, deps.config.ADMIN_ORIGIN, ...deps.config.CORS_ORIGINS])));
   app.use(express.json({ limit: `${deps.config.BODY_LIMIT_KB}kb`, strict: true }));
 
-  for (const r of buildRoutes(deps)) app[r.method](toExpressPath(r.path), r.handler);
+  const routes = buildRoutes(deps);
+  if (routes.some((r) => r.auth !== 'public') && !deps.authResolver) throw new Error('authResolver is required for authenticated routes');
+  const unauthenticated: AuthResolver = {
+    creator: async () => null,
+    staff: async () => null,
+  };
+  const ctxDeps = { auth: deps.authResolver ?? unauthenticated, hashKey: deps.config.HASH_KEY };
+  for (const r of routes) {
+    app[r.method](toExpressPath(r.path), async (req, res) => {
+      const ctx = await buildContext(r, req, res, ctxDeps);
+      await r.handler(ctx);
+    });
+  }
 
   const outOfScope: RequestHandler = (_req, _res, next) => next(new AppError('OUT_OF_SCOPE'));
   for (const o of OUT_OF_SCOPE_PATHS) app.all([`/api/v1${o.path}`, `/api/v1${o.path}/*rest`], outOfScope);
@@ -139,5 +196,6 @@ const errorHandler: ErrorRequestHandler = (err, req, res, next) => {
     req.log.error({ err }, 'unhandled error');
     e = new AppError('INTERNAL_ERROR');
   }
+  if (e.headers) for (const [k, v] of Object.entries(e.headers)) res.setHeader(k, v);
   res.status(e.status).json(envelope(e, String(req.id)));
 };
