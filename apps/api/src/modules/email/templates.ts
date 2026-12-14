@@ -195,6 +195,32 @@ export const TEMPLATES = {
       ]),
     }),
   },
+  /** A reminder the creator set for themself (§3G). It goes to the creator only: Grovyn never messages the brand. */
+  invoice_reminder: {
+    version: 1,
+    render: (
+      v: Common & {
+        displayName: string;
+        number: string;
+        client: string;
+        balance: string;
+        dueOn: string;
+        overdue: boolean;
+        note: string | null;
+        moneyUrl: string;
+      }
+    ): Rendered => ({
+      subject: `Reminder: invoice ${v.number} for ${v.client}`,
+      ...body([
+        `Hi ${v.displayName},`,
+        `You asked us to remind you about invoice ${v.number} for ${v.client}. ${v.balance} ${v.overdue ? 'was due on' : 'is due on'} ${v.dueOn}.`,
+        v.note ? `Your note: ${v.note}` : null,
+        'Grovyn does not message your client. You can copy a ready reminder text from the invoice in your workspace:',
+        v.moneyUrl,
+        signOff(v.supportEmail),
+      ]),
+    }),
+  },
 } as const;
 
 export type TemplateKey = keyof typeof TEMPLATES;

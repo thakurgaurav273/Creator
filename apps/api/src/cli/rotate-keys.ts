@@ -26,6 +26,11 @@ export const ENCRYPTED_COLUMNS: Column[] = [
   { table: 'creators', id: 'id', column: 'phone_encrypted' },
   { table: 'staff_members', id: 'user_id', column: 'totp_secret_encrypted' },
   { table: 'staff_members', id: 'user_id', column: 'totp_pending_secret_encrypted' },
+  { table: 'brand_enquiries', id: 'id', column: 'phone_encrypted' },
+  { table: 'setup_call_requests', id: 'id', column: 'phone_encrypted' },
+  { table: 'creators', id: 'id', column: 'pan_encrypted' },
+  { table: 'creators', id: 'id', column: 'gstin_encrypted' },
+  { table: 'creator_payment_details', id: 'creator_id', column: 'account_number_encrypted' },
   { table: 'jobs', id: 'id', column: 'payload', jsonKey: 'data', where: "type = 'email.send' AND status IN ('QUEUED', 'RUNNING')" },
 ];
 

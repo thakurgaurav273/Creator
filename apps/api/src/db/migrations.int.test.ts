@@ -72,6 +72,14 @@ const APP_TABLES = [
   'timelines',
   'usage_rights',
   'users',
+  // 0008 money
+  'creator_payment_details',
+  'expenses',
+  'invoice_line_items',
+  'invoice_number_counters',
+  'invoices',
+  'payments',
+  'reminders',
 ];
 
 let t: TestDatabase;

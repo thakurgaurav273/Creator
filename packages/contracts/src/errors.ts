@@ -54,6 +54,10 @@ export const ERROR_CATALOGUE = {
   BRAND_IN_USE: { status: 422, message: 'This brand has deals or collaborations, so it cannot be deleted.' },
   DEAL_CLOSED: { status: 422, message: 'This deal is closed. Reopen it to make changes.' },
   LIVE_URL_REQUIRED: { status: 422, message: 'Add the link to the published post first.' },
+  INVOICE_LOCKED: { status: 422, message: 'This invoice has been issued, so its amounts and client cannot change.' },
+  INVOICE_NOT_ISSUED: { status: 422, message: 'Issue this invoice before recording payments or reminders.' },
+  INVOICE_HAS_PAYMENTS: { status: 422, message: 'This invoice has payments. Delete them before voiding it.' },
+  PAYMENT_EXCEEDS_BALANCE: { status: 422, message: 'That is more than the balance on this invoice.' },
   // 429
   RATE_LIMITED: { status: 429, message: 'Too many attempts. Please wait a moment and try again.' },
   // 5xx

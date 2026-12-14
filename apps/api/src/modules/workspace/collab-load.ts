@@ -1,4 +1,5 @@
 import {
+  uninvoicedPaise,
   endingSoon,
   revisionsOverLimit,
   rightsStatus,
@@ -102,6 +103,16 @@ const collabQuery = (q: Q, creatorId: string) =>
       sql<number>`(SELECT count(*)::int FROM deliverables d WHERE d.collaboration_id = c.id AND d.status = 'PUBLISHED')`.as(
         'n_published'
       ),
+      // Money (P5): void invoices do not count; a draft counts as invoiced (so it is not invoiced twice), not as due.
+      sql<string>`(SELECT coalesce(sum(i.subtotal_paise), 0)::text FROM invoices i WHERE i.collaboration_id = c.id AND i.status <> 'VOID')`.as(
+        'm_invoiced'
+      ),
+      sql<string>`(SELECT coalesce(sum(pm.amount_paise), 0)::text FROM payments pm JOIN invoices i ON i.id = pm.invoice_id WHERE i.collaboration_id = c.id AND i.status <> 'VOID')`.as(
+        'm_received'
+      ),
+      sql<string>`(SELECT coalesce(sum(i.total_paise - coalesce((SELECT sum(pm.amount_paise + pm.tds_deducted_paise) FROM payments pm WHERE pm.invoice_id = i.id), 0)), 0)::text FROM invoices i WHERE i.collaboration_id = c.id AND i.status IN ('ISSUED', 'PARTIALLY_PAID'))`.as(
+        'm_balance'
+      ),
     ])
     .where('c.creator_id', '=', creatorId);
 type CollabRow = Awaited<ReturnType<ReturnType<typeof collabQuery>['executeTakeFirstOrThrow']>>;
@@ -144,6 +155,12 @@ export const collabDto = (c: CollabRow, today: string) => ({
           notes: c.u_notes,
         }
       : null,
+  money: {
+    invoicedPaise: Number(c.m_invoiced),
+    receivedPaise: Number(c.m_received),
+    balancePaise: Number(c.m_balance),
+    uninvoicedPaise: uninvoicedPaise(Number(c.agreed_fee_paise), Number(c.m_invoiced), c.status === 'CANCELLED'),
+  },
   version: c.version,
   createdAt: c.created_at.toISOString(),
   updatedAt: c.updated_at.toISOString(),

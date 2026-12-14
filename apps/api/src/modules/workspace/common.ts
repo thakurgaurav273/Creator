@@ -2,7 +2,7 @@ import { sql, type Transaction } from 'kysely';
 import type { ServiceDeps } from '../../deps';
 import type { Database } from '../../db/schema';
 import { dateIn } from '../../lib/dates';
-import { AppError } from '../../lib/errors';
+import { AppError, fieldError } from '../../lib/errors';
 
 // Shared by the workspace services (BUILD_SPEC §3C–F, §3H). Everything is scoped by the creator id of the session's
 // user: a row that belongs to another creator is a 404, never a 403 (§5).
@@ -135,6 +135,13 @@ export async function addActivity(
 
 /** Indian-rupee text for activity entries, from paise ("₹12,500"). */
 export const rupees = (p: number): string => '₹' + Math.round(p / 100).toLocaleString('en-IN');
+
+/** A GST state code must be one of the seeded Indian states (else a 400 on the field, not a foreign-key error). */
+export async function assertStateCode(q: Q, field: string, code: string | null | undefined): Promise<void> {
+  if (!code) return;
+  const hit = await q.selectFrom('states').select('id').where('gst_state_code', '=', code).executeTakeFirst();
+  if (!hit) throw fieldError(field, 'Choose a state.');
+}
 
 export const isUniqueViolation = (e: unknown, constraint?: string): boolean =>
   typeof e === 'object' &&

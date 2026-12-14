@@ -281,6 +281,10 @@ export const TASK_KINDS = [
   'RIGHTS_ENDING',
   'EXCLUSIVITY_ENDING',
   'CONTENT',
+  // P5 money: invoice a completed collaboration, payment due or overdue, a reminder the creator set.
+  'INVOICE',
+  'PAYMENT',
+  'REMINDER',
 ] as const;
 export type TaskKind = (typeof TASK_KINDS)[number];
 export const TASK_STATUSES = ['OPEN', 'DONE', 'SNOOZED', 'DISMISSED'] as const;

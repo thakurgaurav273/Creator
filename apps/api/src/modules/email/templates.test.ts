@@ -26,6 +26,16 @@ const SAMPLE: { [K in TemplateKey]: Parameters<typeof render<K>>[1] } = {
   profile_published: { displayName: 'Test Creator 001', profileUrl: 'https://creator.test/creators/test-creator-001' },
   profile_changes_requested: { displayName: 'Test Creator 001', message: 'Please add <b>two</b> pieces of work.', editUrl: 'https://creator.test/app/profile' },
   staff_invite: { name: 'Test Staff 001', acceptUrl: 'https://console.test/#/accept-invite?token=i' },
+  invoice_reminder: {
+    displayName: 'Test Creator 001',
+    number: 'INV-2026-27/0001',
+    client: 'Test Brand <b>001</b>',
+    balance: '₹12,500',
+    dueOn: '14 Dec 2026',
+    overdue: true,
+    note: null,
+    moneyUrl: 'https://creator.test/app/money',
+  },
 };
 
 describe('email templates', () => {

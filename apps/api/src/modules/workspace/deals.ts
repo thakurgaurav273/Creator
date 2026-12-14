@@ -6,6 +6,7 @@ import {
   DEAL_STAGES,
   isOpenStage,
   parseDeliverableLines,
+  percentOf,
   stageAfterActivity,
   type DealActivityCreateRequest,
   type DealCreateRequest,
@@ -24,6 +25,7 @@ import { audit } from '../../lib/audit';
 import { decrypt } from '../../lib/crypto';
 import { AppError } from '../../lib/errors';
 import { withIdempotency } from '../../lib/idempotency';
+import { billingOf, insertDraft, loadInvoice, resolveClient } from '../money/invoice-core';
 import { decodeCursor, page } from '../../lib/pagination';
 import { loadCollab } from './collab-load';
 import {
@@ -471,8 +473,34 @@ export function createDealService(d: ServiceDeps) {
             fromStage: cur.stage,
             toStage: 'WON',
           });
+          // "Create the advance invoice now" (WS wonModal, Q25): a DRAFT the creator reviews and issues.
+          let advanceInvoiceId: string | null = null;
+          if (b.createAdvanceInvoice && b.advancePct > 0 && b.agreedFeePaise > 0) {
+            const bill = await billingOf(trx, c.id);
+            const title = b.collaborationTitle || cur.title;
+            advanceInvoiceId = await insertDraft(trx, {
+              creatorId: c.id,
+              client: await resolveClient(trx, c.id, { brandId: cur.brand_id }),
+              collaborationId: collab.id,
+              kind: 'ADVANCE',
+              lines: [{ description: `${title}: ${b.advancePct}% advance`, quantity: 1, unitPricePaise: percentOf(b.agreedFeePaise, b.advancePct) }],
+              gstRateBp: bill.gst_registered ? 1800 : 0,
+              tdsRateBp: 0,
+              tdsSection: null,
+              dueDate: addCalendarDays(c.today, b.payWithinDays ?? c.payWithinDays),
+              notes: null,
+              creatorStateCode: bill.gst_state_code,
+            });
+          }
           const deal = await finish(trx, c, id);
-          return { status: 201, body: { deal, collaboration: await loadCollab(trx, c.id, collab.id, c.today) } };
+          return {
+            status: 201,
+            body: {
+              deal,
+              collaboration: await loadCollab(trx, c.id, collab.id, c.today),
+              advanceInvoice: advanceInvoiceId ? await loadInvoice(trx, c.id, advanceInvoiceId, c.today) : null,
+            },
+          };
         });
       });
     },

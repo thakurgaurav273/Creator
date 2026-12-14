@@ -18,6 +18,9 @@ import { mediaLinks } from './modules/media/urls';
 import { createPresenceService } from './modules/presence/service';
 import { createProfileService } from './modules/profiles/service';
 import { createPublicService, type PublicDeps } from './modules/public/service';
+import { createInvoiceService } from './modules/money/invoices';
+import { createExpenseService, createPaymentDetailsService, createReminderService } from './modules/money/records';
+import { createMoneySummaryService } from './modules/money/summary';
 import { createBrandService } from './modules/workspace/brands';
 import { createCollaborationService } from './modules/workspace/collaborations';
 import { createDealService } from './modules/workspace/deals';
@@ -85,6 +88,13 @@ export function wireServices(i: WireInput): { deps: ServiceDeps; services: Servi
       deals: createDealService(deps),
       collaborations: createCollaborationService(deps),
       planner: createPlannerService(deps, () => presence),
+    },
+    money: {
+      invoices: createInvoiceService(deps),
+      expenses: createExpenseService(deps),
+      reminders: createReminderService(deps),
+      summary: createMoneySummaryService(deps),
+      paymentDetails: createPaymentDetailsService(deps),
     },
   };
   return { deps, services, authResolver: createAuthResolver(i.db, sessions) };

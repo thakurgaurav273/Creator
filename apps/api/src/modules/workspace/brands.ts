@@ -9,7 +9,7 @@ import type { z } from 'zod';
 import type { ServiceDeps } from '../../deps';
 import { AppError } from '../../lib/errors';
 import { decodeCursor, page } from '../../lib/pagination';
-import { assertOwned, checkVersion, creatorCtx, iso, isUniqueViolation, paise, type Q, type Trx } from './common';
+import { assertOwned, assertStateCode, checkVersion, creatorCtx, iso, isUniqueViolation, paise, type Q, type Trx } from './common';
 import { activityDto } from './deals-dto';
 
 // Brands: the creator's private CRM (BUILD_SPEC §3E). Never public. Names are unique per creator, case-insensitive;
@@ -57,6 +57,9 @@ const brandDto = (b: BrandRow) => ({
   relationship: b.relationship as Relationship,
   notes: b.notes,
   tags: b.tags,
+  gstStateCode: b.gst_state_code,
+  billingAddress: b.billing_address,
+  gstin: b.gstin,
   openDealCount: b.open_deals,
   collaborationCount: b.collabs,
   lastContactAt: iso(b.last_contact),
@@ -148,6 +151,7 @@ export function createBrandService(d: ServiceDeps) {
         return await tx(async (trx) => {
           const dup = await duplicate(trx, c.id, b.name);
           if (dup) throw dup;
+          await assertStateCode(trx, 'gstStateCode', b.gstStateCode);
           const r = await trx
             .insertInto('brands')
             .values({
@@ -159,6 +163,9 @@ export function createBrandService(d: ServiceDeps) {
               instagram_handle: b.instagramHandle ?? null,
               source: b.source,
               notes: b.notes ?? null,
+              gst_state_code: b.gstStateCode ?? null,
+              billing_address: b.billingAddress ?? null,
+              gstin: b.gstin ?? null,
             })
             .returning('id')
             .executeTakeFirstOrThrow();
@@ -238,6 +245,12 @@ export function createBrandService(d: ServiceDeps) {
           sql<string>`(SELECT coalesce(sum(agreed_fee_paise), 0)::text FROM collaborations WHERE brand_id = ${id} AND status <> 'CANCELLED')`.as(
             'fees'
           ),
+          sql<string>`(SELECT coalesce(sum(p.amount_paise), 0)::text FROM payments p JOIN invoices i ON i.id = p.invoice_id WHERE i.brand_id = ${id} AND i.status <> 'VOID')`.as(
+            'paid'
+          ),
+          sql<string>`(SELECT coalesce(sum(i.total_paise - coalesce((SELECT sum(p.amount_paise + p.tds_deducted_paise) FROM payments p WHERE p.invoice_id = i.id), 0)), 0)::text FROM invoices i WHERE i.brand_id = ${id} AND i.status IN ('ISSUED', 'PARTIALLY_PAID'))`.as(
+            'outstanding'
+          ),
         ])
         .executeTakeFirstOrThrow();
       return {
@@ -247,6 +260,8 @@ export function createBrandService(d: ServiceDeps) {
         lostDealCount: r.lost,
         collaborationCount: b.collabs,
         agreedFeesPaise: Number(r.fees),
+        paidPaise: Number(r.paid),
+        outstandingPaise: Number(r.outstanding),
         lastContactAt: iso(b.last_contact),
       };
     },
@@ -278,7 +293,11 @@ export function createBrandService(d: ServiceDeps) {
           relationship: 'relationship',
           notes: 'notes',
           tags: 'tags',
+          gstStateCode: 'gst_state_code',
+          billingAddress: 'billing_address',
+          gstin: 'gstin',
         });
+        await assertStateCode(trx, 'gstStateCode', b.gstStateCode);
         await trx
           .updateTable('brands')
           .set({ ...set, version: sql`version + 1` })

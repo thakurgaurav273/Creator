@@ -156,7 +156,16 @@ export interface PolicyVersionsTable extends Timestamps {
   is_current: Generated<boolean>;
 }
 
-export type AuditCategory = 'AUTH' | 'DECISIONS' | 'ENQUIRIES' | 'PRIVACY' | 'SETTINGS' | 'EXPORTS' | 'TEAM' | 'PROFILES';
+export type AuditCategory =
+  | 'AUTH'
+  | 'DECISIONS'
+  | 'ENQUIRIES'
+  | 'PRIVACY'
+  | 'SETTINGS'
+  | 'EXPORTS'
+  | 'TEAM'
+  | 'PROFILES'
+  | 'MONEY';
 export type ActorType = 'STAFF' | 'CREATOR' | 'APPLICANT' | 'SYSTEM';
 export interface AuditLogTable {
   id: Generated<string>;
@@ -400,6 +409,13 @@ export interface Database {
   content_plan_items: ContentPlanItemsTable;
   tasks: TasksTable;
   setup_call_requests: SetupCallRequestsTable;
+  creator_payment_details: CreatorPaymentDetailsTable;
+  invoice_number_counters: InvoiceNumberCountersTable;
+  invoices: InvoicesTable;
+  invoice_line_items: InvoiceLineItemsTable;
+  payments: PaymentsTable;
+  expenses: ExpensesTable;
+  reminders: RemindersTable;
 }
 
 /** The simple option lists share one shape and one seeding/serialising path. */
@@ -462,6 +478,13 @@ export interface CreatorsTable extends Timestamps {
   pay_within_days: Generated<number>;
   setup_shared_at: Date | null;
   setup_hidden_at: Date | null;
+  invoice_prefix: Generated<string>;
+  gst_registered: Generated<boolean>;
+  gst_state_code: string | null;
+  business_name: string | null;
+  billing_address: string | null;
+  pan_encrypted: string | null;
+  gstin_encrypted: string | null;
   version: Generated<number>;
 }
 
@@ -632,6 +655,9 @@ export interface BrandsTable extends Timestamps {
   relationship: Generated<string>;
   notes: string | null;
   tags: Generated<string[]>;
+  gst_state_code: string | null;
+  billing_address: string | null;
+  gstin: string | null;
   version: Generated<number>;
   deleted_at: Date | null;
 }
@@ -866,6 +892,101 @@ export interface SetupCallRequestsTable extends Timestamps {
   phone_encrypted: string;
   note: string | null;
   status: Generated<string>;
+}
+
+// ---- 0008 money ----
+type PaiseCol = ColumnType<string, number | string | bigint | undefined, number | string | bigint>;
+
+export interface CreatorPaymentDetailsTable extends Timestamps {
+  creator_id: string;
+  upi_id: string | null;
+  account_holder: string | null;
+  bank_name: string | null;
+  account_number_encrypted: string | null;
+  account_last4: string | null;
+  ifsc: string | null;
+  version: Generated<number>;
+}
+
+export interface InvoiceNumberCountersTable {
+  creator_id: string;
+  fy: string;
+  next_value: number;
+}
+
+export interface InvoicesTable extends Timestamps {
+  id: Generated<string>;
+  creator_id: string;
+  collaboration_id: string | null;
+  brand_id: string | null;
+  kind: Generated<string>;
+  client_name: string;
+  client_address: string | null;
+  client_gstin: string | null;
+  client_state_code: string | null;
+  number: string | null;
+  fy: string | null;
+  seq: number | null;
+  issue_date: NullableDateCol;
+  due_date: DateCol;
+  currency: Generated<string>;
+  subtotal_paise: PaiseCol;
+  gst_rate_bp: Generated<number>;
+  gst_type: Generated<string>;
+  cgst_paise: PaiseCol;
+  sgst_paise: PaiseCol;
+  igst_paise: PaiseCol;
+  total_paise: PaiseCol;
+  tds_rate_bp: Generated<number>;
+  tds_section: string | null;
+  status: Generated<string>;
+  issued_at: Date | null;
+  voided_at: Date | null;
+  void_reason: string | null;
+  notes: string | null;
+  version: Generated<number>;
+}
+
+export interface InvoiceLineItemsTable extends Created {
+  id: Generated<string>;
+  invoice_id: string;
+  position: number;
+  description: string;
+  quantity: Generated<number>;
+  unit_price_paise: BigintCol;
+  amount_paise: BigintCol;
+}
+
+export interface PaymentsTable extends Created {
+  id: Generated<string>;
+  creator_id: string;
+  invoice_id: string;
+  amount_paise: BigintCol;
+  tds_deducted_paise: PaiseCol;
+  received_on: DateCol;
+  method: Generated<string>;
+  reference: string | null;
+  notes: string | null;
+}
+
+export interface ExpensesTable extends Timestamps {
+  id: Generated<string>;
+  creator_id: string;
+  spent_on: DateCol;
+  description: string;
+  amount_paise: BigintCol;
+  collaboration_id: string | null;
+}
+
+export interface RemindersTable extends Timestamps {
+  id: Generated<string>;
+  creator_id: string;
+  target_type: Generated<string>;
+  target_id: string;
+  channel: string;
+  remind_at: Date;
+  sent_at: Date | null;
+  note: string | null;
 }
 
 export type { BigintCol, DateCol };

@@ -53,6 +53,10 @@ The source of truth is `ERROR_CATALOGUE` in `packages/contracts/src/errors.ts`. 
 | `BRAND_IN_USE` | 422 | Deleting a brand that still has deals or collaborations. |
 | `DEAL_CLOSED` | 422 | Logging a conversation, a follow-up or a stage change on a WON or LOST deal. |
 | `LIVE_URL_REQUIRED` | 422 | Setting a deliverable to PUBLISHED without its live link (ADR-009.10). |
+| `INVOICE_LOCKED` | 422 | Changing the amounts, lines, client or kind of an issued invoice, or deleting one (void it instead). Only the due date and notes change after issue (ADR-015). |
+| `INVOICE_NOT_ISSUED` | 422 | Recording a payment or a reminder on a draft invoice. |
+| `INVOICE_HAS_PAYMENTS` | 422 | Voiding an invoice that has payments. Delete the payments first. |
+| `PAYMENT_EXCEEDS_BALANCE` | 422 | Amount + TDS is more than the invoice balance (checked under a row lock). `details.balancePaise` is the balance. |
 | `RATE_LIMITED` | 429 | Too many attempts. `Retry-After` header and `details.retryAfterSeconds`. |
 | `INTERNAL_ERROR` | 500 | Unexpected failure. It is logged with the request ID. |
 | `OUT_OF_SCOPE` | 501 | The feature is out of scope at launch: feed, messaging, AI, payment settlement, e-signatures, team accounts, official social integrations, Instagram automations. |

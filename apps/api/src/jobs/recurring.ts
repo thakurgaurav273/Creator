@@ -19,6 +19,8 @@ export const RECURRING: Recurring[] = [
   { type: 'media.cleanup', everySeconds: 3600 },
   /** Re-derive automatic tasks so date-driven reminders appear on time (ADR-014). */
   { type: 'tasks.sync', everySeconds: 3600 },
+  /** Send payment reminders the creator scheduled for themself (in Today or by email to them). */
+  { type: 'reminders.send', everySeconds: 300 },
 ];
 
 export async function ensureRecurring(db: Db, defs: Recurring[] = RECURRING, now: Date = new Date()): Promise<void> {

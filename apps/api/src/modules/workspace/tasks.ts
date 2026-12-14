@@ -29,7 +29,8 @@ import { dateIn } from '../../lib/dates';
 import { AppError, fieldError } from '../../lib/errors';
 import { decodeCursor, page } from '../../lib/pagination';
 import { factsOf, loadProfile } from '../profiles/load';
-import { creatorCtx, iso, type Q, type Trx } from './common';
+import { moneyKpis } from '../money/summary';
+import { creatorCtx, iso, rupees, type Q, type Trx } from './common';
 
 // One task system (BUILD_SPEC §3C, §7 Tasks). Manual tasks are the creator's own. Automatic tasks are derived from
 // their sources and kept in step by `syncTasks`, keyed by dedupe_key (`deal:{id}:followup`, `deliverable:{id}:work`,
@@ -38,7 +39,7 @@ import { creatorCtx, iso, type Q, type Trx } from './common';
 // reopens it. Sync runs inside every workspace write and when Today is read, so the list is never stale.
 
 type In<T extends z.ZodType> = z.infer<T>;
-type SourceType = 'BRAND_ENQUIRY' | 'DEAL' | 'DELIVERABLE' | 'COLLABORATION' | 'CONTENT_PLAN_ITEM';
+type SourceType = 'BRAND_ENQUIRY' | 'DEAL' | 'DELIVERABLE' | 'COLLABORATION' | 'CONTENT_PLAN_ITEM' | 'INVOICE';
 
 interface Wanted {
   kind: TaskKind;
@@ -52,7 +53,7 @@ interface Wanted {
 
 const clip = (s: string, n: number) => (s.length > n ? s.slice(0, n - 1) + '…' : s);
 
-/** What the automatic tasks of one creator should be right now. P5 adds invoices; P6 adds network requests. */
+/** What the automatic tasks of one creator should be right now. P6 adds network requests. */
 async function wantedTasks(q: Q, creatorId: string, timezone: string, today: string): Promise<Map<string, Wanted>> {
   const want = new Map<string, Wanted>();
 
@@ -211,6 +212,82 @@ async function wantedTasks(q: Q, creatorId: string, timezone: string, today: str
       sourceId: p.id,
       fingerprint: `due:${p.planned_on}`,
     });
+
+  // Money (P5, WS allTasks steps 3 and 5): a completed collaboration with fees not yet invoiced; an issued invoice
+  // with a balance (due, then overdue); a reminder the creator set for themself in Today.
+  const uninvoiced = await q
+    .selectFrom('collaborations as c')
+    .select([
+      'c.id',
+      'c.title',
+      'c.completed_at',
+      sql<string>`(c.agreed_fee_paise - coalesce((SELECT sum(i.subtotal_paise) FROM invoices i WHERE i.collaboration_id = c.id AND i.status <> 'VOID'), 0))::text`.as(
+        'left'
+      ),
+    ])
+    .where('c.creator_id', '=', creatorId)
+    .where('c.status', '=', 'COMPLETED')
+    .execute();
+  for (const c of uninvoiced)
+    if (Number(c.left) > 0 && c.completed_at) {
+      const on = dateIn(timezone, c.completed_at);
+      want.set(`collab:${c.id}:invoice`, {
+        kind: 'INVOICE',
+        title: clip(`Invoice ${c.title}`, 200),
+        sub: `${rupees(Number(c.left))} not invoiced`,
+        dueOn: on,
+        sourceType: 'COLLABORATION',
+        sourceId: c.id,
+        fingerprint: `completed:${on}`,
+      });
+    }
+
+  const open = await q
+    .selectFrom('invoices as i')
+    .select([
+      'i.id',
+      'i.number',
+      'i.client_name',
+      'i.due_date',
+      sql<string>`(i.total_paise - coalesce((SELECT sum(p.amount_paise + p.tds_deducted_paise) FROM payments p WHERE p.invoice_id = i.id), 0))::text`.as(
+        'balance'
+      ),
+    ])
+    .where('i.creator_id', '=', creatorId)
+    .where('i.status', 'in', ['ISSUED', 'PARTIALLY_PAID'])
+    .execute();
+  const openIds = new Map(open.filter((i) => Number(i.balance) > 0).map((i) => [i.id, i]));
+  for (const i of openIds.values())
+    want.set(`invoice:${i.id}:due`, {
+      kind: 'PAYMENT',
+      title: clip(`${i.client_name}: ${i.number ?? ''}`, 200),
+      sub: `${i.due_date < today ? 'Payment overdue' : 'Payment due'} · ${rupees(Number(i.balance))}`,
+      dueOn: i.due_date,
+      sourceType: 'INVOICE',
+      sourceId: i.id,
+      fingerprint: `due:${i.due_date}`,
+    });
+
+  const reminders = await q
+    .selectFrom('reminders')
+    .select(['id', 'target_id', 'remind_at', 'note'])
+    .where('creator_id', '=', creatorId)
+    .where('channel', '=', 'IN_APP')
+    .execute();
+  for (const r of reminders) {
+    const inv = openIds.get(r.target_id);
+    if (!inv) continue;
+    const on = dateIn(timezone, r.remind_at);
+    want.set(`reminder:${r.id}`, {
+      kind: 'REMINDER',
+      title: clip(`Payment reminder: ${inv.client_name} ${inv.number ?? ''}`, 200),
+      sub: clip(r.note ?? 'Follow up on this payment', 200),
+      dueOn: on,
+      sourceType: 'INVOICE',
+      sourceId: inv.id,
+      fingerprint: `at:${on}`,
+    });
+  }
 
   return want;
 }
@@ -478,6 +555,7 @@ export function createTaskService(d: ServiceDeps) {
         .limit(10)
         .execute();
       const profile = await loadProfile(db, c.id);
+      const money = await moneyKpis(db, c.id, c.today);
       return {
         today: c.today,
         timezone: c.timezone,
@@ -497,6 +575,14 @@ export function createTaskService(d: ServiceDeps) {
           total: x.total,
         })),
         profileStrengthPercent: profile ? profileStrength(factsOf(profile)).percent : 0,
+        money: money.hasMoney
+          ? {
+              receivedThisMonthPaise: money.kpis.receivedThisMonthPaise,
+              outstandingPaise: money.kpis.outstandingPaise,
+              overduePaise: money.kpis.overduePaise,
+              wonNotInvoicedPaise: money.kpis.wonNotInvoicedPaise,
+            }
+          : null,
       };
     },
 

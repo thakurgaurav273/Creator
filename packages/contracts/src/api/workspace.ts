@@ -28,6 +28,7 @@ import {
   TODAY_RANGES,
   USER_ACTIVITY_KINDS,
 } from '../workspace-rules';
+import { InvoiceDetail } from './money';
 import { IsoDate, PortfolioItem, VersionField } from './profile';
 
 // Workspace core endpoints (BUILD_SPEC §8 Today/tasks, Deals, Enquiry inbox, Brands, Collaborations, Planner;
@@ -90,6 +91,10 @@ export const BrandDto = z
     relationship: z.enum(BRAND_RELATIONSHIPS),
     notes: z.string().nullable(),
     tags: z.array(z.string()),
+    /** Where the brand is billed (decides the default GST split) and its billing details for invoices. */
+    gstStateCode: z.string().nullable(),
+    billingAddress: z.string().nullable(),
+    gstin: z.string().nullable(),
     openDealCount: z.number().int(),
     collaborationCount: z.number().int(),
     /** Latest deal activity with this brand (the activity log, as the UI computes it). */
@@ -137,12 +142,28 @@ export const BrandSummary = z
     wonDealCount: z.number().int(),
     lostDealCount: z.number().int(),
     collaborationCount: z.number().int(),
-    /** Sum of agreed fees on collaborations with this brand (before GST). Paid and outstanding come with invoices (P5). */
+    /** Sum of agreed fees on collaborations with this brand (before GST). */
     agreedFeesPaise: Paise,
+    /** "Paid you": received on this brand's invoices. */
+    paidPaise: Paise,
+    /** Balance left on this brand's issued invoices. */
+    outstandingPaise: Paise,
     lastContactAt: Timestamp.nullable(),
   })
   .meta({ id: 'BrandSummary' });
 
+const brandBillingFields = {
+  gstStateCode: z.string().regex(/^[0-9]{2}$/, 'Choose a state.').nullable().optional(),
+  billingAddress: optionalText(500),
+  gstin: z
+    .string()
+    .trim()
+    .toUpperCase()
+    .regex(/^[0-9]{2}[A-Z0-9]{13}$/, 'GSTIN should be 15 characters.')
+    .nullable()
+    .optional()
+    .or(z.literal('').transform(() => null)),
+};
 export const BrandCreateRequest = z
   .object({
     name: required(120, 'Add the brand name.'),
@@ -152,6 +173,7 @@ export const BrandCreateRequest = z
     instagramHandle: optionalText(80),
     source: z.enum(CREATOR_DEAL_SOURCES).default('OWN_PITCH'),
     notes: optionalText(5000),
+    ...brandBillingFields,
   })
   .meta({ id: 'BrandCreateRequest' });
 export const BrandUpdateRequest = z
@@ -166,6 +188,7 @@ export const BrandUpdateRequest = z
     relationship: z.enum(BRAND_RELATIONSHIPS).optional(),
     notes: optionalText(5000),
     tags: z.array(text(40).min(1)).max(20).optional(),
+    ...brandBillingFields,
   })
   .meta({ id: 'BrandUpdateRequest' });
 
@@ -322,6 +345,8 @@ export const DealWinRequest = z
     usageMonths: z.number().int().min(0).max(120).default(3),
     barterItem: optionalText(200),
     barterValuePaise: Paise.nullable().optional(),
+    /** "Create the advance invoice now" (checked by default): a DRAFT for the advance, when there is one (Q25). */
+    createAdvanceInvoice: z.boolean().default(true),
   })
   .refine((v) => v.agreedFeePaise > 0 || !!v.barterItem, {
     path: ['barterItem'],
@@ -457,6 +482,13 @@ export const CollaborationDto = z
     }),
     barter: BarterDto.nullable(),
     usageRights: UsageRightsDto.nullable(),
+    /** From the collaboration's invoices (void ones excluded; drafts count as invoiced, not as received). */
+    money: z.object({
+      invoicedPaise: Paise,
+      receivedPaise: Paise,
+      balancePaise: Paise,
+      uninvoicedPaise: Paise,
+    }),
     version: z.number().int(),
     createdAt: Timestamp,
     updatedAt: Timestamp,
@@ -599,7 +631,7 @@ export const CampaignMetricUpdateRequest = z
   .meta({ id: 'CampaignMetricUpdateRequest' });
 
 export const DealWinResponse = z
-  .object({ deal: DealDto, collaboration: CollaborationDetail })
+  .object({ deal: DealDto, collaboration: CollaborationDetail, advanceInvoice: InvoiceDetail.nullable() })
   .meta({ id: 'DealWinResponse' });
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -694,7 +726,7 @@ export const TaskDto = z
     isAuto: z.boolean(),
     source: z
       .object({
-        type: z.enum(['BRAND_ENQUIRY', 'DEAL', 'DELIVERABLE', 'COLLABORATION', 'CONTENT_PLAN_ITEM']),
+        type: z.enum(['BRAND_ENQUIRY', 'DEAL', 'DELIVERABLE', 'COLLABORATION', 'CONTENT_PLAN_ITEM', 'INVOICE']),
         id: z.uuid(),
       })
       .nullable(),
@@ -739,6 +771,15 @@ export const TodayResponse = z
       })
     ),
     profileStrengthPercent: z.number().int(),
+    /** The money strip (WS vToday), only once there is money to show. */
+    money: z
+      .object({
+        receivedThisMonthPaise: Paise,
+        outstandingPaise: Paise,
+        overduePaise: Paise,
+        wonNotInvoicedPaise: Paise,
+      })
+      .nullable(),
   })
   .meta({ id: 'TodayResponse' });
 

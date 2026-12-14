@@ -8,7 +8,7 @@
 | P2 Auth, applications, admission, staff MFA, outbox | **Done** (2026-12-12) | **Passed:** scenario 1 up to login, both as an integration test and against the running compose stack (real SMTP to Mailpit, through the nginx proxies). Also passed: lint 8/8, typecheck 8/8, OpenAPI drift check, 111 unit + 113 integration tests, migrate up → down → up with 5 migrations, seed run twice (second unchanged), production builds, actionlint. | See P2 log. ADR-012; Q40–Q41. The P1 "CI on GitHub" item is still open (Q38). |
 | P3 Profile and presence | **Done** (2026-12-14) | **Passed:** scenario 1 complete (apply → approve → claim → login → onboarding → publish → staff approve → public profile, HTML page, directory card, sitemap) and the leak tests. Also passed: lint 8/8, typecheck 8/8, OpenAPI drift check, 149 unit + 132 integration tests, migrate up → down → up with 6 migrations, an S3 test against SeaweedFS, and API image build with sharp. | See P3 log. ADR-013. |
 | P4 Workspace core | **Done** (2026-12-14) | **Passed:** scenario 2 up to the collaboration (log enquiry → stages → win, double-clicked → collaboration with deliverables, Today and brand history) and every state-machine test (deals 24 allowed transitions, inbox 3, tasks 9, collaboration and deliverable rules). Also passed: lint 8/8, typecheck 8/8, OpenAPI drift check, 171 unit + 150 integration tests, migrate up → down → up with 7 migrations. | See P4 log. ADR-014. |
-| P5 Money | Not started | | |
+| P5 Money | **Done** (2026-12-14) | **Passed:** scenario 2 complete (log enquiry → stages → win → collaboration with deliverables → advance invoice issued (double-clicked, one number) → partial payment (double-submitted, recorded once) → balance invoice → full payment → money summary, brand, collaboration and Today totals match). Also passed: lint 8/8, typecheck 8/8, OpenAPI drift check, 191 unit + 159 integration tests, migrate up → down → up with 8 migrations. | See P5 log. ADR-015. |
 | P6 Network and directory | Not started | | |
 | P7 Opportunities, enquiries, notifications, settings, privacy, admin APIs | Not started | | |
 | P8a Wire web app | Not started | | |
@@ -250,12 +250,30 @@ What is left:
 - The workspace screens (P8a).
 - P1's "CI green on GitHub" still needs a remote and push approval (Q38).
 
+## P5 log (2026-12-14)
+What was done (details in ADR-015):
+- **Migration `0008_money`:** 7 tables: creator_payment_details, invoice_number_counters, invoices, invoice_line_items, payments, expenses, reminders. Also creator invoicing settings (prefix, GST registration and state, business name and address, encrypted PAN and GSTIN), brand billing fields (state, address, GSTIN), task kinds INVOICE/PAYMENT/REMINDER and the MONEY audit category. CHECKs keep totals, numbers and statuses consistent.
+- **Contracts:** `money-rules.ts` (rounding, Indian FY, numbering, GST totals and split, TDS, balance and status, display status, uninvoiced, rupee and date text, reminder text, UPI link, CSV cells, payment-detail formats) and `api/money.ts` DTOs. Error codes INVOICE_LOCKED, INVOICE_NOT_ISSUED, INVOICE_HAS_PAYMENTS, PAYMENT_EXCEEDS_BALANCE. Win gains `createAdvanceInvoice` and returns `advanceInvoice`; collaborations gain `money`; brand summary gains paid/outstanding; Today gains the `money` strip.
+- **26 new API operations (230 total):** invoices (list, create, get, edit, delete draft, issue, void, print), payments (list, record, delete), reminder text and copy log, scheduled reminders (CRUD), expenses (CRUD), money summary, barter, CSV export, payment details (get, put).
+- **Jobs:** `reminders.send` every 5 minutes; email template `invoice_reminder` (to the creator only).
+- **Fixed from P4:** `rotate-keys` was missing two encrypted phone columns.
+
+Commands run and results:
+- `pnpm lint` → 8/8. `pnpm typecheck` → 8/8. `pnpm openapi:generate` then `pnpm openapi:check` → up to date.
+- `pnpm test:unit` → **191 passed**, 12 files. New in P5 (20): fast-check properties (rounding within half a unit, every date inside its FY, CGST = SGST and total = subtotal + taxes within a paisa, IGST/NONE, default TDS never passes the balance, CSV cells never start with a formula character) and examples (31 Mar/1 Apr, numbering, ₹1,00,000 at 18 %, status and overdue, Indian grouping, reminder text, UPI link, CSV quoting).
+- `pnpm test:integration --force` → **159 passed**, 15 files. New in P5 (9): eight drafts issued in parallel get INV-…/0001–0008 with no gaps; GST split from states and default TDS; two parallel payments that fit only alone → one 201, one 422 with the balance; draft edit/delete, issued lock, void only without payments, audit; IDOR (invoice, print, payment, reminder → 404/400); print view escaped with QR, headers and decrypted details, account masked in the API and encrypted at rest; CSV injection neutralised and export audited; copied and scheduled reminders (Today task, one email to the creator, sent once, locked after sending); expenses paging and the summary. Scenario 2 now runs the full money flow. The migration test covers 0008.
+
+What is left:
+- The Money screens, invoice editor, print view link and Settings › Invoicing and payments (P8a).
+- P1's "CI green on GitHub" still needs a remote and push approval (Q38).
+
 ## API ready, no UI yet
 See FRONTEND_CONTRACT.md §8.2 ("API ready, no UI yet"). Will be copied here as each endpoint is built.
 - `GET /api/v1/public/reference` (P1): the forms still use the lists in `@grovyn/contracts` until P8a wires this endpoint.
 - All P2 endpoints (applications, auth, `/me`, staff auth, review queue, waiting room): the web pages and the admin panel call them from P8a/P8b. Until then the landing and auth pages say "not connected".
 - All P3 endpoints (profile, presence, uploads, media kit, insights, public directory list and profile, staff profile review): wired in P8a/P8b. The public profile HTML page (`/creators/<slug>`) and the sitemap already work through nginx.
 - All P4 endpoints (Today, tasks, setup checklist and call, deals, enquiry inbox, brands, collaborations, planner): wired in P8a.
+- All P5 endpoints (invoices, payments, reminders, expenses, money summary, barter, CSV export, payment details, print view): wired in P8a.
 
 ## Out of scope (returns 501)
 public feed, messaging, AI features, payment settlement, e-signatures, team accounts, gamification, official social API integrations, Instagram automations, emails to brands on a creator's behalf.
