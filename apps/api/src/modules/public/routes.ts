@@ -1,5 +1,4 @@
-import { CreatorCardPage, PublicCreatorListQuery, PublicProfile } from '@grovyn/contracts';
-import type { z } from 'zod';
+import { PublicProfile } from '@grovyn/contracts';
 import { err } from '../../lib/params';
 import { route, type RouteSpec } from '../../lib/routes';
 import type { PublicService } from './service';
@@ -8,20 +7,6 @@ const TAGS = ['Public'];
 
 export function publicRoutes(s: PublicService): RouteSpec[] {
   return [
-    route<undefined, z.infer<typeof PublicCreatorListQuery>>({
-      method: 'get',
-      path: '/api/v1/public/creators',
-      operationId: 'listCreators',
-      summary: 'Published creators as cards, newest, recently updated or by name. Filters and search come with the directory.',
-      tags: TAGS,
-      auth: 'public',
-      query: PublicCreatorListQuery,
-      responses: [{ status: 200, description: 'Page', schema: CreatorCardPage }, err(400, 'Validation failed')],
-      handler: async (c) => {
-        c.res.setHeader('Cache-Control', 'public, max-age=60');
-        c.res.json(await s.list(c.query));
-      },
-    }),
     route({
       method: 'get',
       path: '/api/v1/public/creators/{slug}',

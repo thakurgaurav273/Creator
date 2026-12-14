@@ -1,16 +1,10 @@
-import type { PublicCreatorListQuery } from '@grovyn/contracts';
-import { sql } from 'kysely';
-import type { z } from 'zod';
 import type { ServiceDeps } from '../../deps';
 import { AppError } from '../../lib/errors';
-import { decodeCursor, page } from '../../lib/pagination';
 import type { MediaLinks } from '../media/urls';
 import { loadProfile, publicUrlOf, toPublicProfile, type PublicProfileDto } from '../profiles/load';
 
-// Public reads (BUILD_SPEC §8 Public, §6 serializers). Only PUBLISHED profiles of ACTIVE users exist here; anything
+// Public reads (BUILD_SPEC §8 Public, §6 serializers). The directory list is in network/directory.ts. Only PUBLISHED profiles of ACTIVE users exist here; anything
 // else is a 404 with no hint why. Every response is built from the explicit public allowlist in profiles/load.ts.
-
-type ListQuery = z.infer<typeof PublicCreatorListQuery>;
 
 export interface PublicDeps {
   /** URL of the web app's built index.html; when set, the SSR page is that shell with the profile injected. */
@@ -51,103 +45,6 @@ export function createPublicService(d: ServiceDeps, links: MediaLinks, opts: Pub
     const p = await loadProfile(db, await publishedId(slug));
     if (!p) throw new AppError('NOT_FOUND');
     return toPublicProfile(p, ctx);
-  }
-
-  async function list(q: ListQuery) {
-    // Sort key, as text for the cursor, and the matching expression to compare and order by.
-    const key =
-      q.sort === 'name'
-        ? { text: sql<string>`lower(c.display_name)`, expr: sql`lower(c.display_name)`, part: 'text' as const, cast: sql.raw('text') }
-        : q.sort === 'updated'
-          ? { text: sql<string>`c.public_updated_at::text`, expr: sql`c.public_updated_at`, part: 'timestamp' as const, cast: sql.raw('timestamptz') }
-          : { text: sql<string>`c.published_at::text`, expr: sql`c.published_at`, part: 'timestamp' as const, cast: sql.raw('timestamptz') };
-    const dir = q.sort === 'name' ? 'asc' : 'desc';
-    let query = db
-      .selectFrom('creators as c')
-      .innerJoin('users as u', 'u.id', 'c.user_id')
-      .leftJoin('categories as cat', 'cat.id', 'c.primary_category_id')
-      .leftJoin('districts as di', 'di.id', 'c.district_id')
-      .leftJoin('states as st', 'st.id', 'c.state_id')
-      .leftJoin('countries as co', 'co.code', 'c.country_code')
-      .leftJoin('media_assets as am', (j) => j.onRef('am.id', '=', 'c.avatar_media_id').on('am.status', '=', 'READY').on('am.deleted_at', 'is', null))
-      .leftJoin('media_assets as cm', (j) => j.onRef('cm.id', '=', 'c.cover_media_id').on('cm.status', '=', 'READY').on('cm.deleted_at', 'is', null))
-      .select([
-        'c.id',
-        'c.slug',
-        'c.display_name',
-        'c.headline',
-        'c.city',
-        'c.availability',
-        'c.first_published_at',
-        'c.created_at',
-        'c.public_updated_at',
-        'cat.slug as category_slug',
-        'cat.label as category_label',
-        'di.slug as district_slug',
-        'di.name as district_name',
-        'di.name_hi as district_name_hi',
-        'st.gst_state_code as state_code',
-        'st.name as state_name',
-        'co.code as country_code',
-        'co.name as country_name',
-        'am.id as avatar_id',
-        'am.width as avatar_w',
-        'am.height as avatar_h',
-        'cm.id as cover_id',
-        'cm.width as cover_w',
-        'cm.height as cover_h',
-        key.text.as('sort_key'),
-        sql<string[]>`coalesce((
-          SELECT array_agg(p.slug ORDER BY a.is_primary DESC, a.sort_order, a.created_at)
-          FROM social_accounts a JOIN social_platforms p ON p.id = a.platform_id
-          WHERE a.creator_id = c.id AND a.show_on_profile), '{}')`.as('platforms'),
-        sql<string | null>`(
-          SELECT w.title FROM portfolio_items w WHERE w.creator_id = c.id AND w.visibility = 'PUBLIC'
-          ORDER BY w.is_featured DESC, w.sort_order, w.created_at LIMIT 1)`.as('first_work'),
-        sql<string | null>`CASE WHEN c.show_rates THEN (
-          SELECT min(s.rate_min_paise)::text FROM services s
-          WHERE s.creator_id = c.id AND s.active AND s.rate_visibility = 'PUBLIC_RANGE' AND s.rate_min_paise IS NOT NULL) END`.as('rate_from'),
-      ])
-      .where('c.profile_status', '=', 'PUBLISHED')
-      .where('u.status', '=', 'ACTIVE');
-    if (q.cursor) {
-      const [k, id] = decodeCursor(q.cursor, [key.part, 'uuid']);
-      const cmp = dir === 'desc' ? sql.raw('<') : sql.raw('>');
-      query = query.where(sql<boolean>`(${key.expr}, c.id) ${cmp} (${k}::${key.cast}, ${id}::uuid)`);
-    }
-    const rows = await query
-      .orderBy(key.expr, dir)
-      .orderBy('c.id', dir)
-      .limit(q.limit + 1)
-      .execute();
-    const res = page(rows, q.limit, (r) => [r.sort_key, r.id]);
-    const media = (id: string | null, w: number | null, h: number | null) =>
-      id && w !== null && h !== null ? { urls: { small: links.publicUrl(id, 'small'), large: links.publicUrl(id, 'large') }, width: w, height: h } : null;
-    return {
-      items: res.items.map((r) => ({
-        slug: r.slug,
-        displayName: r.display_name,
-        headline: r.headline,
-        category: r.category_slug ? { slug: r.category_slug, label: r.category_label as string } : null,
-        location: {
-          city: r.city,
-          district: r.district_slug ? { slug: r.district_slug, name: r.district_name as string, nameHi: r.district_name_hi } : null,
-          state: r.state_code ? { gstStateCode: r.state_code, name: r.state_name as string } : null,
-          country: r.country_code ? { code: r.country_code, name: r.country_name as string } : null,
-        },
-        platforms: [...new Set(r.platforms)],
-        availability: r.availability,
-        avatar: media(r.avatar_id, r.avatar_w, r.avatar_h),
-        cover: media(r.cover_id, r.cover_w, r.cover_h),
-        firstWorkTitle: r.first_work,
-        publicRateFromPaise: r.rate_from === null ? null : Number(r.rate_from),
-        // Featured placement is staff-only and arrives with the directory (P6); nobody is featured before that.
-        featured: false,
-        joinedAt: (r.first_published_at ?? r.created_at).toISOString(),
-        updatedAt: r.public_updated_at.toISOString(),
-      })),
-      nextCursor: res.nextCursor,
-    };
   }
 
   async function sitemap(): Promise<string> {
@@ -193,7 +90,7 @@ export function createPublicService(d: ServiceDeps, links: MediaLinks, opts: Pub
     return { status: 200, html: compose(base, profileHead(p), profileBody(p)) };
   }
 
-  return { profile, list, sitemap, renderPage };
+  return { profile, sitemap, renderPage };
 }
 export type PublicService = ReturnType<typeof createPublicService>;
 

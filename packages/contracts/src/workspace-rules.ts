@@ -285,6 +285,9 @@ export const TASK_KINDS = [
   'INVOICE',
   'PAYMENT',
   'REMINDER',
+  // P6 network: incoming connection and collaboration requests ("New for you").
+  'CONNECTION',
+  'COLLAB_REQUEST',
 ] as const;
 export type TaskKind = (typeof TASK_KINDS)[number];
 export const TASK_STATUSES = ['OPEN', 'DONE', 'SNOOZED', 'DISMISSED'] as const;
@@ -303,7 +306,7 @@ export const canTaskTransition = (from: TaskStatus, action: TaskActionCode, to: 
   (TASK_TABLE[from][action] ?? []).includes(to);
 
 /** Kinds shown under "New for you" (WS NETK): requests from other people. P6 adds connection and collab requests. */
-export const NEW_FOR_YOU_KINDS: readonly TaskKind[] = ['ENQUIRY'];
+export const NEW_FOR_YOU_KINDS: readonly TaskKind[] = ['ENQUIRY', 'CONNECTION', 'COLLAB_REQUEST'];
 
 export const TODAY_BUCKETS = ['OVERDUE', 'TODAY', 'NEW_FOR_YOU', 'NEXT_7_DAYS', 'LATER', 'WAITING', 'NO_DATE'] as const;
 export type TodayBucket = (typeof TODAY_BUCKETS)[number];

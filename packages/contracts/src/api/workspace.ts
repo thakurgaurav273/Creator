@@ -726,7 +726,16 @@ export const TaskDto = z
     isAuto: z.boolean(),
     source: z
       .object({
-        type: z.enum(['BRAND_ENQUIRY', 'DEAL', 'DELIVERABLE', 'COLLABORATION', 'CONTENT_PLAN_ITEM', 'INVOICE']),
+        type: z.enum([
+          'BRAND_ENQUIRY',
+          'DEAL',
+          'DELIVERABLE',
+          'COLLABORATION',
+          'CONTENT_PLAN_ITEM',
+          'INVOICE',
+          'CONNECTION_REQUEST',
+          'COLLAB_REQUEST',
+        ]),
         id: z.uuid(),
       })
       .nullable(),
@@ -780,6 +789,12 @@ export const TodayResponse = z
         wonNotInvoicedPaise: Paise,
       })
       .nullable(),
+    /** The network card (WS vToday): connections, requests to answer (connection + collaboration), saved creators. */
+    network: z.object({
+      connections: z.number().int(),
+      requestsToAnswer: z.number().int(),
+      saved: z.number().int(),
+    }),
   })
   .meta({ id: 'TodayResponse' });
 

@@ -11,6 +11,7 @@ const PATTERNS = {
   timestamp: /^\d{4}-\d{2}-\d{2}[ T][\d:.]+([+-]\d{2}(:\d{2})?|Z)$/,
   text: /^[\s\S]{0,200}$/,
   date: /^\d{4}-\d{2}-\d{2}$/,
+  int: /^-?\d{1,19}$/,
 } as const;
 export type CursorPart = keyof typeof PATTERNS;
 

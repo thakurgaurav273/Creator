@@ -39,7 +39,15 @@ import { creatorCtx, iso, rupees, type Q, type Trx } from './common';
 // reopens it. Sync runs inside every workspace write and when Today is read, so the list is never stale.
 
 type In<T extends z.ZodType> = z.infer<T>;
-type SourceType = 'BRAND_ENQUIRY' | 'DEAL' | 'DELIVERABLE' | 'COLLABORATION' | 'CONTENT_PLAN_ITEM' | 'INVOICE';
+type SourceType =
+  | 'BRAND_ENQUIRY'
+  | 'DEAL'
+  | 'DELIVERABLE'
+  | 'COLLABORATION'
+  | 'CONTENT_PLAN_ITEM'
+  | 'INVOICE'
+  | 'CONNECTION_REQUEST'
+  | 'COLLAB_REQUEST';
 
 interface Wanted {
   kind: TaskKind;
@@ -53,7 +61,7 @@ interface Wanted {
 
 const clip = (s: string, n: number) => (s.length > n ? s.slice(0, n - 1) + '…' : s);
 
-/** What the automatic tasks of one creator should be right now. P6 adds network requests. */
+/** What the automatic tasks of one creator should be right now. */
 async function wantedTasks(q: Q, creatorId: string, timezone: string, today: string): Promise<Map<string, Wanted>> {
   const want = new Map<string, Wanted>();
 
@@ -288,6 +296,43 @@ async function wantedTasks(q: Q, creatorId: string, timezone: string, today: str
       fingerprint: `at:${on}`,
     });
   }
+
+  // P6 network: requests waiting for this creator's answer ("New for you"). Blocked creators never appear: a block
+  // ends pending requests both ways.
+  const connReqs = await q
+    .selectFrom('connections as x')
+    .innerJoin('creators as o', 'o.id', 'x.requester_id')
+    .select(['x.id', 'x.created_at', 'x.note', 'o.display_name'])
+    .where('x.addressee_id', '=', creatorId)
+    .where('x.status', '=', 'PENDING')
+    .execute();
+  for (const r of connReqs)
+    want.set(`connection:${r.id}`, {
+      kind: 'CONNECTION',
+      title: clip(`Connection request: ${r.display_name}`, 200),
+      sub: r.note ? clip(r.note, 200) : null,
+      dueOn: dateIn(timezone, r.created_at),
+      sourceType: 'CONNECTION_REQUEST',
+      sourceId: r.id,
+      fingerprint: 'new',
+    });
+  const collabReqs = await q
+    .selectFrom('collab_requests as x')
+    .innerJoin('creators as o', 'o.id', 'x.requester_id')
+    .select(['x.id', 'x.created_at', 'x.idea', 'o.display_name'])
+    .where('x.recipient_id', '=', creatorId)
+    .where('x.status', '=', 'PENDING')
+    .execute();
+  for (const r of collabReqs)
+    want.set(`collab_request:${r.id}`, {
+      kind: 'COLLAB_REQUEST',
+      title: clip(`Collaboration request: ${r.display_name}`, 200),
+      sub: clip(r.idea, 200),
+      dueOn: dateIn(timezone, r.created_at),
+      sourceType: 'COLLAB_REQUEST',
+      sourceId: r.id,
+      fingerprint: 'new',
+    });
 
   return want;
 }
@@ -556,6 +601,15 @@ export function createTaskService(d: ServiceDeps) {
         .execute();
       const profile = await loadProfile(db, c.id);
       const money = await moneyKpis(db, c.id, c.today);
+      const network = await db
+        .selectNoFrom([
+          sql<number>`(SELECT count(*)::int FROM connections
+            WHERE status = 'ACCEPTED' AND (requester_id = ${c.id} OR addressee_id = ${c.id}))`.as('connections'),
+          sql<number>`((SELECT count(*) FROM connections WHERE status = 'PENDING' AND addressee_id = ${c.id})
+            + (SELECT count(*) FROM collab_requests WHERE status = 'PENDING' AND recipient_id = ${c.id}))::int`.as('requests'),
+          sql<number>`(SELECT count(*)::int FROM saved_creators WHERE creator_id = ${c.id})`.as('saved'),
+        ])
+        .executeTakeFirstOrThrow();
       return {
         today: c.today,
         timezone: c.timezone,
@@ -583,6 +637,7 @@ export function createTaskService(d: ServiceDeps) {
               wonNotInvoicedPaise: money.kpis.wonNotInvoicedPaise,
             }
           : null,
+        network: { connections: network.connections, requestsToAnswer: network.requests, saved: network.saved },
       };
     },
 

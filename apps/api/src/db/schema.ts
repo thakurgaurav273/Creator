@@ -416,6 +416,12 @@ export interface Database {
   payments: PaymentsTable;
   expenses: ExpensesTable;
   reminders: RemindersTable;
+  featured_creators: FeaturedCreatorsTable;
+  network_settings: NetworkSettingsTable;
+  connections: ConnectionsTable;
+  saved_creators: SavedCreatorsTable;
+  blocks: BlocksTable;
+  collab_requests: CollabRequestsTable;
 }
 
 /** The simple option lists share one shape and one seeding/serialising path. */
@@ -485,6 +491,10 @@ export interface CreatorsTable extends Timestamps {
   billing_address: string | null;
   pan_encrypted: string | null;
   gstin_encrypted: string | null;
+  search_text: Generated<string>;
+  search_keys: Generated<string>;
+  search_name: Generated<string>;
+  search_stale: Generated<boolean>;
   version: Generated<number>;
 }
 
@@ -719,6 +729,7 @@ export interface ReportsTable extends Timestamps {
   reason: string;
   details: string | null;
   status: Generated<string>;
+  reporter_ip_hash: Buffer | null;
 }
 
 export interface DealsTable extends Timestamps {
@@ -990,3 +1001,64 @@ export interface RemindersTable extends Timestamps {
 }
 
 export type { BigintCol, DateCol };
+
+// ---- 0009 network ---------------------------------------------------------------------------------------------
+
+export interface FeaturedCreatorsTable extends Timestamps {
+  id: Generated<string>;
+  creator_id: string;
+  placement: Generated<'DIRECTORY'>;
+  reason: string;
+  /** DATE: read as 'YYYY-MM-DD'. */
+  starts_on: string;
+  ends_on: string | null;
+  created_by: string | null;
+  ended_at: Date | null;
+  ended_by: string | null;
+  end_reason: string | null;
+}
+
+export interface NetworkSettingsTable extends Timestamps {
+  id: Generated<boolean>;
+  connection_requests_per_day: Generated<number>;
+  collab_requests_per_day: Generated<number>;
+  decline_cooldown_days: Generated<number>;
+  collab_request_expiry_days: Generated<number>;
+  version: Generated<number>;
+  updated_by: string | null;
+}
+
+export interface ConnectionsTable extends Timestamps {
+  id: Generated<string>;
+  requester_id: string;
+  addressee_id: string;
+  status: Generated<'PENDING' | 'ACCEPTED' | 'DECLINED' | 'WITHDRAWN' | 'REMOVED'>;
+  note: string | null;
+  responded_at: Date | null;
+  ended_at: Date | null;
+  ended_by: string | null;
+}
+
+export interface SavedCreatorsTable {
+  creator_id: string;
+  saved_creator_id: string;
+  created_at: ColumnType<Date, never, never>;
+}
+
+export interface BlocksTable {
+  blocker_id: string;
+  blocked_id: string;
+  created_at: ColumnType<Date, never, never>;
+}
+
+export interface CollabRequestsTable extends Timestamps {
+  id: Generated<string>;
+  requester_id: string;
+  recipient_id: string;
+  kind: string;
+  idea: string;
+  timing: Generated<string>;
+  budget: string;
+  status: Generated<'PENDING' | 'ACCEPTED' | 'DECLINED' | 'WITHDRAWN' | 'EXPIRED'>;
+  responded_at: Date | null;
+}

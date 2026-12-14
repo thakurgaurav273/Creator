@@ -80,6 +80,13 @@ const APP_TABLES = [
   'invoices',
   'payments',
   'reminders',
+  // 0009 network
+  'blocks',
+  'collab_requests',
+  'connections',
+  'featured_creators',
+  'network_settings',
+  'saved_creators',
 ];
 
 let t: TestDatabase;

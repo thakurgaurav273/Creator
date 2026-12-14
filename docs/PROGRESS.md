@@ -9,7 +9,7 @@
 | P3 Profile and presence | **Done** (2026-12-14) | **Passed:** scenario 1 complete (apply → approve → claim → login → onboarding → publish → staff approve → public profile, HTML page, directory card, sitemap) and the leak tests. Also passed: lint 8/8, typecheck 8/8, OpenAPI drift check, 149 unit + 132 integration tests, migrate up → down → up with 6 migrations, an S3 test against SeaweedFS, and API image build with sharp. | See P3 log. ADR-013. |
 | P4 Workspace core | **Done** (2026-12-14) | **Passed:** scenario 2 up to the collaboration (log enquiry → stages → win, double-clicked → collaboration with deliverables, Today and brand history) and every state-machine test (deals 24 allowed transitions, inbox 3, tasks 9, collaboration and deliverable rules). Also passed: lint 8/8, typecheck 8/8, OpenAPI drift check, 171 unit + 150 integration tests, migrate up → down → up with 7 migrations. | See P4 log. ADR-014. |
 | P5 Money | **Done** (2026-12-14) | **Passed:** scenario 2 complete (log enquiry → stages → win → collaboration with deliverables → advance invoice issued (double-clicked, one number) → partial payment (double-submitted, recorded once) → balance invoice → full payment → money summary, brand, collaboration and Today totals match). Also passed: lint 8/8, typecheck 8/8, OpenAPI drift check, 191 unit + 159 integration tests, migrate up → down → up with 8 migrations. | See P5 log. ADR-015. |
-| P6 Network and directory | Not started | | |
+| P6 Network and directory | **Done** (2026-12-14) | **Passed:** scenario 3 (search finds the two creators in English, Devanagari and Hinglish → discover → connection request → New for you → accept → collaboration request → decline → block removes the connection and hides both from each other). Also passed: lint 8/8, typecheck 8/8, OpenAPI drift check, 205 unit + 175 integration tests, migrate up → down → up with 9 migrations. | See P6 log. ADR-016. |
 | P7 Opportunities, enquiries, notifications, settings, privacy, admin APIs | Not started | | |
 | P8a Wire web app | Not started | | |
 | P8b Wire admin panel | Not started | | |
@@ -267,6 +267,26 @@ What is left:
 - The Money screens, invoice editor, print view link and Settings › Invoicing and payments (P8a).
 - P1's "CI green on GitHub" still needs a remote and push approval (Q38).
 
+## P6 log (2026-12-14)
+What was done (details in ADR-016):
+- **Migration `0009_network`:** search columns on creators (text, keys, name, stale flag) with trigram indexes and stale-marking triggers on creators, their child tables and reference names; 6 tables: featured_creators, network_settings (one row), connections (one active row per pair), saved_creators, blocks, collab_requests. Collaborations get a foreign key to their request (one per creator). Reports accept an IP pseudonym as the reporter. Task kinds CONNECTION/COLLAB_REQUEST.
+- **Contracts:** `search-rules.ts` (folding, Devanagari romanisation, phonetic keys, Hindi/Hinglish category words, documents and query matching), `network-rules.ts` (connection and collaboration-request state machines, labels, tracked collaboration, relationship, report reasons, featured window) and `api/network.ts` DTOs. Directory filters on `GET /public/creators`. Error codes NOT_ALLOWED, PUBLISH_FIRST. Today gains `network`.
+- **27 new API operations (257 total):** facets, suggestions, reports; discover; connections (list, remove), connection requests (list, send, accept, decline, withdraw); saved (list, add, remove); blocks (list, add, remove); collaboration requests (list, send, get, accept, decline, withdraw, track); staff featured placements (list, start, end). The directory list moved from the public module to `network/directory.ts` and now filters, searches and marks featured cards.
+- **Jobs:** `search.refresh` every minute, `network.expire` hourly.
+
+Commands run and results:
+- `pnpm lint` → 8/8. `pnpm typecheck` → 8/8. `pnpm openapi:generate` then `pnpm openapi:check` → up to date.
+- `pnpm test:unit` → **205 passed**, 13 files. New in P6 (14): folding and romanisation; Hinglish and Devanagari spellings share keys (Raipur, khana, Bilaspur, Chhattisgarh, sangeet, safar); fast-check: any string folds to the allowed alphabet and never throws; matching in three scripts, every word required, short/long key rules; every category has Hindi/Hinglish words; every connection and collaboration-request status × action × side (5 and 4 allowed); tracked collaboration; relationship; featured window.
+- `pnpm test:integration --force` → **175 passed**, 17 files. New in P6 (16):
+  - Scenario 3 (above).
+  - Network (15): search in English/Devanagari/Hinglish, multi-word and handles; the index follows a profile edit; unlisted creators hidden but their page public; each filter and facet counts without their own filter; name sort with cursor, relevance, bad cursor 400; suggestions (district, category from Devanagari, creator with handle, <2 chars empty); featured start/duplicate/403 for a reviewer/end, audited; PUBLISH_FIRST, self, settings off and blocked all give the same NOT_ALLOWED, hidden and draft creators 404; send/repeat/ask-back accepts, New for you task and Today card, third-party 404, wrong side 422, remove; decline cooldown (the one who declined may still ask); daily limits 429 with Retry-After for both kinds; saved and discover relationship; block hides both ways, ends requests, removes saved, refuses sends, clears tasks, unblock keeps the cooldown; collaboration request accept + track (connects, partner collaboration, other side tracks once), withdraw = Cancelled, expiry job; reports from visitors (IP pseudonym) and recipients only (declines the request); no email, phone, full name, user id, visibility or "verified" in any directory or network response.
+  - Migrations up → down → up with 0009; the platform test lists the two new recurring jobs.
+
+What is left:
+- Email notifications for new requests and the reports desk (P7).
+- The directory, Discover, person drawer, request modals and Today network card (P8a).
+- P1's "CI green on GitHub" still needs a remote and push approval (Q38).
+
 ## API ready, no UI yet
 See FRONTEND_CONTRACT.md §8.2 ("API ready, no UI yet"). Will be copied here as each endpoint is built.
 - `GET /api/v1/public/reference` (P1): the forms still use the lists in `@grovyn/contracts` until P8a wires this endpoint.
@@ -274,6 +294,7 @@ See FRONTEND_CONTRACT.md §8.2 ("API ready, no UI yet"). Will be copied here as 
 - All P3 endpoints (profile, presence, uploads, media kit, insights, public directory list and profile, staff profile review): wired in P8a/P8b. The public profile HTML page (`/creators/<slug>`) and the sitemap already work through nginx.
 - All P4 endpoints (Today, tasks, setup checklist and call, deals, enquiry inbox, brands, collaborations, planner): wired in P8a.
 - All P5 endpoints (invoices, payments, reminders, expenses, money summary, barter, CSV export, payment details, print view): wired in P8a.
+- All P6 endpoints (directory filters and search, facets, suggestions, reports, discover, connections, saved, blocks, collaboration requests; staff featured placements): wired in P8a/P8b.
 
 ## Out of scope (returns 501)
 public feed, messaging, AI features, payment settlement, e-signatures, team accounts, gamification, official social API integrations, Instagram automations, emails to brands on a creator's behalf.

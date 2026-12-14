@@ -32,6 +32,7 @@ import type { MediaService } from './modules/media/service';
 import { presenceRoutes } from './modules/presence/routes';
 import type { PresenceService } from './modules/presence/service';
 import { moneyRoutes, type MoneyServices } from './modules/money/routes';
+import { networkRoutes, type NetworkServices } from './modules/network/routes';
 import { workspaceRoutes, type WorkspaceServices } from './modules/workspace/routes';
 import { profileRoutes } from './modules/profiles/routes';
 import type { ProfileService } from './modules/profiles/service';
@@ -55,6 +56,7 @@ export interface Services {
   adminProfiles: AdminProfileService;
   workspace: WorkspaceServices;
   money: MoneyServices;
+  network: NetworkServices;
 }
 
 export interface RouteDeps {
@@ -93,7 +95,8 @@ export function buildRoutes(deps: RouteDeps): RouteSpec[] {
       ...publicRoutes(s.public),
       ...adminProfileRoutes(s.adminProfiles),
       ...workspaceRoutes(() => s.workspace),
-      ...moneyRoutes(() => s.money)
+      ...moneyRoutes(() => s.money),
+      ...networkRoutes(() => s.network)
     );
   }
   const doc = { current: null as ReturnType<typeof buildOpenApi> | null };

@@ -37,6 +37,10 @@ export const ERROR_CATALOGUE = {
   PAYLOAD_TOO_LARGE: { status: 413, message: 'The request body is too large.' },
   // 422
   INVALID_TRANSITION: { status: 422, message: "This can't be done from the current state." },
+  // One generic answer for every refused network action (self, a block either way, cooldown, the other creator's
+  // settings), so the answer never reveals a block (§5 Network).
+  NOT_ALLOWED: { status: 422, message: "This can't be sent to this creator." },
+  PUBLISH_FIRST: { status: 422, message: 'Publish your profile first, so other creators can see who you are.' },
   EMAIL_NOT_CONFIRMED: { status: 422, message: "The applicant hasn't confirmed their email yet." },
   RESUBMIT_COOLDOWN: { status: 422, message: 'You can apply again later.' },
   REAPPLY_NOT_ALLOWED: {

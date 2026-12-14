@@ -125,7 +125,7 @@ export async function createTestApp(t: TestDatabase): Promise<TestApp> {
   const mail = captureSender();
   const runner = new JobRunner({
     db,
-    handlers: jobHandlers({ db, ring: deps.ring, sender: mail, emailFrom: 'Grovyn <no-reply@example.com>', supportEmail: 'support@example.com', admission: services.admission, storage, reminders: services.money.reminders }),
+    handlers: jobHandlers({ db, ring: deps.ring, sender: mail, emailFrom: 'Grovyn <no-reply@example.com>', supportEmail: 'support@example.com', admission: services.admission, storage, reminders: services.money.reminders, network: services.network.network }),
     workerId: 'test-worker',
     logger: silentLogger,
     batchSize: 50,
@@ -239,6 +239,31 @@ export async function claimedCreator(t: TestApp, staff?: Browser, over: Record<s
   if (claimed.status !== 201) throw new Error(`claim ${claimed.status} ${JSON.stringify(claimed.body)}`);
   const userId = claimed.body.user.id as string;
   return { client, email: form.email, password, userId, form, reviewer };
+}
+
+/**
+ * A creator with a published profile, through the real flow: claim, profile fields, one featured work, one social,
+ * publish with consent, staff approval. `patch` goes into PATCH /me/profile (e.g. districtSlug, primaryCategory).
+ */
+export async function publishedCreator(
+  t: TestApp,
+  staff: Browser,
+  o: { name?: string; handle?: string; patch?: Record<string, unknown> } = {}
+) {
+  const c = await claimedCreator(t, staff, o.name ? { fullName: o.name } : {});
+  const onboarding = (await c.client.get('/api/v1/me/onboarding')).body as { consentVersion: string };
+  let profile = (await c.client.get('/api/v1/me/profile')).body as { id: string; slug: string; version: number };
+  const patched = await c.client.patch('/api/v1/me/profile', { version: profile.version, headline: 'Creator in Chhattisgarh', ...o.patch });
+  if (patched.status !== 200) throw new Error(`profile ${patched.status} ${JSON.stringify(patched.body)}`);
+  profile = patched.body;
+  await c.client.post('/api/v1/me/portfolio', { kind: 'REEL', title: 'First reel', url: 'https://example.com/reel/1', isFeatured: true });
+  const handle = o.handle ?? `@creator.${randomBytes(3).toString('hex')}`;
+  await c.client.post('/api/v1/me/socials', { platform: 'instagram', handle, url: `https://instagram.com/${handle.slice(1)}` });
+  const pub = await c.client.post('/api/v1/me/profile/publish', { publicationConsent: true, consentVersion: onboarding.consentVersion });
+  if (pub.status !== 200) throw new Error(`publish ${pub.status} ${JSON.stringify(pub.body)}`);
+  const live = await staff.post(`/api/v1/admin/profiles/${profile.id}/approve`, { version: pub.body.version });
+  if (live.status !== 200) throw new Error(`approve profile ${live.status} ${JSON.stringify(live.body)}`);
+  return { ...c, profileId: profile.id, slug: profile.slug, handle };
 }
 
 /** A real test image: a PNG of the given size (default 640×480). */

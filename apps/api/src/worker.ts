@@ -4,7 +4,9 @@ import { ConfigError, loadConfig, migrationsDir, workerEnvSchema } from './confi
 import { assertSchemaUpToDate, SchemaBehindError } from './db/migrations';
 import { createDb, createPool } from './db/pool';
 import { jobHandlers } from './jobs/handlers';
+import { mediaLinks } from './modules/media/urls';
 import { createReminderService } from './modules/money/records';
+import { createNetworkService } from './modules/network/service';
 import { ensureRecurring } from './jobs/recurring';
 import { JobRunner } from './jobs/runner';
 import { createLogger } from './lib/logger';
@@ -57,6 +59,7 @@ async function main(): Promise<void> {
     admission: createAdmissionService(deps),
     storage: storageFromConfig(config),
     reminders: createReminderService(deps),
+    network: createNetworkService(deps, mediaLinks(deps.appOrigin, deps.hashKey)),
   });
   const heartbeatFile = config.WORKER_HEARTBEAT_FILE;
   let lastRecurringCheck = 0;

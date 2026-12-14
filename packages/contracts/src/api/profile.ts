@@ -498,9 +498,39 @@ export const CreatorCardPage = z
   .object({ items: z.array(CreatorCard), nextCursor: z.string().nullable() })
   .meta({ id: 'CreatorCardPage' });
 
-/** GET /public/creators (P3: sorted list; filters and search arrive with the directory in P6). */
-export const PublicCreatorListQuery = z.object({
-  sort: z.enum(['new', 'updated', 'name']).default('new'),
+const filterSlug = z.string().trim().toLowerCase().max(80).optional();
+/** Whole rupees, as the directory shows them ("From ₹X"). */
+const rupeesFilter = z.coerce.number().int().min(0).max(1_000_000_000).optional();
+/**
+ * Directory filters (BUILD_SPEC §3N, FRONTEND_CONTRACT §3): all combine (AND). `q` searches name, link, handles,
+ * headline, category (with Hindi and Hinglish words), subcategories, city, district (English and Hindi), state,
+ * languages and formats, in English, Devanagari or Hinglish (ADR-016). rmin/rmax are whole rupees and filter on
+ * public "from" prices only.
+ */
+export const DirectoryFilters = z.object({
+  q: z.string().trim().max(100).optional(),
+  cat: filterSlug,
+  sub: filterSlug,
+  country: z.string().trim().toUpperCase().regex(/^[A-Z]{2}$/).optional(),
+  /** GST state code, e.g. 22 for Chhattisgarh. */
+  state: z.string().regex(/^[0-9]{2}$/).optional(),
+  district: filterSlug,
+  city: z.string().trim().max(80).optional(),
+  lang: z.string().trim().toLowerCase().max(10).optional(),
+  plat: filterSlug,
+  format: filterSlug,
+  type: filterSlug,
+  avail: z.enum(AVAILABILITY_VALUES).optional(),
+  rmin: rupeesFilter,
+  rmax: rupeesFilter,
+  featured: z
+    .enum(['true', 'false'])
+    .transform((v) => v === 'true')
+    .optional(),
+});
+/** GET /public/creators. Sort defaults to relevance when searching, else most recently joined. */
+export const PublicCreatorListQuery = DirectoryFilters.extend({
+  sort: z.enum(['relevance', 'new', 'updated', 'name']).optional(),
   limit: z.coerce.number().int().min(1).max(50).default(24),
   cursor: z.string().max(400).optional(),
 });

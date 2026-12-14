@@ -16,6 +16,8 @@ import {
   mediaProcessHandler,
 } from '../modules/media/service';
 import { REMINDERS_SEND_JOB } from '../modules/money/records';
+import { SEARCH_REFRESH_JOB, searchRefreshHandler } from '../modules/network/search-index';
+import { NETWORK_EXPIRE_JOB } from '../modules/network/service';
 import { TASKS_SYNC_JOB, tasksSyncHandler } from '../modules/workspace/tasks';
 
 /**
@@ -31,6 +33,7 @@ export function jobHandlers(d: {
   admission: AdmissionService;
   storage: ObjectStorage | null;
   reminders: { sendDue: (now?: Date) => Promise<number> };
+  network: { expireRequests: (now?: Date) => Promise<number> };
 }): Readonly<Record<string, JobHandler>> {
   return Object.freeze({
     [EMAIL_JOB]: emailJobHandler({ db: d.db, ring: d.ring, sender: d.sender, from: d.emailFrom, supportEmail: d.supportEmail }),
@@ -46,6 +49,11 @@ export function jobHandlers(d: {
     [REMINDERS_SEND_JOB]: async (_p, ctx) => {
       const n = await d.reminders.sendDue();
       if (n) ctx.logger.info({ reminders: n }, 'payment reminders sent');
+    },
+    [SEARCH_REFRESH_JOB]: searchRefreshHandler(d.db),
+    [NETWORK_EXPIRE_JOB]: async (_p, ctx) => {
+      const n = await d.network.expireRequests();
+      if (n) ctx.logger.info({ expired: n }, 'collaboration requests expired');
     },
   });
 }

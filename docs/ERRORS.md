@@ -42,6 +42,8 @@ The source of truth is `ERROR_CATALOGUE` in `packages/contracts/src/errors.ts`. 
 | `UPLOAD_EXPIRED` | 410 | The upload was confirmed after its presigned URL expired, or the file never arrived. Start a new upload. |
 | `PAYLOAD_TOO_LARGE` | 413 | The body is larger than `BODY_LIMIT_KB` (default 100 KB). |
 | `INVALID_TRANSITION` | 422 | The action is not allowed from the current state (state machines in `packages/contracts`). |
+| `NOT_ALLOWED` | 422 | A network request (connection, collaboration request, save) that can't be sent: to yourself, across a block in either direction, within 30 days of a declined connection, or to a creator who turned that kind of request off. One message for every reason so a block is never revealed (ADR-016). |
+| `PUBLISH_FIRST` | 422 | Sending a connection or collaboration request needs a published profile, so the other creator can see who is asking (ADR-016). |
 | `EMAIL_NOT_CONFIRMED` | 422 | Approval needs the applicant's email to be confirmed first. |
 | `RESUBMIT_COOLDOWN` | 422 | Applying again before the reapply date. `details.reapplyFrom` is the date (YYYY-MM-DD, Asia/Kolkata). |
 | `REAPPLY_NOT_ALLOWED` | 422 | The last application was rejected without the option to reapply. |

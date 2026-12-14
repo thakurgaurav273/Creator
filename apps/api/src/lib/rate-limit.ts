@@ -97,4 +97,9 @@ export const LIMITS = {
   kitShareUser: { name: 'kit-share:user', limit: 10, windowSeconds: 3600 },
   /** Public media kit reads per IP (token guessing). */
   kitReadIp: { name: 'kit-read:ip', limit: 120, windowSeconds: 3600 },
+  /** Public reports per IP and per signed-in user (P6). */
+  reportIp: { name: 'report:ip', limit: 10, windowSeconds: 3600 },
+  reportUser: { name: 'report:user', limit: 20, windowSeconds: 3600 },
+  /** Directory suggestions per IP (one per keystroke after debounce). */
+  suggestIp: { name: 'suggest:ip', limit: 600, windowSeconds: 3600 },
 } as const satisfies Record<string, RateLimitRule>;
