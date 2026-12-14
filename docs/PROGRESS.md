@@ -7,7 +7,7 @@
 | P1 Foundation | **Done locally** (2026-12-12). The "CI green" part waits for a GitHub remote and push approval (Q38). | **Passed locally:** compose up (8 services healthy); migrate up → down → up (standalone PG17, compose, integration test); lint 8/8; typecheck 8/8; 51 unit + 33 integration tests; production builds; actionlint 0 errors. **Not run:** the workflow on GitHub. | See P1 log. ADR-011; Q36–Q39 added. |
 | P2 Auth, applications, admission, staff MFA, outbox | **Done** (2026-12-12) | **Passed:** scenario 1 up to login, both as an integration test and against the running compose stack (real SMTP to Mailpit, through the nginx proxies). Also passed: lint 8/8, typecheck 8/8, OpenAPI drift check, 111 unit + 113 integration tests, migrate up → down → up with 5 migrations, seed run twice (second unchanged), production builds, actionlint. | See P2 log. ADR-012; Q40–Q41. The P1 "CI on GitHub" item is still open (Q38). |
 | P3 Profile and presence | **Done** (2026-12-14) | **Passed:** scenario 1 complete (apply → approve → claim → login → onboarding → publish → staff approve → public profile, HTML page, directory card, sitemap) and the leak tests. Also passed: lint 8/8, typecheck 8/8, OpenAPI drift check, 149 unit + 132 integration tests, migrate up → down → up with 6 migrations, an S3 test against SeaweedFS, and API image build with sharp. | See P3 log. ADR-013. |
-| P4 Workspace core | Not started | | |
+| P4 Workspace core | **Done** (2026-12-14) | **Passed:** scenario 2 up to the collaboration (log enquiry → stages → win, double-clicked → collaboration with deliverables, Today and brand history) and every state-machine test (deals 24 allowed transitions, inbox 3, tasks 9, collaboration and deliverable rules). Also passed: lint 8/8, typecheck 8/8, OpenAPI drift check, 171 unit + 150 integration tests, migrate up → down → up with 7 migrations. | See P4 log. ADR-014. |
 | P5 Money | Not started | | |
 | P6 Network and directory | Not started | | |
 | P7 Opportunities, enquiries, notifications, settings, privacy, admin APIs | Not started | | |
@@ -228,11 +228,34 @@ What is left:
 - Directory filters, search and featured (P6); staff hide/restore and `/me/application` (P7); the web profile editor, uploads and public page (P8a); the admin profile review screens (P8b).
 - P1's "CI green on GitHub" still needs a remote and push approval (Q38).
 
+## P4 log (2026-12-14)
+What was done (details in ADR-014):
+- **Migration `0007_workspace`:** 17 tables: brands, brand_contacts, brand_enquiries, brand_enquiry_creators, reports, deals, deal_activities, collaborations, deliverables, deliverable_revisions, usage_rights, exclusivities, barter_items, campaign_metrics, content_plan_items, tasks, setup_call_requests. Also four creator settings (follow-up days, pay-within days, checklist shared/hidden) and the `portfolio_items.collaboration_id` foreign key. Stage, status and money CHECKs mirror the rules.
+- **Contracts:** `workspace-rules.ts` (deal, inbox, task, collaboration and deliverable rules; deliverable-line parsing; calendar months; rights and exclusivity windows; Today buckets; setup items) and DTOs for every P4 endpoint. Error codes BRAND_EXISTS, BRAND_IN_USE, DEAL_CLOSED, LIVE_URL_REQUIRED.
+- **67 new API operations (204 total):** Today, tasks and the setup checklist/call; deals (CRUD, quick log, stage, win, lose, reopen, follow-up done, activities, pipeline); the routed-enquiry inbox (list, accept, decline, report); brands and contacts (CRUD, detail, summary); collaborations (detail, status, terms, usage rights, exclusivity, barter, deliverables with status and change requests, campaign figures); the content planner (CRUD, calendar, add to portfolio).
+- **Jobs:** hourly `tasks.sync`.
+- **Presence:** `portfolio.create` can join a caller's transaction (used by "Add to portfolio").
+
+Commands run and results:
+- `pnpm lint` → 8/8. `pnpm typecheck` → 8/8. `pnpm openapi:generate` then `pnpm openapi:check` → up to date.
+- `pnpm test:unit` → **171 passed**, 11 files. New in P4 (22): every deal stage × action × stage combination (24 allowed), stage after an activity, the win request (barter-only needs an item; defaults), inbox (3 allowed), collaboration and deliverable rules, deliverable lines, calendar months (31 Jan, leap years, year end), calendar days, rights and exclusivity windows (44/45 days), money text, task transitions (9 allowed), Today buckets, the same instant in Kolkata and Los Angeles, snooze visibility, range nesting.
+- `pnpm test:integration --force` → **150 passed**, 14 files. New in P4 (18):
+  - Scenario 2 up to the collaboration.
+  - Workspace (17): log enquiry (brand find-or-create ignoring case, follow-up task); stages, stale version 409, lose/DEAL_CLOSED/reopen with activities; conversation logging moves stages; win (parallel same key → identical replay, one collaboration, parsed deliverables, rights end 30 Apr, barter text; reused key 409; second win DEAL_CLOSED; no key 400); double-click with two keys → one collaboration; IDOR (another creator's deal, brand, collaboration, deliverable, metrics → 404); cursor pages; brands (BRAND_EXISTS with id, one primary contact, search, BRAND_IN_USE, soft delete frees the name); inbox (no contact before accept, accept creates brand/contact/deal once and is audited, replay, decline and report reach the reports table); deliverable flow (tasks follow status, change requests over the limit, LIVE_URL_REQUIRED, all published); rights/exclusivity/barter/terms/figures and completion; manual and automatic tasks (snooze, dismiss, reopen on a new due date); the `tasks.sync` job; planner (calendar, add to portfolio once, links to the collaboration); setup checklist and call (encrypted phone); 401 without a session.
+  - Migrations up → down → up with 0007 (64 tables).
+
+What is left:
+- The advance invoice on win, brand paid/outstanding, invoice tasks (P5).
+- Network requests in "New for you" (P6); staff routing of enquiries and the reports desk (P7).
+- The workspace screens (P8a).
+- P1's "CI green on GitHub" still needs a remote and push approval (Q38).
+
 ## API ready, no UI yet
 See FRONTEND_CONTRACT.md §8.2 ("API ready, no UI yet"). Will be copied here as each endpoint is built.
 - `GET /api/v1/public/reference` (P1): the forms still use the lists in `@grovyn/contracts` until P8a wires this endpoint.
 - All P2 endpoints (applications, auth, `/me`, staff auth, review queue, waiting room): the web pages and the admin panel call them from P8a/P8b. Until then the landing and auth pages say "not connected".
 - All P3 endpoints (profile, presence, uploads, media kit, insights, public directory list and profile, staff profile review): wired in P8a/P8b. The public profile HTML page (`/creators/<slug>`) and the sitemap already work through nginx.
+- All P4 endpoints (Today, tasks, setup checklist and call, deals, enquiry inbox, brands, collaborations, planner): wired in P8a.
 
 ## Out of scope (returns 501)
 public feed, messaging, AI features, payment settlement, e-signatures, team accounts, gamification, official social API integrations, Instagram automations, emails to brands on a creator's behalf.

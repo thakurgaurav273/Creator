@@ -17,6 +17,8 @@ export const RECURRING: Recurring[] = [
   { type: 'cleanup.purge', everySeconds: 3600 },
   /** Reject uploads that were never confirmed and delete their objects. */
   { type: 'media.cleanup', everySeconds: 3600 },
+  /** Re-derive automatic tasks so date-driven reminders appear on time (ADR-014). */
+  { type: 'tasks.sync', everySeconds: 3600 },
 ];
 
 export async function ensureRecurring(db: Db, defs: Recurring[] = RECURRING, now: Date = new Date()): Promise<void> {

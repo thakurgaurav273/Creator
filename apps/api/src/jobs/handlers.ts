@@ -15,6 +15,7 @@ import {
   mediaDeleteHandler,
   mediaProcessHandler,
 } from '../modules/media/service';
+import { TASKS_SYNC_JOB, tasksSyncHandler } from '../modules/workspace/tasks';
 
 /**
  * Job type → handler. A job whose type has no handler is dead-lettered with a clear error instead of being
@@ -39,5 +40,6 @@ export function jobHandlers(d: {
     [MEDIA_PROCESS_JOB]: mediaProcessHandler(d.db, d.storage),
     [MEDIA_DELETE_JOB]: mediaDeleteHandler(d.storage),
     [MEDIA_CLEANUP_JOB]: mediaCleanupHandler(d.db, d.storage),
+    [TASKS_SYNC_JOB]: tasksSyncHandler(d.db),
   });
 }

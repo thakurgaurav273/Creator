@@ -114,7 +114,7 @@ describe('recurring jobs and cleanup', () => {
     const at = new Date('2030-01-01T00:00:30Z');
     await Promise.all(Array.from({ length: 5 }, () => ensureRecurring(a.db, RECURRING, at)));
     const n = await a.db.selectFrom('jobs').select(['type']).where('dedupe_key', 'like', 'recurring:%').where('run_at', '>=', new Date('2030-01-01T00:00:00Z')).execute();
-    expect(n.map((x) => x.type).sort()).toEqual(['admission.release', 'cleanup.purge', 'media.cleanup']);
+    expect(n.map((x) => x.type).sort()).toEqual(['admission.release', 'cleanup.purge', 'media.cleanup', 'tasks.sync']);
   });
 
   it('cleanup purges expired tokens, old sessions, expired idempotency keys and old rate-limit windows', async () => {

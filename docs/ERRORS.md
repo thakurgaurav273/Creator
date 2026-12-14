@@ -36,6 +36,7 @@ The source of truth is `ERROR_CATALOGUE` in `packages/contracts/src/errors.ts`. 
 | `ACCOUNT_EXISTS` | 409 | This email already has an account (apply → sign in instead; claim; staff invite). |
 | `EMAIL_TAKEN` | 409 | The new email belongs to another account. |
 | `SLUG_TAKEN` | 409 | The chosen profile link (slug) belongs to another creator. |
+| `BRAND_EXISTS` | 409 | Creating or renaming a brand to a name the creator already uses (case-insensitive). `details.brandId` is the existing brand. |
 | `TOKEN_EXPIRED` | 410 | The link has expired. |
 | `TOKEN_USED` | 410 | The single-use link was already used, or a newer link replaced it. |
 | `UPLOAD_EXPIRED` | 410 | The upload was confirmed after its presigned URL expired, or the file never arrived. Start a new upload. |
@@ -49,6 +50,9 @@ The source of truth is `ERROR_CATALOGUE` in `packages/contracts/src/errors.ts`. 
 | `BIO_LINK_LIMIT` | 422 | An 11th link in bio. |
 | `FEATURE_LIMIT` | 422 | A 7th featured portfolio piece. |
 | `MEDIA_NOT_READY` | 422 | Attaching an upload that is not READY (still processing, rejected or not yours). |
+| `BRAND_IN_USE` | 422 | Deleting a brand that still has deals or collaborations. |
+| `DEAL_CLOSED` | 422 | Logging a conversation, a follow-up or a stage change on a WON or LOST deal. |
+| `LIVE_URL_REQUIRED` | 422 | Setting a deliverable to PUBLISHED without its live link (ADR-009.10). |
 | `RATE_LIMITED` | 429 | Too many attempts. `Retry-After` header and `details.retryAfterSeconds`. |
 | `INTERNAL_ERROR` | 500 | Unexpected failure. It is logged with the request ID. |
 | `OUT_OF_SCOPE` | 501 | The feature is out of scope at launch: feed, messaging, AI, payment settlement, e-signatures, team accounts, official social integrations, Instagram automations. |

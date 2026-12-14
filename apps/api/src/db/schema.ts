@@ -383,6 +383,23 @@ export interface Database {
   portfolio_items: PortfolioItemsTable;
   media_kits: MediaKitsTable;
   profile_view_daily: ProfileViewDailyTable;
+  brands: BrandsTable;
+  brand_contacts: BrandContactsTable;
+  brand_enquiries: BrandEnquiriesTable;
+  brand_enquiry_creators: BrandEnquiryCreatorsTable;
+  reports: ReportsTable;
+  deals: DealsTable;
+  deal_activities: DealActivitiesTable;
+  collaborations: CollaborationsTable;
+  deliverables: DeliverablesTable;
+  deliverable_revisions: DeliverableRevisionsTable;
+  usage_rights: UsageRightsTable;
+  exclusivities: ExclusivitiesTable;
+  barter_items: BarterItemsTable;
+  campaign_metrics: CampaignMetricsTable;
+  content_plan_items: ContentPlanItemsTable;
+  tasks: TasksTable;
+  setup_call_requests: SetupCallRequestsTable;
 }
 
 /** The simple option lists share one shape and one seeding/serialising path. */
@@ -441,6 +458,10 @@ export interface CreatorsTable extends Timestamps {
   avatar_media_id: string | null;
   cover_media_id: string | null;
   phone_encrypted: string | null;
+  follow_up_days: Generated<number>;
+  pay_within_days: Generated<number>;
+  setup_shared_at: Date | null;
+  setup_hidden_at: Date | null;
   version: Generated<number>;
 }
 
@@ -592,6 +613,259 @@ export interface ProfileViewDailyTable {
   shares: Generated<number>;
   enquiry_clicks: Generated<number>;
   referrers: ColumnType<Record<string, number>, string | undefined, string>;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// P4 workspace core (migration 0007).
+
+type Link = { name: string; url: string };
+
+export interface BrandsTable extends Timestamps {
+  id: Generated<string>;
+  creator_id: string;
+  name: string;
+  website: string | null;
+  industry: string | null;
+  city: string | null;
+  instagram_handle: string | null;
+  source: Generated<string>;
+  relationship: Generated<string>;
+  notes: string | null;
+  tags: Generated<string[]>;
+  version: Generated<number>;
+  deleted_at: Date | null;
+}
+
+export interface BrandContactsTable extends Timestamps {
+  id: Generated<string>;
+  brand_id: string;
+  creator_id: string;
+  name: string;
+  role: string | null;
+  channel: Generated<string>;
+  value: string;
+  email: string | null;
+  phone: string | null;
+  notes: string | null;
+  is_primary: Generated<boolean>;
+}
+
+export interface BrandEnquiriesTable extends Timestamps {
+  id: Generated<string>;
+  submission_id: string;
+  org_name: string;
+  contact_name: string;
+  email: string;
+  phone_encrypted: string | null;
+  website: string | null;
+  city: string | null;
+  industry_id: string | null;
+  creator_category_id: string | null;
+  budget_range_id: string | null;
+  timeline_id: string | null;
+  brief: string;
+  status: Generated<string>;
+  owner_staff_id: string | null;
+  follow_up_on: NullableDateCol;
+  routed_at: Date | null;
+  ip_hash: Buffer | null;
+  version: Generated<number>;
+}
+
+export interface BrandEnquiryCreatorsTable extends Timestamps {
+  id: Generated<string>;
+  enquiry_id: string;
+  creator_id: string;
+  routed_at: Generated<Date>;
+  routed_by: string | null;
+  creator_status: Generated<string>;
+  decline_reason: string | null;
+  responded_at: Date | null;
+  deal_id: string | null;
+}
+
+export interface ReportsTable extends Timestamps {
+  id: Generated<string>;
+  reporter_user_id: string | null;
+  reporter_email: string | null;
+  target_type: string;
+  target_id: string;
+  reason: string;
+  details: string | null;
+  status: Generated<string>;
+}
+
+export interface DealsTable extends Timestamps {
+  id: Generated<string>;
+  creator_id: string;
+  brand_id: string;
+  title: string;
+  services_text: string | null;
+  stage: string;
+  source: string;
+  estimated_value_paise: NullableBigintCol;
+  currency: Generated<string>;
+  expected_close_on: NullableDateCol;
+  next_follow_up_on: NullableDateCol;
+  last_contact_at: Date | null;
+  lost_reason: string | null;
+  won_at: Date | null;
+  lost_at: Date | null;
+  collaboration_id: string | null;
+  brand_enquiry_id: string | null;
+  notes: string | null;
+  links: ColumnType<Link[], string | undefined, string>;
+  version: Generated<number>;
+  deleted_at: Date | null;
+}
+
+export interface DealActivitiesTable extends Created {
+  id: Generated<string>;
+  deal_id: string;
+  creator_id: string;
+  kind: string;
+  body: string | null;
+  from_stage: string | null;
+  to_stage: string | null;
+  at: Generated<Date>;
+}
+
+export interface CollaborationsTable extends Timestamps {
+  id: Generated<string>;
+  creator_id: string;
+  deal_id: string | null;
+  brand_id: string | null;
+  partner_creator_id: string | null;
+  collab_request_id: string | null;
+  title: string;
+  status: Generated<string>;
+  brief: string | null;
+  references: ColumnType<Link[], string | undefined, string>;
+  agreed_fee_paise: ColumnType<string, number | string | bigint | undefined, number | string | bigint>;
+  currency: Generated<string>;
+  default_revision_limit: Generated<number>;
+  contract_status: Generated<string>;
+  contract_link: string | null;
+  advance_pct: Generated<number>;
+  pay_within_days: Generated<number>;
+  start_on: NullableDateCol;
+  end_on: NullableDateCol;
+  completed_at: Date | null;
+  cancelled_at: Date | null;
+  version: Generated<number>;
+}
+
+export interface DeliverablesTable extends Timestamps {
+  id: Generated<string>;
+  collaboration_id: string;
+  creator_id: string;
+  title: string;
+  platform: Generated<string>;
+  quantity: Generated<number>;
+  due_on: NullableDateCol;
+  publish_by_on: NullableDateCol;
+  status: Generated<string>;
+  revision_limit: Generated<number>;
+  live_url: string | null;
+  published_at: Date | null;
+  notes: string | null;
+  sort_order: Generated<number>;
+}
+
+export interface DeliverableRevisionsTable extends Created {
+  id: Generated<string>;
+  deliverable_id: string;
+  creator_id: string;
+  note: string;
+  requested_at: Generated<Date>;
+}
+
+export interface UsageRightsTable extends Timestamps {
+  id: Generated<string>;
+  collaboration_id: string;
+  creator_id: string;
+  scope_text: string;
+  channels: Generated<string[]>;
+  paid_usage: Generated<boolean>;
+  territory: string | null;
+  starts_on: DateCol;
+  months: number;
+  ends_on: DateCol;
+  notes: string | null;
+}
+
+export interface ExclusivitiesTable extends Timestamps {
+  id: Generated<string>;
+  collaboration_id: string;
+  creator_id: string;
+  text: string;
+  category: string | null;
+  starts_on: NullableDateCol;
+  ends_on: NullableDateCol;
+}
+
+export interface BarterItemsTable extends Timestamps {
+  id: Generated<string>;
+  collaboration_id: string;
+  creator_id: string;
+  item: string;
+  value_paise: ColumnType<string, number | string | bigint | undefined, number | string | bigint>;
+  received: Generated<boolean>;
+  received_on: NullableDateCol;
+}
+
+export interface CampaignMetricsTable extends Timestamps {
+  id: Generated<string>;
+  collaboration_id: string;
+  creator_id: string;
+  deliverable_id: string | null;
+  metric: string;
+  value: BigintCol;
+  recorded_on: DateCol;
+  source: Generated<string>;
+}
+
+export interface ContentPlanItemsTable extends Timestamps {
+  id: Generated<string>;
+  creator_id: string;
+  title: string;
+  stage: Generated<string>;
+  platform: Generated<string>;
+  planned_on: NullableDateCol;
+  caption: string | null;
+  reference_url: string | null;
+  collaboration_id: string | null;
+  portfolio_item_id: string | null;
+  published_at: Date | null;
+  version: Generated<number>;
+}
+
+export interface TasksTable extends Timestamps {
+  id: Generated<string>;
+  creator_id: string;
+  kind: string;
+  title: string;
+  sub: string | null;
+  due_on: NullableDateCol;
+  status: Generated<string>;
+  snoozed_until: NullableDateCol;
+  source_type: string | null;
+  source_id: string | null;
+  dedupe_key: string | null;
+  fingerprint: string | null;
+  is_auto: Generated<boolean>;
+  closed_by: string | null;
+  completed_at: Date | null;
+}
+
+export interface SetupCallRequestsTable extends Timestamps {
+  id: Generated<string>;
+  creator_id: string;
+  mode: string;
+  time_slot: string;
+  phone_encrypted: string;
+  note: string | null;
+  status: Generated<string>;
 }
 
 export type { BigintCol, DateCol };

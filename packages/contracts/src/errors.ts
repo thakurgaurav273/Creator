@@ -28,6 +28,7 @@ export const ERROR_CATALOGUE = {
   ACCOUNT_EXISTS: { status: 409, message: 'An account with this email already exists. Please sign in instead.' },
   EMAIL_TAKEN: { status: 409, message: 'That email is already used by another account.' },
   SLUG_TAKEN: { status: 409, message: 'That profile link is taken. Try another one.' },
+  BRAND_EXISTS: { status: 409, message: 'You already have a brand with this name.' },
   // 410
   TOKEN_EXPIRED: { status: 410, message: 'This link has expired. Please request a new one.' },
   TOKEN_USED: { status: 410, message: 'This link was already used. Please request a new one.' },
@@ -50,6 +51,9 @@ export const ERROR_CATALOGUE = {
   BIO_LINK_LIMIT: { status: 422, message: 'You can add up to 10 links.' },
   FEATURE_LIMIT: { status: 422, message: 'You can feature up to 6 pieces.' },
   MEDIA_NOT_READY: { status: 422, message: 'This image is still being processed or was not accepted. Try again in a moment.' },
+  BRAND_IN_USE: { status: 422, message: 'This brand has deals or collaborations, so it cannot be deleted.' },
+  DEAL_CLOSED: { status: 422, message: 'This deal is closed. Reopen it to make changes.' },
+  LIVE_URL_REQUIRED: { status: 422, message: 'Add the link to the published post first.' },
   // 429
   RATE_LIMITED: { status: 429, message: 'Too many attempts. Please wait a moment and try again.' },
   // 5xx

@@ -12,3 +12,5 @@ export * from './api/auth';
 export * from './api/admin';
 export * from './profiles';
 export * from './api/profile';
+export * from './workspace-rules';
+export * from './api/workspace';

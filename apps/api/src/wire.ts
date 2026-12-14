@@ -18,6 +18,11 @@ import { mediaLinks } from './modules/media/urls';
 import { createPresenceService } from './modules/presence/service';
 import { createProfileService } from './modules/profiles/service';
 import { createPublicService, type PublicDeps } from './modules/public/service';
+import { createBrandService } from './modules/workspace/brands';
+import { createCollaborationService } from './modules/workspace/collaborations';
+import { createDealService } from './modules/workspace/deals';
+import { createPlannerService } from './modules/workspace/planner';
+import { createTaskService } from './modules/workspace/tasks';
 
 // Builds the services once per process (server, worker, CLIs, tests) from config and a database handle.
 
@@ -62,6 +67,7 @@ export function wireServices(i: WireInput): { deps: ServiceDeps; services: Servi
   const admission = createAdmissionService(deps);
   // Image URLs are on the app origin; nginx sends /api to the API (ADR-013).
   const links = mediaLinks(deps.appOrigin, deps.hashKey);
+  const presence = createPresenceService(deps, links);
   const services: Services = {
     admission,
     applications: createApplicationService(deps),
@@ -69,10 +75,17 @@ export function wireServices(i: WireInput): { deps: ServiceDeps; services: Servi
     staff: createStaffService(deps, sessions, i.totpNow ? { totpNow: i.totpNow } : {}),
     adminApplications: createAdminApplicationService(deps, admission),
     profiles: createProfileService(deps, links),
-    presence: createPresenceService(deps, links),
+    presence,
     media: createMediaService(deps, i.storage, links),
     public: createPublicService(deps, links, i.pages ?? {}),
     adminProfiles: createAdminProfileService(deps, links),
+    workspace: {
+      tasks: createTaskService(deps),
+      brands: createBrandService(deps),
+      deals: createDealService(deps),
+      collaborations: createCollaborationService(deps),
+      planner: createPlannerService(deps, () => presence),
+    },
   };
   return { deps, services, authResolver: createAuthResolver(i.db, sessions) };
 }

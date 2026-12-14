@@ -517,10 +517,12 @@ export function createPresenceService(d: ServiceDeps, links: MediaLinks) {
       if (!p) throw new AppError('NOT_FOUND');
       return { items: p.work.map((w) => workDto(w, p.mediaById)) };
     },
-    async create(userId: string, b: In<typeof PortfolioItemInput>) {
+    /** `opts.trx` runs inside the caller's transaction (the planner's "Add to portfolio" is one transaction). */
+    async create(userId: string, b: In<typeof PortfolioItemInput>, opts: { trx?: Trx; collaborationId?: string | null } = {}) {
       if (!b.url && !b.mediaId) throw needsLink();
       if (b.views != null && !b.viewsRecordedOn) throw needsDate();
-      return tx(async (trx) => {
+      const run = <T>(fn: (trx: Trx) => Promise<T>) => (opts.trx ? fn(opts.trx) : tx(fn));
+      return run(async (trx) => {
         const cid = await creatorIdOf(trx, userId);
         await lockCreatorRow(trx, cid);
         if (b.mediaId) await assertPortfolioMedia(trx, cid, b.mediaId);
@@ -541,6 +543,7 @@ export function createPresenceService(d: ServiceDeps, links: MediaLinks) {
             is_case_study: b.isCaseStudy,
             visibility: b.visibility,
             published_on: b.publishedOn ?? null,
+            collaboration_id: opts.collaborationId ?? null,
             sort_order: await nextOrder(trx, 'portfolio_items', cid),
           })
           .returning('id')
