@@ -4,6 +4,7 @@ import { useState } from 'react';
 import type { AdmissionSettings, AdmissionSettingsPatchRequest } from '@grovyn/api-client';
 import { Icon } from '../components/Icon';
 import { Badge, DataTable, EmptyState, ModalShell } from '../components/Primitives';
+import { InviteCodes } from '../components/InviteCodes';
 import { Foot, ReasonModal, useSubmit } from '../components/Shared';
 import { client, errorMessage, keys, useApi } from '../api';
 import { useConsole } from '../console';
@@ -83,6 +84,8 @@ export function OpsView() {
           </section>
           <Limits key={s.version} s={s} />
         </div>
+
+        <InviteCodes />
 
         <section className="card flush">
           <div className="ch">

@@ -6,14 +6,16 @@ Status: a plan for humans to run. **Nothing here has been done:** there is no st
 
 - Feature flags with per-user targeting and kill switches for directory, connection requests, collaboration requests, brand enquiries, uploads and outgoing email; **opportunities** is a flag that starts off (Console › Settings › Rules and retention).
 - The waiting room: admission limits and pause/release in Console › Waiting room, every change audited.
+- **Invite codes** (ADR-020): created and revoked in Console › Waiting room › Invite codes; the application form takes a code (or `/?apply=1&invite=CODE`). **Written without a running stack: the migration and its integration tests have not been run.**
 - Feedback and setup-call and notify-me inboxes (API; see PROGRESS.md for what has a screen).
 - Version in `/healthz` and the `X-Grovyn-Version` header; CHANGELOG and tags; rollback by redeploying the previous tag.
 
 ## What is not built yet (needed before a closed beta)
 
+(Invite codes are built but unverified, see above. Nothing reports or filters by cohort yet.)
+
 | Item | Note |
 |---|---|
-| **Invite codes** (single-use, hashed, expiring) and a BETA cohort flag | BUILD_SPEC §19. Needs a table, an admin screen to issue them, and the application form to accept one. Must ship with integration tests. |
 | **Maintenance mode** (503 with Retry-After for writes, public reads stay up) | §21. |
 | **Metrics and alerts** (rate, latency, errors per route, queue age, email failures; alerts for API down, 5xx > 1%, p95 over target, backups, cert expiry) | §21. Needs a monitoring host. |
 | **Cloudflare Turnstile** on the application, enquiry and report forms | §21. Needs keys. |

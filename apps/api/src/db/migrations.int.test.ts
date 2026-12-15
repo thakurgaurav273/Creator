@@ -60,6 +60,7 @@ const APP_TABLES = [
   'formats',
   'idempotency_keys',
   'industries',
+  'invite_codes',
   'invoice_line_items',
   'invoice_number_counters',
   'invoices',

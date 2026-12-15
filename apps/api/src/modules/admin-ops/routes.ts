@@ -17,6 +17,8 @@ import {
   AdminGuidelines,
   AdminHealth,
   AdminInboxQuery,
+  AdminInviteCodeListQuery,
+  AdminInviteCodePage,
   AdminInsights,
   AdminLocationList,
   AdminLoginEvents,
@@ -36,6 +38,8 @@ import {
   CreatorNoteRequest,
   FeatureFlagPatch,
   FoundingBadgeRequest,
+  InviteCodeCreateRequest,
+  InviteCodesCreated,
   GuidelinesPut,
   LocationPatchRequest,
   MessageTemplatePut,
@@ -69,6 +73,7 @@ import type { z } from 'zod';
 import { AppError } from '../../lib/errors';
 import { err, requestMeta, uuidParam } from '../../lib/params';
 import { route, type RouteSpec, type StaffAuth } from '../../lib/routes';
+import type { InviteService } from '../invites/service';
 import type { FlagService } from '../platform/flags';
 import type { AdminCreatorService } from './creators';
 import type { OpsService } from './ops';
@@ -86,6 +91,7 @@ export interface AdminOpsServices {
   ops: OpsService;
   team: TeamService;
   settings: SettingsService;
+  invites: InviteService;
   flags: FlagService;
 }
 
@@ -748,6 +754,40 @@ export function adminOpsRoutes(get: () => AdminOpsServices): RouteSpec[] {
       responses: [ok(AdminFeatureFlag), V, NF, VC],
       handler: async (c) => {
         c.res.json(await get().flags.patch(c.params.key ?? '', c.body, staffOf(c), requestMeta(c)));
+      },
+    }),
+
+    // ---- invite codes (closed beta, ADR-020) ----
+    settings<undefined, z.infer<typeof AdminInviteCodeListQuery>>({
+      method: 'get',
+      path: `${A}/invite-codes`,
+      operationId: 'listInviteCodes',
+      summary: 'Invite codes, newest first, with status. The code itself is never shown after creation.',
+      query: AdminInviteCodeListQuery,
+      responses: [ok(AdminInviteCodePage), V],
+      handler: async (c) => {
+        c.res.json(await get().invites.list(c.query));
+      },
+    }),
+    settings<z.infer<typeof InviteCodeCreateRequest>>({
+      method: 'post',
+      path: `${A}/invite-codes`,
+      operationId: 'createInviteCodes',
+      summary: 'Create one or more single-use invite codes. The plain codes are returned once. Audited.',
+      body: InviteCodeCreateRequest,
+      responses: [{ status: 201, description: 'Created', schema: InviteCodesCreated }, V],
+      handler: async (c) => {
+        c.res.status(201).json(await get().invites.create(c.body, staffOf(c), requestMeta(c)));
+      },
+    }),
+    settings({
+      method: 'post',
+      path: `${A}/invite-codes/{id}/revoke`,
+      operationId: 'revokeInviteCode',
+      summary: 'Revoke an unused invite code. Audited.',
+      responses: [ok(RevokedCount), NF, IT],
+      handler: async (c) => {
+        c.res.json(await get().invites.revoke(c.params.id ?? '', staffOf(c), requestMeta(c)));
       },
     }),
 

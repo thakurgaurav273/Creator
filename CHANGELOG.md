@@ -13,6 +13,7 @@ Everything built through phase P9, in the order the phases were built:
 - P6: directory, search in English, Devanagari and Hinglish, connections, collaboration requests, blocks.
 - P7: brand enquiries and routing, notifications, settings, privacy export and deletion, feature flags, admin APIs.
 - P8a/P8b: web app and admin console on the API; mock data removed.
+- P10 (partly): invite codes for the closed beta (single use, hashed, expiring; staff screen; field on the application form). Not yet run against a database.
 - P9: README, DEPLOY, RUNBOOK, CAPACITY (no measurements yet), ASVS checklist, load-test script, CI audit and secret scan.
 
 Not released: no staging or production deploy has happened (docs/ALPHA_BETA_PLAN.md).

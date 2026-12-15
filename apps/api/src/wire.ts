@@ -33,6 +33,7 @@ import { createAdminCreatorService } from './modules/admin-ops/creators';
 import { createOpsService } from './modules/admin-ops/ops';
 import { createSafetyService } from './modules/admin-ops/safety';
 import { createSettingsService } from './modules/admin-ops/settings';
+import { createInviteService } from './modules/invites/service';
 import { createTeamService } from './modules/admin-ops/team';
 import { createBrandService } from './modules/workspace/brands';
 import { createCollaborationService } from './modules/workspace/collaborations';
@@ -129,6 +130,7 @@ export function wireServices(i: WireInput): { deps: ServiceDeps; services: Servi
       ops: createOpsService(deps),
       team: createTeamService(deps, staff),
       settings: createSettingsService(deps),
+      invites: createInviteService(deps),
       flags,
     },
   };

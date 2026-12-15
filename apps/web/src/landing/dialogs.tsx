@@ -102,6 +102,7 @@ type Step2 = {
   phone: string;
   ageConfirmed: boolean;
   consent: boolean;
+  inviteCode: string;
   website_hp: string;
 };
 
@@ -126,6 +127,8 @@ export function ApplyDialog({ ref }: { ref?: Ref<DialogHandle> }) {
       phone: '',
       ageConfirmed: false,
       consent: false,
+      // A link from an invitation message (/?apply=1&invite=GRV-…) fills the code in.
+      inviteCode: new URLSearchParams(window.location.search).get('invite')?.slice(0, 40) ?? '',
       website_hp: '',
     },
   });
@@ -175,6 +178,8 @@ export function ApplyDialog({ ref }: { ref?: Ref<DialogHandle> }) {
         ageConfirmed: true as const,
         consentVersion: CONSENT_VERSION,
         website_hp: '',
+        // The form resolver drops fields the shared schema does not know, so this is read from the form directly.
+        inviteCode: s2.getValues('inviteCode').trim() || null,
         source: 'landing' as const,
       };
       setBusy(true);
@@ -221,7 +226,8 @@ export function ApplyDialog({ ref }: { ref?: Ref<DialogHandle> }) {
         } else if (e.code === 'APPLICATIONS_PAUSED') {
           setAlert(
             <Alert type="bad">
-              Applications are paused for a short while. Your details are still here, so please try again later.
+              Applications are paused for a short while. Your details are still here, so please try again later. If you were
+              given an invite code, add it in the last step.
             </Alert>
           );
         } else if (e.status === 422) {
@@ -422,6 +428,27 @@ export function ApplyDialog({ ref }: { ref?: Ref<DialogHandle> }) {
                 placeholder="10-digit mobile number"
                 {...invalid(e2, 'phone', 'a_phone')}
                 {...s2.register('phone')}
+              />
+            </Field>
+            <Field<Step2>
+              id="a_invite"
+              name="inviteCode"
+              label={
+                <>
+                  Invite code <small>(optional)</small>
+                </>
+              }
+              errors={e2}
+            >
+              <input
+                className="in"
+                id="a_invite"
+                autoComplete="off"
+                autoCapitalize="characters"
+                placeholder="GRV-XXXXX-XXXXX"
+                maxLength={40}
+                {...invalid(e2, 'inviteCode', 'a_invite')}
+                {...s2.register('inviteCode')}
               />
             </Field>
             <label className="check">

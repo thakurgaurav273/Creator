@@ -432,6 +432,7 @@ export interface Database {
   notifications: NotificationsTable;
   notification_preferences: NotificationPreferencesTable;
   feature_flags: FeatureFlagsTable;
+  invite_codes: InviteCodesTable;
   platform_settings: PlatformSettingsTable;
   message_templates: MessageTemplatesTable;
   creator_notes: CreatorNotesTable;
@@ -1151,6 +1152,20 @@ export interface FeatureFlagsTable extends Timestamps {
   user_ids: Generated<string[]>;
   version: Generated<number>;
   updated_by: string | null;
+}
+
+export interface InviteCodesTable extends Timestamps {
+  id: Generated<string>;
+  code_hash: Buffer;
+  code_hint: string;
+  label: string;
+  cohort: Generated<string>;
+  expires_at: Date;
+  revoked_at: Date | null;
+  revoked_by: string | null;
+  used_at: Date | null;
+  used_by_application_id: string | null;
+  created_by: string | null;
 }
 
 export interface PlatformSettingsTable extends Timestamps {

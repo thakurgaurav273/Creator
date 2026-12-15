@@ -38,6 +38,13 @@ export const ApplicationSubmitRequest = z
     ageConfirmed: z.literal(true, { error: 'Grovyn is currently open to creators aged 18 and over.' }),
     consentVersion: z.string().min(1, 'Please agree so we can review your application.'),
     website_hp: z.string().max(200).default(''),
+    /** Closed beta: lets the application in while public applications are paused (single use). */
+    inviteCode: z
+      .string()
+      .trim()
+      .max(40)
+      .nullish()
+      .transform((v) => (v ? v.replace(/\s+/g, '').toUpperCase() : null)),
     source: z.enum(['landing']).default('landing'),
   })
   .superRefine((v, ctx) => {

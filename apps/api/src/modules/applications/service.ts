@@ -9,6 +9,7 @@ import { withIdempotency } from '../../lib/idempotency';
 import { LIMITS } from '../../lib/rate-limit';
 import { consumeToken, issueToken } from '../../lib/tokens';
 import { queueEmail } from '../email/queue';
+import { redeemInviteCode } from '../invites/service';
 import { applicationsRepo, type ApplicationRow } from './repo';
 
 // Public application flow (BUILD_SPEC §3B, FRONTEND_CONTRACT §1.2, Q18): submit, confirm email, status link,
@@ -63,7 +64,9 @@ export function createApplicationService(d: ServiceDeps) {
       await limiter.hit(LIMITS.applySubmitEmail, pseudonym(d.hashKey, 'email', input.email).toString('hex'));
 
       const settings = await db.selectFrom('admission_settings').select('applications_open').executeTakeFirstOrThrow();
-      if (!settings.applications_open) throw new AppError('APPLICATIONS_PAUSED');
+      // A valid invite code lets an applicant in while public applications are paused (closed beta, ADR-020). The code
+      // itself is checked and redeemed inside the submission's transaction below.
+      if (!settings.applications_open && !input.inviteCode) throw new AppError('APPLICATIONS_PAUSED');
 
       try {
         return await db.transaction().execute((trx) =>
@@ -121,6 +124,8 @@ export function createApplicationService(d: ServiceDeps) {
               })
               .returning(['id'])
               .executeTakeFirstOrThrow();
+
+            if (input.inviteCode) await redeemInviteCode(trx, input.inviteCode, app.id);
 
             await trx
               .insertInto('consents')

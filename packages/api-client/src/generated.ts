@@ -348,6 +348,25 @@ export type AdminInsights = {
     over48h: number;
   };
 };
+export type AdminInviteCode = {
+  id: string;
+  hint: string;
+  label: string;
+  cohort: string;
+  status: "ACTIVE" | "USED" | "EXPIRED" | "REVOKED";
+  createdAt: string;
+  createdBy: {
+    id: string;
+    name: string;
+  } | null;
+  expiresAt: string;
+  usedAt: string | null;
+  usedByReference: string | null;
+};
+export type AdminInviteCodePage = {
+  items: Array<AdminInviteCode>;
+  nextCursor: string | null;
+};
 export type AdminLeadDetail = {
   id: string;
   reference: string;
@@ -852,6 +871,7 @@ export type ApplicationSubmitRequest = {
   ageConfirmed: true;
   consentVersion: string;
   website_hp?: string;
+  inviteCode?: string | null;
   source?: "landing";
 };
 export type ApplicationSubmitResponse = {
@@ -1871,6 +1891,19 @@ export type InsightsResponse = {
 export type InviteAcceptRequest = {
   token: string;
   password: string;
+};
+export type InviteCodeCreateRequest = {
+  label: string;
+  count?: number;
+  expiresInDays?: number;
+  cohort?: string;
+};
+export type InviteCodesCreated = {
+  codes: Array<{
+    id: string;
+    code: string;
+  }>;
+  expiresAt: string;
 };
 export type Invoice = {
   id: string;
@@ -3331,6 +3364,7 @@ export interface OperationArgs {
   createDeal: { body: DealCreateRequest };
   createDeliverable: { id: string; body: DeliverableCreateRequest };
   createExpense: { body: ExpenseCreateRequest };
+  createInviteCodes: { body: InviteCodeCreateRequest };
   createInvoice: { body: InvoiceCreateRequest; idempotencyKey: string };
   createMediaKitShareLink: {  };
   createOpportunity: { body: AdminOpportunityCreateRequest };
@@ -3465,6 +3499,7 @@ export interface OperationArgs {
   listFeatureInterestAdmin: {  };
   listFeedback: { query?: { limit?: number; cursor?: string } };
   listInbox: { query?: { status?: "NEW" | "ACCEPTED" | "DECLINED" | "REPORTED" } };
+  listInviteCodes: { query?: { status?: "ACTIVE" | "USED" | "EXPIRED" | "REVOKED"; limit?: number; cursor?: string } };
   listInvoices: { query?: { filter?: "open" | "overdue" | "paid" | "draft" | "void" | "all"; collaborationId?: string; brandId?: string; limit?: number; cursor?: string } };
   listLocationsAdmin: {  };
   listMessageTemplates: {  };
@@ -3591,6 +3626,7 @@ export interface OperationArgs {
   restoreProfile: { id: string; body: ProfileRestoreRequest };
   retryEmail: { id: string };
   revokeAllStaffSessions: { id: string };
+  revokeInviteCode: { id: string };
   revokeMediaKitShareLink: {  };
   revokeSession: { id: string };
   revokeStaffSession: { id: string; sid: string };
@@ -3694,6 +3730,7 @@ export interface OperationResults {
   createDeal: Deal;
   createDeliverable: Deliverable;
   createExpense: Expense;
+  createInviteCodes: InviteCodesCreated;
   createInvoice: InvoiceDetail;
   createMediaKitShareLink: MediaKitShareLink;
   createOpportunity: AdminOpportunity;
@@ -3828,6 +3865,7 @@ export interface OperationResults {
   listFeatureInterestAdmin: AdminFeatureInterest;
   listFeedback: AdminFeedbackPage;
   listInbox: InboxEnquiryList;
+  listInviteCodes: AdminInviteCodePage;
   listInvoices: InvoiceList;
   listLocationsAdmin: AdminLocationList;
   listMessageTemplates: AdminMessageTemplates;
@@ -3954,6 +3992,7 @@ export interface OperationResults {
   restoreProfile: AdminCreatorDetail;
   retryEmail: AdminEmailQueued;
   revokeAllStaffSessions: RevokedCount;
+  revokeInviteCode: RevokedCount;
   revokeMediaKitShareLink: void;
   revokeSession: void;
   revokeStaffSession: AdminStaffSessions;
@@ -4056,6 +4095,7 @@ export const OPERATIONS = {
   createDeal: { method: "POST", path: "/me/deals", pathParams: [], binary: false },
   createDeliverable: { method: "POST", path: "/me/collaborations/{id}/deliverables", pathParams: ["id"], binary: false },
   createExpense: { method: "POST", path: "/me/expenses", pathParams: [], binary: false },
+  createInviteCodes: { method: "POST", path: "/admin/invite-codes", pathParams: [], binary: false },
   createInvoice: { method: "POST", path: "/me/invoices", pathParams: [], binary: false },
   createMediaKitShareLink: { method: "POST", path: "/me/media-kit/share-link", pathParams: [], binary: false },
   createOpportunity: { method: "POST", path: "/admin/opportunities", pathParams: [], binary: false },
@@ -4190,6 +4230,7 @@ export const OPERATIONS = {
   listFeatureInterestAdmin: { method: "GET", path: "/admin/feature-interest", pathParams: [], binary: false },
   listFeedback: { method: "GET", path: "/admin/feedback", pathParams: [], binary: false },
   listInbox: { method: "GET", path: "/me/brand-enquiries", pathParams: [], binary: false },
+  listInviteCodes: { method: "GET", path: "/admin/invite-codes", pathParams: [], binary: false },
   listInvoices: { method: "GET", path: "/me/invoices", pathParams: [], binary: false },
   listLocationsAdmin: { method: "GET", path: "/admin/locations", pathParams: [], binary: false },
   listMessageTemplates: { method: "GET", path: "/admin/message-templates", pathParams: [], binary: false },
@@ -4316,6 +4357,7 @@ export const OPERATIONS = {
   restoreProfile: { method: "POST", path: "/admin/profiles/{id}/restore", pathParams: ["id"], binary: false },
   retryEmail: { method: "POST", path: "/admin/email-log/{id}/retry", pathParams: ["id"], binary: false },
   revokeAllStaffSessions: { method: "POST", path: "/admin/staff/{id}/sessions/revoke-all", pathParams: ["id"], binary: false },
+  revokeInviteCode: { method: "POST", path: "/admin/invite-codes/{id}/revoke", pathParams: ["id"], binary: false },
   revokeMediaKitShareLink: { method: "DELETE", path: "/me/media-kit/share-link", pathParams: [], binary: false },
   revokeSession: { method: "DELETE", path: "/me/sessions/{id}", pathParams: ["id"], binary: false },
   revokeStaffSession: { method: "DELETE", path: "/admin/staff/{id}/sessions/{sid}", pathParams: ["id","sid"], binary: false },
