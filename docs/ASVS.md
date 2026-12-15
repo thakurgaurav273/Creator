@@ -27,7 +27,7 @@ Status: first pass written from the code at P9. "Evidence" names where the contr
 | V10 Malicious code | Dependency audit | Done | `pnpm audit --prod`: no known vulnerabilities. `pnpm audit` (all): 4 moderate in `glob`/`minimatch` under `testcontainers` (test-only, not shipped); accepted until testcontainers updates. |
 | V12 Files | Upload validation | Done | Presigned uploads to a private bucket; images re-encoded to variants and served through the API; objects never public. |
 | V13 API | Content types, idempotency, rate limits | Partly | JSON bodies; `Idempotency-Key` where the API takes one; limits exist for login, applications, connections and others (`lib/rate-limit.ts`), not for every route. |
-| V14 Configuration | Secure defaults, no secrets in code | Partly | Local compose keys are public defaults labelled local-only; production refuses insecure settings. A secret scan (gitleaks) is not wired into CI yet. |
+| V14 Configuration | Secure defaults, no secrets in code | Partly | Local compose keys are public defaults labelled local-only; production refuses insecure settings. A gitleaks scan is in CI (`.github/workflows/ci.yml`); the compose keys may need an allowlist (`.gitleaks.toml`) the first time it runs. |
 | — | ZAP baseline scan | P10 | Run against staging. |
 | — | Accessibility (axe) smoke | Open | Not run yet. |
 

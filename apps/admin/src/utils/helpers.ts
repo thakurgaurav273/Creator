@@ -1,4 +1,4 @@
-import type { AppStatus, LeadStatus, PermKey, RangeKey, RoleKey, RqTabKey } from '../types';
+import type { PermKey, RangeKey, RoleKey } from '../types';
 
 export const H = 36e5;
 export const DAY = 864e5;
@@ -121,21 +121,6 @@ export function sinceDate(range: RangeKey, now: Date): Date {
   return new Date(now.getTime() - RANGE[range][1] * DAY);
 }
 
-export const GROUPS: Record<RqTabKey, AppStatus[]> = {
-  NEW: ['SUBMITTED'],
-  REVIEW: ['UNDER_REVIEW'],
-  INFO: ['INFO_REQUESTED'],
-  DONE: ['APPROVED', 'REJECTED'],
-};
-
-export const NEXT_APP: Record<AppStatus, string[]> = {
-  SUBMITTED: ['UNDER_REVIEW', 'APPROVED', 'INFO_REQUESTED', 'REJECTED'],
-  UNDER_REVIEW: ['APPROVED', 'INFO_REQUESTED', 'REJECTED'],
-  INFO_REQUESTED: ['UNDER_REVIEW', 'REJECTED'],
-  REJECTED: ['UNDER_REVIEW (reconsideration)'],
-  APPROVED: [],
-};
-
 export const LCOLS: [string, string][] = [
   ['NEW', 'New'],
   ['REVIEWING', 'Reviewing'],
@@ -144,50 +129,4 @@ export const LCOLS: [string, string][] = [
   ['IN_DISCUSSION', 'In discussion'],
   ['CONVERTED', 'Converted'],
   ['CLOSED_ALL', 'Closed'],
-];
-
-export const LNEXT: Record<LeadStatus, LeadStatus[]> = {
-  NEW: ['REVIEWING', 'CONTACTED', 'NOT_QUALIFIED', 'CLOSED'],
-  REVIEWING: ['CONTACTED', 'NOT_QUALIFIED', 'CLOSED'],
-  CONTACTED: ['QUALIFIED', 'IN_DISCUSSION', 'NOT_QUALIFIED', 'CLOSED'],
-  QUALIFIED: ['IN_DISCUSSION', 'CONVERTED', 'CLOSED'],
-  IN_DISCUSSION: ['CONVERTED', 'CLOSED', 'NOT_QUALIFIED'],
-  CONVERTED: ['REVIEWING'],
-  CLOSED: ['REVIEWING'],
-  NOT_QUALIFIED: ['REVIEWING'],
-};
-
-export const TERM: LeadStatus[] = ['CONVERTED', 'CLOSED', 'NOT_QUALIFIED'];
-
-export const TPL: [string, number][] = [
-  ['application_received', 4],
-  ['application_approved', 3],
-  ['info_requested', 2],
-  ['application_rejected', 3],
-  ['brand_enquiry_received', 2],
-  ['enquiry_routed_to_creator', 1],
-  ['profile_published', 2],
-  ['password_reset', 1],
-  ['internal_new_application', 1],
-];
-
-export const CATS = [
-  'Food and Culinary',
-  'Travel and Tourism',
-  'Photography',
-  'Film and Production',
-  'Fashion and Style',
-  'Music',
-  'Art and Illustration',
-  'Comedy and Entertainment',
-  'Education',
-  'Technology',
-  'Fitness and Wellness',
-  'Lifestyle',
-  'Culture and Community',
-  'Beauty',
-  'Gaming',
-  'Business',
-  'Videography',
-  'Other Creative Fields',
 ];

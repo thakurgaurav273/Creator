@@ -31,6 +31,13 @@ jobs:
       DATABASE_URL: postgres://app_runtime:ci-runtime@127.0.0.1:5432/grovyn
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      # Secret scan over the full history (docs/ASVS.md V14). The local compose keys are public defaults, allowed in
+      # docker-compose.yml only.
+      - uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - uses: pnpm/action-setup@v4
         with:
           version: 11.9.0
@@ -46,6 +53,10 @@ jobs:
         run: pnpm typecheck
       - name: OpenAPI document is up to date
         run: pnpm openapi:check
+      - name: Generated API client is up to date
+        run: pnpm client:check
+      - name: Dependency audit (production dependencies; moderate and above fail the run)
+        run: pnpm audit --prod --audit-level moderate
 
       - name: Create database roles (same statements as infra/postgres/init/10-roles.sh)
         env:

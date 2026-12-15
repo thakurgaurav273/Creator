@@ -1,6 +1,5 @@
 import React, { useEffect, useRef } from 'react';
-import type { CreatorRecord } from '../types';
-import { fD, ini, TONE, W } from '../utils/helpers';
+import { TONE, W } from '../utils/helpers';
 import { Icon } from './Icon';
 
 export function StatusBadge({ status }: { status: string }) {
@@ -159,114 +158,6 @@ export function DataTable({
         </tbody>
       </table>
     </div>
-  );
-}
-
-export function MiniProfile({ creator }: { creator: CreatorRecord }) {
-  return (
-    <div className="mini">
-      <div className="cv" />
-      <div className="bd">
-        <div className="av">{ini(creator.name)}</div>
-        <h3 style={{ marginTop: 6 }}>{creator.name}</h3>
-        <p className="xs mut">
-          {creator.cat} · {creator.city}
-        </p>
-        <p className="sm">{creator.headline}</p>
-        <div className="row" style={{ gap: 4 }}>
-          {creator.socials.map((s) => (
-            <Badge
-              key={s.p}
-              text={`${s.p} ${s.h}`}
-              cls={s.ver ? 'ok' : 'dash'}
-            />
-          ))}
-        </div>
-      </div>
-    </div>
-  );
-}
-
-export function VerTable({ creator }: { creator: CreatorRecord }) {
-  const pub =
-    creator.status === 'PUBLISHED' ? (
-      <Badge text={`Published ${fD(creator.publishedAt)}`} cls="ok" />
-    ) : creator.status === 'UNPUBLISHED' ? (
-      <Badge text="Unpublished" cls="dash" />
-    ) : (
-      <Badge text="Not published" cls="dash" />
-    );
-
-  return (
-    <table className="vt">
-      <tbody>
-        <tr>
-          <td>Email confirmation</td>
-          <td>
-            <Badge text={`Confirmed ${fD(creator.emailAt)}`} cls="ok" />
-          </td>
-        </tr>
-        {creator.socials.map((s) => (
-          <tr key={s.p}>
-            <td>{s.p} ownership</td>
-            <td>
-              {s.ver ? (
-                <>
-                  <Badge text="Verified" cls="ok" />{' '}
-                  <span className="xs mut">
-                    {s.ver.m} · {s.ver.by} · {fD(s.ver.at)}
-                  </span>
-                </>
-              ) : (
-                <>
-                  <Badge text="Not verified" cls="dash" />{' '}
-                  <span className="xs mut">Added by creator</span>
-                </>
-              )}
-            </td>
-          </tr>
-        ))}
-        <tr>
-          <td>Profile quality review</td>
-          <td>
-            {creator.reviewed ? (
-              <>
-                <Badge text="Passed" cls="ok" />{' '}
-                <span className="xs mut">
-                  {creator.reviewed.by} · {fD(creator.reviewed.at)}
-                </span>
-              </>
-            ) : creator.status === 'CHANGES_REQUESTED' ? (
-              <Badge text="Changes requested" cls="wn" />
-            ) : creator.status === 'IN_REVIEW' ? (
-              <Badge text="Waiting" cls="wn" />
-            ) : (
-              <Badge text="Not started" cls="dash" />
-            )}
-          </td>
-        </tr>
-        <tr>
-          <td>Publication</td>
-          <td>{pub}</td>
-        </tr>
-        <tr>
-          <td>Edits since last check</td>
-          <td>
-            {creator.edits.length ? (
-              <Badge text={`${creator.edits.length} changes`} cls="wn" />
-            ) : (
-              <Badge text="None" cls="dash" />
-            )}
-          </td>
-        </tr>
-        <tr>
-          <td>Account</td>
-          <td>
-            <StatusBadge status={creator.user} />
-          </td>
-        </tr>
-      </tbody>
-    </table>
   );
 }
 
