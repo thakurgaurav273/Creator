@@ -1,73 +1,54 @@
-import { useEffect, useState } from 'react';
-import type { ConsoleState, PlatformSettings } from '../types';
+// Waiting room on GET /admin/admission-settings, /admin/admission/summary and /admin/health: registration switches,
+// admission limits (every change carries a reason), emergency pause, release next batch, and real health checks.
+import { useState } from 'react';
+import type { AdmissionSettings, AdmissionSettingsPatchRequest } from '@grovyn/api-client';
 import { Icon } from '../components/Icon';
-import { DataTable, StatusBadge } from '../components/Primitives';
+import { Badge, DataTable, EmptyState, ModalShell } from '../components/Primitives';
+import { Foot, ReasonModal, useSubmit } from '../components/Shared';
+import { client, errorMessage, keys, useApi } from '../api';
+import { useConsole } from '../console';
+import { fDT } from '../utils/helpers';
 
-export function OpsView({
-  state,
-  onToggleSwitch,
-  onEmergencyPause,
-  onSaveLimits,
-  onReleaseBatch,
-}: {
-  state: ConsoleState;
-  onToggleSwitch: (key: 'applications' | 'onboarding' | 'waitingRoom', checked: boolean) => void;
-  onEmergencyPause: () => void;
-  onSaveLimits: (
-    limits: Pick<PlatformSettings, 'maxSessions' | 'perMinute' | 'perHour' | 'batch'>,
-    reason: string
-  ) => void;
-  onReleaseBatch: () => void;
-}) {
-  const s = state.set;
-  const [maxSessions, setMaxSessions] = useState(String(s.maxSessions));
-  const [perMinute, setPerMinute] = useState(String(s.perMinute));
-  const [perHour, setPerHour] = useState(String(s.perHour));
-  const [batch, setBatch] = useState(String(s.batch));
-  const [reason, setReason] = useState('');
+const SWITCHES = [
+  ['applicationsOpen', 'New creator applications', 'When off, the landing page shows a short pause message.'],
+  ['onboardingOpen', 'Profile setup for approved creators', 'When off, approved creators wait with their place kept.'],
+  ['waitingRoomOn', 'Waiting room', 'Admit creators in batches when busy.'],
+] as const;
+type SwitchKey = (typeof SWITCHES)[number][0];
 
-  useEffect(() => {
-    setMaxSessions(String(s.maxSessions));
-    setPerMinute(String(s.perMinute));
-    setPerHour(String(s.perHour));
-    setBatch(String(s.batch));
-  }, [s.maxSessions, s.perMinute, s.perHour, s.batch]);
+const HEALTH_TONE = { OK: 'ok', DEGRADED: 'wn', DOWN: 'bd', UNKNOWN: 'dash' } as const;
 
-  const failedCount = state.mail.filter((m) => m.status === 'FAILED').length;
-  const comp: [string, string, string][] = [
-    ['Database', 'HEALTHY', 'Response 14 ms'],
-    ['Background worker', 'HEALTHY', 'Last run seconds ago'],
-    [
-      'Email delivery',
-      failedCount > 0 ? 'DEGRADED' : 'HEALTHY',
-      `${failedCount} failed after retries`,
-    ],
-    ['File storage', 'UNKNOWN', 'No live check configured'],
-    ['API errors', 'UNKNOWN', 'Counted per server only'],
-  ];
-
+export function OpsView() {
+  const c = useConsole();
+  const settings = useApi(keys.of('getAdmissionSettings'), () => client.getAdmissionSettings({}));
+  const summary = useApi(keys.of('getAdmissionSummary'), () => client.getAdmissionSummary({}), { refetchInterval: 30_000 });
+  const health = useApi(keys.of('getAdminHealth'), () => client.getAdminHealth({}), { refetchInterval: 60_000 });
+  const s = settings.data;
+  if (settings.isPending) return <p className="sm mut">Loading…</p>;
+  if (!s) return <EmptyState title="We couldn't load the waiting room settings." sub={errorMessage(settings.error)} />;
+  const sum = summary.data;
   return (
     <>
       <div className="flag w">
         <Icon name="alert" />
         <span>
-          The waiting room controls how many approved creators set up their profile at once. It is
-          about server capacity, not review. The limits below are starting values, not tested
-          capacity. Run a load test before relying on them.
+          The waiting room controls how many approved creators set up their profile at once. It is about server capacity, not
+          review. The limits below are starting values, not tested capacity. Run a load test before relying on them.
         </span>
       </div>
-
       <div className="stack">
         <div className="kpis">
-          {[
-            ['Waiting', '0'],
-            ['Setting up now', '3'],
-            ['Admitted, last hour', '7'],
-            ['Expired, last hour', '0'],
-          ].map(([label, val]) => (
+          {(
+            [
+              ['Waiting', sum?.waiting],
+              ['Setting up now', sum?.settingUpNow],
+              ['Admitted, last hour', sum?.admittedLastHour],
+              ['Expired, last hour', sum?.expiredLastHour],
+            ] as const
+          ).map(([label, val]) => (
             <div className="card kpi" key={label}>
               <span className="l">{label}</span>
-              <b>{val}</b>
+              <b>{val ?? '–'}</b>
             </div>
           ))}
         </div>
@@ -75,21 +56,7 @@ export function OpsView({
         <div className="g2">
           <section className="card">
             <h2>Registration switches</h2>
-            {(
-              [
-                [
-                  'applications',
-                  'New creator applications',
-                  'When off, the landing page shows a short pause message.',
-                ],
-                [
-                  'onboarding',
-                  'Profile setup for approved creators',
-                  'When off, approved creators wait with their place kept.',
-                ],
-                ['waitingRoom', 'Waiting room', 'Admit creators in batches when busy.'],
-              ] as const
-            ).map(([k, title, sub]) => (
+            {SWITCHES.map(([k, title, sub]) => (
               <div className="sw" key={k}>
                 <span>
                   <b className="sm">{title}</b>
@@ -100,108 +67,21 @@ export function OpsView({
                   type="checkbox"
                   className="toggle"
                   aria-label={title}
+                  disabled={!c.can('admin')}
                   checked={s[k]}
-                  onChange={(e) => onToggleSwitch(k, e.target.checked)}
+                  onChange={(e) => c.openModal(<SwitchModal s={s} k={k} title={title} on={e.target.checked} />)}
                 />
               </div>
             ))}
-            <div className="row mt">
-              <button className="btn dng" type="button" onClick={onEmergencyPause}>
-                Emergency pause
-              </button>
-            </div>
+            {c.can('admin') ? (
+              <div className="row mt">
+                <button className="btn dng" type="button" onClick={() => c.openModal(<PauseModal />)}>
+                  Emergency pause
+                </button>
+              </div>
+            ) : null}
           </section>
-
-          <section className="card">
-            <h2>Admission limits</h2>
-            <div className="g2-form">
-              <div>
-                <label className="lbl" htmlFor="o-maxSessions">
-                  Max creators setting up at once
-                </label>
-                <input
-                  className="in"
-                  id="o-maxSessions"
-                  type="number"
-                  min={1}
-                  value={maxSessions}
-                  onChange={(e) => setMaxSessions(e.target.value)}
-                />
-              </div>
-              <div>
-                <label className="lbl" htmlFor="o-perMinute">
-                  Admissions per minute
-                </label>
-                <input
-                  className="in"
-                  id="o-perMinute"
-                  type="number"
-                  min={1}
-                  value={perMinute}
-                  onChange={(e) => setPerMinute(e.target.value)}
-                />
-              </div>
-              <div>
-                <label className="lbl" htmlFor="o-perHour">
-                  Admissions per hour
-                </label>
-                <input
-                  className="in"
-                  id="o-perHour"
-                  type="number"
-                  min={1}
-                  value={perHour}
-                  onChange={(e) => setPerHour(e.target.value)}
-                />
-              </div>
-              <div>
-                <label className="lbl" htmlFor="o-batch">
-                  Batch size
-                </label>
-                <input
-                  className="in"
-                  id="o-batch"
-                  type="number"
-                  min={1}
-                  value={batch}
-                  onChange={(e) => setBatch(e.target.value)}
-                />
-              </div>
-            </div>
-            <label className="lbl" htmlFor="o-r">
-              Reason for change
-            </label>
-            <input
-              className="in"
-              id="o-r"
-              placeholder="Required"
-              value={reason}
-              onChange={(e) => setReason(e.target.value)}
-            />
-            <div className="row mt">
-              <button
-                className="btn pri"
-                type="button"
-                onClick={() => {
-                  onSaveLimits(
-                    {
-                      maxSessions: Math.max(1, Math.round(Number(maxSessions) || s.maxSessions)),
-                      perMinute: Math.max(1, Math.round(Number(perMinute) || s.perMinute)),
-                      perHour: Math.max(1, Math.round(Number(perHour) || s.perHour)),
-                      batch: Math.max(1, Math.round(Number(batch) || s.batch)),
-                    },
-                    reason
-                  );
-                  if (reason.trim()) setReason('');
-                }}
-              >
-                Save limits
-              </button>
-              <button className="btn" type="button" onClick={onReleaseBatch}>
-                Release next batch
-              </button>
-            </div>
-          </section>
+          <Limits key={s.version} s={s} />
         </div>
 
         <section className="card flush">
@@ -209,21 +89,133 @@ export function OpsView({
             <h2>System health</h2>
             <span className="xs mut">Unknown means not measured. Values are never estimated.</span>
           </div>
-          <DataTable
-            headers={['Component', 'State', 'Detail']}
-            rows={comp.map(([name, status, detail]) => ({
-              key: name,
-              cells: [
-                <b key="n">{name}</b>,
-                <StatusBadge status={status} key="s" />,
-                <span className="sm" key="d">
-                  {detail}
-                </span>,
-              ],
-            }))}
-          />
+          {health.data ? (
+            <DataTable
+              headers={['Component', 'State', 'Detail']}
+              rows={health.data.checks.map((h) => ({
+                key: h.name,
+                cells: [
+                  <b key="n">{h.name}</b>,
+                  <Badge key="s" text={h.status.toLowerCase().replace(/^./, (x) => x.toUpperCase())} cls={HEALTH_TONE[h.status]} />,
+                  <span className="sm" key="d">
+                    {h.detail}
+                  </span>,
+                ],
+              }))}
+            />
+          ) : (
+            <p className="sm mut" style={{ padding: 16 }}>
+              {health.isPending ? 'Checking…' : errorMessage(health.error)}
+            </p>
+          )}
+          {health.data ? <p className="xs mut" style={{ padding: '0 16px 12px' }}>Checked {fDT(new Date(health.data.checkedAt))}</p> : null}
         </section>
       </div>
     </>
+  );
+}
+
+function SwitchModal({ s, k, title, on }: { s: AdmissionSettings; k: SwitchKey; title: string; on: boolean }) {
+  return (
+    <ReasonModal
+      title={`${on ? 'Turn on' : 'Turn off'}: ${title}`}
+      intro="The reason is recorded in the audit log."
+      label="Reason"
+      action={on ? 'Turn on' : 'Turn off'}
+      cls={on ? 'pri' : 'dng'}
+      ok="Setting saved."
+      write={(reason) => client.updateAdmissionSettings({ body: { version: s.version, reason, [k]: on } })}
+    />
+  );
+}
+
+function PauseModal() {
+  return (
+    <ReasonModal
+      title="Emergency pause"
+      intro="Stops new applications and profile setup at once. Approved creators keep their place."
+      label="Reason"
+      action="Pause everything"
+      cls="dng"
+      ok="Registration paused."
+      write={(reason) => client.pauseAdmission({ body: { reason } })}
+    />
+  );
+}
+
+function Limits({ s }: { s: AdmissionSettings }) {
+  const c = useConsole();
+  const [v, setV] = useState({
+    maxActiveOnboarding: String(s.maxActiveOnboarding),
+    perMinute: String(s.perMinute),
+    perHour: String(s.perHour),
+    batch: String(s.batch),
+  });
+  const [reason, setReason] = useState('');
+  const [busy, setBusy] = useState(false);
+  const field = (k: keyof typeof v, label: string) => (
+    <div>
+      <label className="lbl" htmlFor={'o-' + k}>
+        {label}
+      </label>
+      <input className="in" id={'o-' + k} type="number" min={1} value={v[k]} onChange={(e) => setV({ ...v, [k]: e.target.value })} />
+    </div>
+  );
+  const save = async () => {
+    if (reason.trim().length < 5) return c.toast('Give a reason for the change.');
+    const body: AdmissionSettingsPatchRequest = { version: s.version, reason: reason.trim() };
+    for (const k of ['maxActiveOnboarding', 'perMinute', 'perHour', 'batch'] as const) {
+      const n = Math.round(Number(v[k]));
+      if (!Number.isFinite(n) || n < 1) return c.toast('Limits must be whole numbers of at least 1.');
+      if (n !== s[k]) body[k] = n;
+    }
+    if (Object.keys(body).length === 2) return c.toast('Nothing changed.');
+    setBusy(true);
+    try {
+      await c.run(() => client.updateAdmissionSettings({ body }));
+      c.toast('Limits saved.');
+    } catch {
+      setBusy(false);
+    }
+  };
+  return (
+    <section className="card">
+      <h2>Admission limits</h2>
+      <div className="g2-form">
+        {field('maxActiveOnboarding', 'Max creators setting up at once')}
+        {field('perMinute', 'Admissions per minute')}
+        {field('perHour', 'Admissions per hour')}
+        {field('batch', 'Batch size')}
+      </div>
+      <label className="lbl" htmlFor="o-r">
+        Reason for change
+      </label>
+      <input className="in" id="o-r" placeholder="Required" value={reason} onChange={(e) => setReason(e.target.value)} />
+      <div className="row mt">
+        <button className="btn pri" type="button" disabled={busy || !c.can('admin')} onClick={() => void save()}>
+          {busy ? 'Saving…' : 'Save limits'}
+        </button>
+        <button className="btn" type="button" disabled={!c.can('admin')} onClick={() => c.openModal(<ReleaseModal />)}>
+          Release next batch
+        </button>
+      </div>
+    </section>
+  );
+}
+
+function ReleaseModal() {
+  const c = useConsole();
+  const s = useSubmit(async () => {
+    const r = await client.releaseAdmissionBatch({});
+    c.toast(`Admitted ${r.admitted}. ${r.stillWaiting} still waiting.`);
+  }, 'Batch released.');
+  return (
+    <ModalShell
+      title="Release the next batch"
+      onClose={c.closeModal}
+      onSubmit={() => void s.submit()}
+      body={<p className="sm">Admits the next creators from the waiting list now, up to the batch size.</p>}
+      footer={<Foot busy={s.busy} label="Release" />}
+    />
   );
 }

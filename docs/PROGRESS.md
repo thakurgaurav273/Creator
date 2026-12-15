@@ -12,7 +12,7 @@
 | P6 Network and directory | **Done** (2026-12-14) | **Passed:** scenario 3 (search finds the two creators in English, Devanagari and Hinglish → discover → connection request → New for you → accept → collaboration request → decline → block removes the connection and hides both from each other). Also passed: lint 8/8, typecheck 8/8, OpenAPI drift check, 205 unit + 175 integration tests, migrate up → down → up with 9 migrations. | See P6 log. ADR-016. |
 | P7 Opportunities, enquiries, notifications, settings, privacy, admin APIs | **Done** (2026-12-15) | **Passed:** scenario 4 (brand enquiry with shortlist → idempotent replay, Q30 duplicate 409, thank-you email → lead manager takes it and marks it contacted → matches → route → creator notified in app and by email, inbox without contact, Today task → accept → deal source GROVYN_ENQUIRY, contact revealed → audited) and scenario 5 (export through the worker → owner-only zip download with JSON + CSV, decrypted, no secrets → deletion needs password, hides the profile, can be cancelled → staff hold stops the worker → after release the worker deletes the data and anonymises the account; login fails; consents and audit kept). Also passed: lint 8/8, typecheck 8/8, OpenAPI drift check, 588 unit + 190 integration tests, migrate up → down → up with 10 migrations. | See P7 log. ADR-017. |
 | P8a Wire web app | **Done** (2026-12-15) | **Passed:** every mock source removed (demo adapter, sample data, demo banner and controls, `dev:demo`, `VITE_DEMO_MODE`, the legacy client model; the production build contains none); Playwright scenarios 1–5 green against the compose stack (`pnpm test:e2e`, 5/5, 28 s); click-through checklist below, every screen passes. lint 9/9, typecheck 9/9, openapi:check and client:check up to date, 588 unit, 190 integration (forced), web build. | ADR-018. Two UI bugs found and fixed by the checks (directory count vs list when signed in; modal remount wiping input). Draft invoices gained an Issue button. |
-| P8b Wire admin panel | Not started | | |
+| P8b Wire admin panel | **Done, e2e pending** (2026-12-16) | **Passed:** all 13 console views and 4 drawers on the admin API, mock sources deleted (ADR-019); scenario 6 (console UI: sign-in with 2FA, approve in the review queue, creator note, suspend with step-up and reinstate, every screen opens) green against the rebuilt admin container; lint 9/9, typecheck 9/9, openapi:check, client:check, unit tests, 190 integration tests, web and admin builds. **Not run:** scenarios 1–6 together on a fully rebuilt stack (Docker's build storage failed with an I/O error and the daemon stayed down) and the browser click-through checklist; both must be run before P9. | |
 | P9 Hardening | Not started | | |
 | P10 Staging and alpha | Not started | | |
 | P11 Beta readiness | Not started | | |
@@ -352,7 +352,7 @@ Commands run and results:
 | Settings | Pass | Account, sign out → `/login?signedOut=1`; protected page → `/login?next=`; Your data export and deletion (scenario 5). |
 
 What is left:
-- The admin console still runs on its own mock data (P8b).
+- Run the full `pnpm test:e2e` (scenarios 1–6) on a rebuilt stack and do the admin click-through; skipped at the P8b commit because Docker was down.
 - Uploads (avatar, cover, portfolio images) are wired in the API but have no picker in the web yet; the profile shows initials and plain tiles until then (P8b/P9).
 - Optional landing images to be supplied by the founder.
 

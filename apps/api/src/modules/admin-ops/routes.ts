@@ -630,7 +630,8 @@ export function adminOpsRoutes(get: () => AdminOpsServices): RouteSpec[] {
         c.res.json(await st().putRubric(c.body, staffOf(c), requestMeta(c)));
       },
     }),
-    settings({
+    // Reviewers read them to reject or ask for information; only admins change them (ADR-019).
+    adm('Admin: settings', 'review')({
       method: 'get',
       path: `${A}/message-templates`,
       operationId: 'listMessageTemplates',

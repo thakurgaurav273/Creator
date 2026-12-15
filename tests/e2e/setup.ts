@@ -32,9 +32,11 @@ export default async function setup() {
   if (accepted.status !== 200) throw new Error('invite accept ' + accepted.status + ' ' + JSON.stringify(accepted.body));
   const setupRes = await s.post('/api/v1/admin/auth/mfa/setup');
   const secret = setupRes.body.secret as string;
-  const enrolled = await s.post('/api/v1/admin/auth/mfa/enroll', { code: await generate({ secret }) });
+  const enrollCode = await generate({ secret });
+  const enrolled = await s.post('/api/v1/admin/auth/mfa/enroll', { code: enrollCode });
   if (enrolled.status !== 200) throw new Error('enroll ' + enrolled.status + ' ' + JSON.stringify(enrolled.body));
   const storageState = resolve(ROOT, '.e2e/staff-session.json');
   await s.ctx.storageState({ path: storageState });
-  writeFileSync(STATE, JSON.stringify({ email, storageState }));
+  // The password and 2FA secret are kept for the console scenario, which signs in through the real sign-in screens.
+  writeFileSync(STATE, JSON.stringify({ email, password, secret, enrollCode, storageState }));
 }

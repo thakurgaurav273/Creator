@@ -26594,7 +26594,7 @@
             "staffSession": []
           }
         ],
-        "x-grovyn-permission": "admin",
+        "x-grovyn-permission": "review",
         "responses": {
           "200": {
             "description": "OK",
