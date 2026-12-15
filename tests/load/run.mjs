@@ -104,3 +104,19 @@ for (const [name, run] of Object.entries(scenarios)) {
 console.table(results.map(({ status, ...r }) => r));
 mkdirSync('.e2e', { recursive: true });
 writeFileSync('.e2e/load-results.json', JSON.stringify({ at: new Date().toISOString(), WEB, DURATION_S, CONNECTIONS, results }, null, 2));
+
+// Budgets (optional): with LOAD_MAX_P95 (ms) and/or LOAD_MAX_ERROR_RATE (%) set, the run fails when a scenario that ran
+// is over them. CI uses this on the public directory as a regression tripwire; it is not a capacity measurement.
+const maxP95 = process.env.LOAD_MAX_P95 ? Number(process.env.LOAD_MAX_P95) : null;
+const maxErr = process.env.LOAD_MAX_ERROR_RATE ? Number(process.env.LOAD_MAX_ERROR_RATE) : null;
+const over = results.flatMap((r) => {
+  if (r.skipped) return [];
+  const bad = [];
+  if (maxP95 !== null && r.p95 > maxP95) bad.push(`${r.name}: p95 ${r.p95} ms is over ${maxP95} ms`);
+  if (maxErr !== null && r.errorRate > maxErr) bad.push(`${r.name}: error rate ${r.errorRate}% is over ${maxErr}%`);
+  return bad;
+});
+if (over.length) {
+  console.error('Over budget:\n' + over.join('\n'));
+  process.exit(1);
+}

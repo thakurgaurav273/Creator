@@ -2742,6 +2742,7 @@ export type PublicReportRequest = {
   reason: "FAKE_OR_IMPERSONATED" | "SPAM" | "HARASSMENT" | "MONEY_UPFRONT" | "PERSONAL_DOCUMENTS" | "INAPPROPRIATE_CONTENT" | "STOLEN_CONTENT" | "MISLEADING_FIGURES" | "OTHER";
   details?: string | null;
   email?: string | null;
+  turnstileToken?: string | null;
 };
 export type PublicReportResponse = {
   received: true;
@@ -3600,6 +3601,7 @@ export interface OperationArgs {
   putPaymentDetails: { body: PaymentDetailsPutRequest };
   putReviewRubric: { body: RubricPutRequest };
   putUsageRights: { id: string; body: UsageRightsPutRequest };
+  receiveResendEvent: {  };
   reconsiderApplication: { id: string; body: ReconsiderRequest };
   recordInsightEvent: { body: InsightEventRequest };
   recordOwnershipCheck: { id: string; body: OwnershipCheckRequest };
@@ -3659,6 +3661,8 @@ export interface OperationArgs {
   unblockCreator: { id: string };
   unpublishMyProfile: {  };
   unsaveCreator: { id: string };
+  unsubscribe: {  };
+  unsubscribePage: {  };
   updateAdmissionSettings: { body: AdmissionSettingsPatchRequest };
   updateAudienceSnapshot: { id: string; body: AudienceSnapshotUpdateRequest };
   updateBioLink: { id: string; body: BioLinkUpdateRequest };
@@ -3966,6 +3970,7 @@ export interface OperationResults {
   putPaymentDetails: PaymentDetails;
   putReviewRubric: AdminRubric;
   putUsageRights: CollaborationDetail;
+  receiveResendEvent: Blob;
   reconsiderApplication: AdminApplicationDetail;
   recordInsightEvent: void;
   recordOwnershipCheck: AdminCreatorDetail;
@@ -4025,6 +4030,8 @@ export interface OperationResults {
   unblockCreator: void;
   unpublishMyProfile: MyProfile;
   unsaveCreator: void;
+  unsubscribe: Blob;
+  unsubscribePage: Blob;
   updateAdmissionSettings: AdmissionSettings;
   updateAudienceSnapshot: AudienceSnapshot;
   updateBioLink: BioLinkDto;
@@ -4331,6 +4338,7 @@ export const OPERATIONS = {
   putPaymentDetails: { method: "PUT", path: "/me/payment-details", pathParams: [], binary: false },
   putReviewRubric: { method: "PUT", path: "/admin/review-rubric", pathParams: [], binary: false },
   putUsageRights: { method: "PUT", path: "/me/collaborations/{id}/usage-rights", pathParams: ["id"], binary: false },
+  receiveResendEvent: { method: "POST", path: "/webhooks/resend", pathParams: [], binary: true },
   reconsiderApplication: { method: "POST", path: "/admin/applications/{id}/reconsider", pathParams: ["id"], binary: false },
   recordInsightEvent: { method: "POST", path: "/public/insights-events", pathParams: [], binary: false },
   recordOwnershipCheck: { method: "POST", path: "/admin/social-accounts/{id}/ownership-check", pathParams: ["id"], binary: false },
@@ -4390,6 +4398,8 @@ export const OPERATIONS = {
   unblockCreator: { method: "DELETE", path: "/me/blocks/{id}", pathParams: ["id"], binary: false },
   unpublishMyProfile: { method: "POST", path: "/me/profile/unpublish", pathParams: [], binary: false },
   unsaveCreator: { method: "DELETE", path: "/me/saved/{id}", pathParams: ["id"], binary: false },
+  unsubscribe: { method: "POST", path: "/public/unsubscribe", pathParams: [], binary: true },
+  unsubscribePage: { method: "GET", path: "/public/unsubscribe", pathParams: [], binary: true },
   updateAdmissionSettings: { method: "PATCH", path: "/admin/admission-settings", pathParams: [], binary: false },
   updateAudienceSnapshot: { method: "PATCH", path: "/me/audience/{id}", pathParams: ["id"], binary: false },
   updateBioLink: { method: "PATCH", path: "/me/bio-links/{id}", pathParams: ["id"], binary: false },

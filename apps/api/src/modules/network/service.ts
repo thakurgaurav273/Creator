@@ -897,6 +897,8 @@ export function createNetworkService(d: ServiceDeps, links: MediaLinks, flags?: 
   ) {
     await d.limiter.hit(LIMITS.reportIp, ipSubject);
     if (viewer) await d.limiter.hit(LIMITS.reportUser, viewer.userId);
+    // Visitors pass the Turnstile check; signed-in creators are accountable and skip it.
+    else await d.captcha.verify(b.turnstileToken);
     return tx(async (trx) => {
       let targetId: string;
       if (b.target.type === 'CREATOR') {

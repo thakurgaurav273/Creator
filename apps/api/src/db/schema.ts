@@ -217,6 +217,14 @@ export interface EmailLogTable extends Timestamps {
   sent_at: Date | null;
 }
 
+export interface EmailSuppressionsTable {
+  to_hash: Buffer;
+  scope: 'ALL' | 'NON_ESSENTIAL';
+  reason: 'BOUNCED' | 'COMPLAINED' | 'UNSUBSCRIBED';
+  source_email_log_id: string | null;
+  created_at: Generated<Date>;
+}
+
 /* ---------- Admission (0005) ---------- */
 
 export interface ReviewRubricItemsTable extends Timestamps {
@@ -433,6 +441,7 @@ export interface Database {
   notification_preferences: NotificationPreferencesTable;
   feature_flags: FeatureFlagsTable;
   invite_codes: InviteCodesTable;
+  email_suppressions: EmailSuppressionsTable;
   platform_settings: PlatformSettingsTable;
   message_templates: MessageTemplatesTable;
   creator_notes: CreatorNotesTable;

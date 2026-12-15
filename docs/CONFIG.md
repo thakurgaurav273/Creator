@@ -35,7 +35,8 @@ Each process validates its environment at boot (zod, `apps/api/src/config/index.
 | `ENCRYPTION_ACTIVE_KEY_ID` | required | Key id used for new ciphertext. Rotate: add a key, make it active, deploy, run `rotate-keys`, then remove the old key. |
 | `HASH_KEY` | required | Base64 of ≥32 random bytes. HMAC key that pseudonymises IPs and emails in rate limits, duplicate checks and logs. |
 | `SUPPORT_EMAIL` | `contact@grovyn.in` | Shown in emails (D8). |
-| `TURNSTILE_SECRET_KEY` | unset | Cloudflare Turnstile secret. When set, the application and brand enquiry forms need a valid token (ADR-021). Leave unset (not empty) to turn the check off. Build the web image with the matching site key (`TURNSTILE_SITE_KEY` build arg). |
+| `TURNSTILE_SECRET_KEY` | unset | Cloudflare Turnstile secret. When set, the application, brand enquiry and public report forms need a valid token (ADR-021, ADR-022). Leave unset (not empty) to turn the check off. Build the web image with the matching site key (`TURNSTILE_SITE_KEY` build arg). |
+| `RESEND_WEBHOOK_SECRET` | unset | Resend webhook signing secret (`whsec_…`). When set, `/api/v1/webhooks/resend` accepts bounce and complaint events (ADR-022); unset, the endpoint answers 404. Point the Resend webhook at `https://<api host>/api/v1/webhooks/resend` and select `email.bounced` and `email.complained`. Leave unset (not empty) to turn it off. |
 
 ## Worker (`node dist/worker.js`)
 

@@ -118,6 +118,9 @@ jobs:
         run: |
           URL=$(docker compose run --rm --no-deps api node dist/cli/bootstrap-admin.js --email ci.admin@example.com --name "CI Admin 001" | grep -oE 'http[^ ]*accept-invite\?token=[A-Za-z0-9_%-]+')
           cd apps/api && ADMIN_INVITE_URL="$URL" pnpm exec tsx scripts/smoke-scenario1.ts
+      - name: Performance tripwire (public directory, 10 s; fails on p95 over 800 ms or any errors)
+        # A regression check on a shared CI runner, not a capacity test: the budget is deliberately loose.
+        run: LOAD_DURATION=10 LOAD_CONNECTIONS=10 LOAD_MAX_P95=800 LOAD_MAX_ERROR_RATE=1 node tests/load/run.mjs directory
       - name: Stack logs on failure
         if: failure()
         run: docker compose logs --no-color --tail 200

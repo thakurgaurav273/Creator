@@ -90,6 +90,7 @@ export function wireServices(i: WireInput): { deps: ServiceDeps; services: Servi
   const flags = createFlagService(i.db);
   const staff = createStaffService(deps, sessions, i.totpNow ? { totpNow: i.totpNow } : {});
   const services: Services = {
+    emailEvents: { db: i.db, hashKey: deps.hashKey, webhookSecret: i.security.RESEND_WEBHOOK_SECRET },
     admission,
     applications: createApplicationService(deps),
     auth: createAuthService(deps, sessions, admission),

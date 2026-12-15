@@ -225,6 +225,8 @@ export const PublicReportRequest = z
     details: optionalText(REPORT_DETAILS_MAX),
     /** Optional, so the team can follow up with a visitor. */
     email: z.email('Enter a valid email.').max(254).nullable().optional(),
+    /** Cloudflare Turnstile token (visitors only); required only when the server has Turnstile on. */
+    turnstileToken: z.string().max(2048).nullish(),
   })
   .meta({ id: 'PublicReportRequest' });
 export const PublicReportResponse = z

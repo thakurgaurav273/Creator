@@ -27796,6 +27796,128 @@
         }
       }
     },
+    "/api/v1/webhooks/resend": {
+      "post": {
+        "operationId": "receiveResendEvent",
+        "summary": "Resend delivery events (Svix-signed). A permanent bounce or spam complaint suppresses further email to the address.",
+        "tags": [
+          "System"
+        ],
+        "parameters": [
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "description": "Value from GET /api/v1/auth/csrf (also set as the grovyn_csrf cookie).",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Accepted"
+          },
+          "401": {
+            "description": "Bad signature",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "CSRF_FAILED: missing or wrong X-CSRF-Token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Something went wrong on our side. Please try again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/public/unsubscribe": {
+      "get": {
+        "operationId": "unsubscribePage",
+        "summary": "The page behind the unsubscribe link in non-essential email. Shows a confirm button (a link preview alone changes nothing).",
+        "tags": [
+          "System"
+        ],
+        "responses": {
+          "200": {
+            "description": "HTML page"
+          },
+          "500": {
+            "description": "Something went wrong on our side. Please try again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "unsubscribe",
+        "summary": "Confirms the unsubscribe (also the target of the one-click List-Unsubscribe header). Only non-essential email stops.",
+        "tags": [
+          "System"
+        ],
+        "parameters": [
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "description": "Value from GET /api/v1/auth/csrf (also set as the grovyn_csrf cookie).",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "HTML page"
+          },
+          "403": {
+            "description": "CSRF_FAILED: missing or wrong X-CSRF-Token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Something went wrong on our side. Please try again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/openapi.json": {
       "get": {
         "operationId": "getOpenApi",
@@ -45338,6 +45460,17 @@
                 "maxLength": 254,
                 "format": "email",
                 "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "turnstileToken": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 2048
               },
               {
                 "type": "null"

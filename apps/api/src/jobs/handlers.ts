@@ -45,6 +45,8 @@ export function jobHandlers(d: {
   network: { expireRequests: (now?: Date) => Promise<number> };
   notifications: Pick<NotificationService, 'notifyDueTasks'>;
   privacy: Pick<PrivacyService, 'runExport' | 'processDue'>;
+  /** Adds the unsubscribe link to non-essential email (the worker passes it; tests may omit it). */
+  unsubscribe?: { appOrigin: string; hashKey: string };
 }): Readonly<Record<string, JobHandler>> {
   const flags = createFlagService(d.db);
   return Object.freeze({
@@ -55,6 +57,7 @@ export function jobHandlers(d: {
       from: d.emailFrom,
       supportEmail: d.supportEmail,
       paused: async () => !(await flags.isOn('outgoing_email')),
+      ...(d.unsubscribe ? { unsubscribe: d.unsubscribe } : {}),
     }),
     'admission.release': async (_p, ctx) => {
       const r = await d.admission.release({ type: 'SYSTEM', userId: null });

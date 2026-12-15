@@ -51,6 +51,7 @@ const APP_TABLES = [
   'deliverables',
   'districts',
   'email_log',
+  'email_suppressions',
   'exclusivities',
   'expenses',
   'feature_flags',

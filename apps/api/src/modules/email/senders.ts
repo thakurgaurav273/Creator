@@ -8,6 +8,8 @@ export interface OutgoingEmail extends Rendered {
   to: string;
   /** Stable per email_log row, so a provider that supports it drops a retried duplicate. */
   idempotencyKey: string;
+  /** Extra headers (List-Unsubscribe on non-essential email). */
+  headers?: Record<string, string>;
 }
 
 export interface EmailSender {
@@ -30,7 +32,7 @@ export function smtpSender(url: string): EmailSender {
         subject: e.subject,
         text: e.text,
         html: e.html,
-        headers: { 'X-Grovyn-Email-Id': e.idempotencyKey },
+        headers: { 'X-Grovyn-Email-Id': e.idempotencyKey, ...e.headers },
       });
       return { messageId: String(info.messageId) };
     },
@@ -49,7 +51,7 @@ export function resendSender(apiKey: string, fetchImpl: typeof fetch = fetch): E
           'Content-Type': 'application/json',
           'Idempotency-Key': e.idempotencyKey,
         },
-        body: JSON.stringify({ from: e.from, to: [e.to], subject: e.subject, text: e.text, html: e.html }),
+        body: JSON.stringify({ from: e.from, to: [e.to], subject: e.subject, text: e.text, html: e.html, ...(e.headers ? { headers: e.headers } : {}) }),
         signal: AbortSignal.timeout(15_000),
       });
       const data = (await res.json().catch(() => ({}))) as { id?: string; message?: string; name?: string };

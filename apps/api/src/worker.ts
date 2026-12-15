@@ -65,6 +65,7 @@ async function main(): Promise<void> {
     network: createNetworkService(deps, mediaLinks(deps.appOrigin, deps.hashKey)),
     notifications: createNotificationService(deps),
     privacy: createPrivacyService(deps, storage),
+    unsubscribe: { appOrigin: deps.appOrigin, hashKey: deps.hashKey },
   });
   const heartbeatFile = config.WORKER_HEARTBEAT_FILE;
   let lastRecurringCheck = 0;

@@ -1681,12 +1681,19 @@ function ReportModal({ slug, d }: { slug: string; d: Dir }) {
   const [email, setEmail] = useState('');
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
+  const [token, setToken] = useState<string | null>(null);
+  const [tsReset, setTsReset] = useState(0);
+  const needsCheck = turnstileEnabled && !d.viewer.signedIn;
   return (
     <DModal
       d={d}
       title="Report this profile"
       onSubmit={() => {
         if (busy) return;
+        if (needsCheck && !token) {
+          setErr('Please complete the check below, then send again.');
+          return;
+        }
         setBusy(true);
         setErr('');
         client
@@ -1696,6 +1703,7 @@ function ReportModal({ slug, d }: { slug: string; d: Dir }) {
               reason,
               details: details.trim() || null,
               ...(!d.viewer.signedIn && email.trim() ? { email: email.trim().toLowerCase() } : {}),
+              ...(needsCheck ? { turnstileToken: token } : {}),
             },
           })
           .then(
@@ -1706,6 +1714,7 @@ function ReportModal({ slug, d }: { slug: string; d: Dir }) {
             (e: unknown) => {
               setErr(errorMessage(e));
               setBusy(false);
+              setTsReset((n) => n + 1);
             }
           );
       }}
@@ -1751,6 +1760,7 @@ function ReportModal({ slug, d }: { slug: string; d: Dir }) {
           />
         </>
       )}
+      {needsCheck ? <Turnstile onToken={setToken} resetKey={tsReset} /> : null}
       <p className="xs mut">The Grovyn team reviews every report.</p>
       <ErrLine text={err} />
     </DModal>

@@ -32,8 +32,8 @@ API (`apps/api`), worker, web app, admin console, compose stack and CI. Not cove
 | # | Risk | Severity (QA_PROCESS) | Plan |
 |---|---|---|---|
 | 1 | No staging host, so TLS, headers as served and cookie flags in production are unverified | S2 until checked | Deploy staging, run ZAP baseline |
-| 2 | Turnstile is built for the application and brand enquiry forms (ADR-021) but untested, and not on the report forms; off until keys are set | S3 | Verify on staging, add to reports, set keys before public launch |
-| 3 | No bounce/complaint handling or unsubscribe | S3 | Add with the email provider |
+| 2 | Turnstile is built for the application, brand enquiry and report forms (ADR-021, ADR-022) but untested; off until keys are set | S3 | Verify on staging, set both keys before public launch |
+| 3 | Bounce/complaint webhook and unsubscribe are built (ADR-022) but untested; the webhook is off until `RESEND_WEBHOOK_SECRET` is set | S3 | Run migration 0013 and the integration tests; try Resend's bounce test address on staging |
 | 4 | Local compose keys are public defaults | S4 locally; S1 if used elsewhere | Production refuses insecure settings; use real keys from the secret manager |
 | 5 | Rate limits do not cover every route | S3 | Review after load tests |
 | 6 | Restore has never been drilled | S2 | RUNBOOK drill before beta |

@@ -7,17 +7,18 @@ Status: a plan for humans to run. **Nothing here has been done:** there is no st
 - Feature flags with per-user targeting and kill switches for directory, connection requests, collaboration requests, brand enquiries, uploads and outgoing email; **opportunities** is a flag that starts off (Console › Settings › Rules and retention).
 - The waiting room: admission limits and pause/release in Console › Waiting room, every change audited.
 - **Invite codes** (ADR-020): created and revoked in Console › Waiting room › Invite codes; the application form takes a code (or `/?apply=1&invite=CODE`). **Written without a running stack: the migration and its integration tests have not been run.**
-- **Maintenance mode** (the `writes` switch), **metrics** (`/metrics`, `infra/monitoring/alerts.yml`) and **Turnstile** on the application and brand forms (ADR-021). **All written without a running stack.**
+- **Maintenance mode** (the `writes` switch), **metrics** (`/metrics`, `infra/monitoring/alerts.yml`) and **Turnstile** on the application, brand and report forms (ADR-021, ADR-022). **All written without a running stack.**
+- **Bounces, complaints and unsubscribe** (ADR-022): a signed Resend webhook (set `RESEND_WEBHOOK_SECRET`) suppresses a bounced or complaining address; non-essential email carries an unsubscribe link. **Written without a running stack; migration 0013 and the integration run are pending.**
 - Feedback and setup-call and notify-me inboxes (API; see PROGRESS.md for what has a screen).
 - Version in `/healthz` and the `X-Grovyn-Version` header; CHANGELOG and tags; rollback by redeploying the previous tag.
 
 ## What is not built yet (needed before a closed beta)
 
-(Invite codes, maintenance mode, metrics and Turnstile are built but unverified, see above. Still needing a monitoring host: Prometheus, dashboards and routing alerts to a person. Turnstile is not on the report forms. Nothing reports or filters by cohort.)
+(Invite codes, maintenance mode, metrics, Turnstile and bounce handling are built but unverified, see above. Still needing a monitoring host: Prometheus, dashboards and routing alerts to a person. Nothing reports or filters by cohort.)
 
 | Item | Note |
 |---|---|
-| **Bounce and complaint webhooks, unsubscribe** for non-essential email | §21. Depends on the email provider. |
+| **Resend webhook set up** | Create the webhook in Resend for `email.bounced` and `email.complained`, put its signing secret in `RESEND_WEBHOOK_SECRET`, then send to Resend's bounce test address and confirm the suppression row. Founder step. |
 | **SPF, DKIM, DMARC** for the sending domain | DNS, done by the founder. |
 | **Staging and production deploys** | docs/DEPLOY.md. |
 | **Restore drill, ZAP scan, soak test, query plans** (`docs/QUERY_PLANS.md`) | docs/RUNBOOK.md, docs/ASVS.md, docs/CAPACITY.md. |

@@ -38,6 +38,7 @@ import { leadRoutes } from './modules/leads/routes';
 import type { LeadService } from './modules/leads/service';
 import { notificationRoutes } from './modules/notifications/routes';
 import type { NotificationService } from './modules/notifications/service';
+import { emailEventRoutes, type EmailEventDeps } from './modules/email/routes';
 import type { FlagService } from './modules/platform/flags';
 import { accountRoutes } from './modules/account/routes';
 import type { AccountService } from './modules/account/service';
@@ -57,6 +58,7 @@ import pkg from '../package.json' with { type: 'json' };
 export const API_CONTRACT_VERSION: string = pkg.version;
 
 export interface Services {
+  emailEvents: EmailEventDeps;
   applications: ApplicationService;
   auth: AuthService;
   staff: StaffService;
@@ -124,7 +126,8 @@ export function buildRoutes(deps: RouteDeps): RouteSpec[] {
       ...accountRoutes(s.account),
       ...privacyRoutes(s.privacy),
       ...opportunityRoutes(s.opportunities),
-      ...adminOpsRoutes(() => s.adminOps)
+      ...adminOpsRoutes(() => s.adminOps),
+      ...emailEventRoutes(s.emailEvents)
     );
   }
   const doc = { current: null as ReturnType<typeof buildOpenApi> | null };
@@ -225,8 +228,20 @@ export function createApp(deps: AppDeps): express.Express {
     next();
   });
   app.use(cookieParser());
-  app.use('/api', csrfProtection(new Set([deps.config.APP_ORIGIN, deps.config.ADMIN_ORIGIN, ...deps.config.CORS_ORIGINS])));
-  app.use(express.json({ limit: `${deps.config.BODY_LIMIT_KB}kb`, strict: true }));
+  const csrf = csrfProtection(new Set([deps.config.APP_ORIGIN, deps.config.ADMIN_ORIGIN, ...deps.config.CORS_ORIGINS]));
+  // Provider webhooks and the unsubscribe confirmation prove themselves with a signature in the request, not a cookie.
+  const SIGNED_PATHS = ['/v1/webhooks/', '/v1/public/unsubscribe'];
+  app.use('/api', (req, res, next) => (SIGNED_PATHS.some((p) => req.path.startsWith(p)) ? next() : csrf(req, res, next)));
+  app.use(
+    express.json({
+      limit: `${deps.config.BODY_LIMIT_KB}kb`,
+      strict: true,
+      // Webhook signatures are computed over the exact bytes, so keep them for the webhook paths only.
+      verify: (req, _res, buf) => {
+        if ((req as express.Request).originalUrl.startsWith('/api/v1/webhooks/')) (req as unknown as { rawBody: Buffer }).rawBody = buf;
+      },
+    })
+  );
 
   // Maintenance mode (BUILD_SPEC §21): with the `writes` kill switch off, every change from creators and visitors
   // answers 503 MAINTENANCE with Retry-After while reads stay up. Staff routes are exempt so staff can turn it back on.

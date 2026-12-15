@@ -12,7 +12,7 @@ const unused = new Proxy({} as never, {
 });
 
 export function generateOpenApiJson(): string {
-  const services: Services = { applications: unused, auth: unused, staff: unused, adminApplications: unused,
+  const services: Services = { emailEvents: unused, applications: unused, auth: unused, staff: unused, adminApplications: unused,
     admission: unused,
     profiles: unused,
     presence: unused,

@@ -86,6 +86,8 @@ const security = {
   SUPPORT_EMAIL: z.email().default('contact@grovyn.in'),
   /** Cloudflare Turnstile secret. When set, the application and brand enquiry forms need a valid Turnstile token. */
   TURNSTILE_SECRET_KEY: z.string().min(8).max(200).optional(),
+  /** Resend webhook signing secret (whsec_…). When set, bounce and complaint events are accepted at /api/v1/webhooks/resend. */
+  RESEND_WEBHOOK_SECRET: z.string().min(8).max(200).optional(),
 };
 
 /**
@@ -226,7 +228,7 @@ export type AdminCliConfig = z.infer<typeof adminCliEnvSchema>;
 /** The settings every token/encryption user needs. */
 export type SecurityConfig = Pick<
   ApiConfig,
-  'APP_ORIGIN' | 'ADMIN_ORIGIN' | 'ENCRYPTION_KEYS' | 'ENCRYPTION_ACTIVE_KEY_ID' | 'HASH_KEY' | 'SUPPORT_EMAIL' | 'TURNSTILE_SECRET_KEY'
+  'APP_ORIGIN' | 'ADMIN_ORIGIN' | 'ENCRYPTION_KEYS' | 'ENCRYPTION_ACTIVE_KEY_ID' | 'HASH_KEY' | 'SUPPORT_EMAIL' | 'TURNSTILE_SECRET_KEY' | 'RESEND_WEBHOOK_SECRET'
 >;
 
 export class ConfigError extends Error {
