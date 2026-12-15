@@ -1,5 +1,6 @@
 import type { SecurityConfig } from './config';
 import type { Db } from './db/pool';
+import type { Captcha } from './lib/captcha';
 import type { KeyRing } from './lib/crypto';
 import type { RateLimiter } from './lib/rate-limit';
 import type { PasswordPolicy } from './modules/auth/passwords';
@@ -16,6 +17,8 @@ export interface ServiceDeps {
   appOrigin: string;
   adminOrigin: string;
   supportEmail: string;
+  /** Turnstile check for the public forms; a no-op when no secret is configured. */
+  captcha: Captcha;
 }
 
 export const keyRingOf = (c: Pick<SecurityConfig, 'ENCRYPTION_KEYS' | 'ENCRYPTION_ACTIVE_KEY_ID'>): KeyRing => ({

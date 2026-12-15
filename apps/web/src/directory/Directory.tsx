@@ -37,6 +37,7 @@ import {
 import { Badge, Icon, useStyleSheet } from '@grovyn/ui';
 import css from '../styles/directory.css?inline';
 import { ApiError, client, errorMessage, keys, newKey, useApi } from '../api';
+import { Turnstile, turnstileEnabled } from '../shared/Turnstile';
 
 const inr = (n: number | string) => '₹' + Math.round(Number(n)).toLocaleString('en-IN');
 const rupees = (paise: number | null) => (paise == null ? null : Math.round(paise / 100));
@@ -1386,6 +1387,8 @@ interface EnquiryPerson {
 function EnquiryModal({ people, d }: { people: EnquiryPerson[]; d: Dir }) {
   const cats = Array.from(new Set(people.map((p) => p.category).filter((x): x is string => !!x)));
   const sid = useRef(newKey());
+  const [token, setToken] = useState<string | null>(null);
+  const [tsReset, setTsReset] = useState(0);
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
   const f = useForm<EnquiryValues>({
@@ -1409,6 +1412,10 @@ function EnquiryModal({ people, d }: { people: EnquiryPerson[]; d: Dir }) {
   const first = Object.values(f.formState.errors)[0]?.message;
   const submit = f.handleSubmit(async (v) => {
     if (busy || v.website_hp) return;
+    if (turnstileEnabled && !token) {
+      setErr('Please complete the check below, then send again.');
+      return;
+    }
     setBusy(true);
     setErr('');
     try {
@@ -1430,6 +1437,7 @@ function EnquiryModal({ people, d }: { people: EnquiryPerson[]; d: Dir }) {
           creatorSlugs: people.map((p) => p.slug),
           consentVersion: CONSENT_VERSION,
           website_hp: '',
+          turnstileToken: token,
           source: 'directory',
         },
       });
@@ -1446,6 +1454,7 @@ function EnquiryModal({ people, d }: { people: EnquiryPerson[]; d: Dir }) {
       else setErr(errorMessage(e) + ' Your details are still here.');
     } finally {
       setBusy(false);
+      setTsReset((n) => n + 1);
     }
   });
   const sel = (id: string, name: keyof EnquiryValues, label: string, list: readonly string[]) => (
@@ -1531,6 +1540,7 @@ function EnquiryModal({ people, d }: { people: EnquiryPerson[]; d: Dir }) {
         placeholder="e.g. 2 Reels showing our new menu, shot in our Raipur outlet."
         {...f.register('message')}
       />
+      <Turnstile onToken={setToken} resetKey={tsReset} />
       <div style={{ position: 'absolute', left: -9999 }} aria-hidden="true">
         <input tabIndex={-1} autoComplete="off" {...f.register('website_hp')} />
       </div>

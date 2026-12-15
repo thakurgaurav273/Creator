@@ -6,6 +6,9 @@
 
 FROM node:26.15.0-alpine AS build
 ARG APP
+# Public Cloudflare Turnstile site key for the web app (empty: no widget). Not a secret.
+ARG VITE_TURNSTILE_SITE_KEY=""
+ENV VITE_TURNSTILE_SITE_KEY=$VITE_TURNSTILE_SITE_KEY
 RUN test -n "$APP" || (echo "build-arg APP is required (web or admin)" && exit 1)
 RUN npm install -g pnpm@11.9.0
 WORKDIR /repo

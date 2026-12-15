@@ -33644,6 +33644,17 @@
               }
             ]
           },
+          "turnstileToken": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 2048
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "source": {
             "default": "landing",
             "type": "string",
@@ -35353,6 +35364,17 @@
             "default": "",
             "type": "string",
             "maxLength": 200
+          },
+          "turnstileToken": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 2048
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -39117,6 +39139,7 @@
                   "OUT_OF_SCOPE",
                   "APPLICATIONS_PAUSED",
                   "STORAGE_UNAVAILABLE",
+                  "MAINTENANCE",
                   "FEATURE_PAUSED",
                   "SERVICE_UNAVAILABLE"
                 ]
@@ -41535,6 +41558,7 @@
                 "brand_enquiries",
                 "uploads",
                 "outgoing_email",
+                "writes",
                 "opportunities"
               ]
             },
@@ -41548,6 +41572,7 @@
               "brand_enquiries",
               "uploads",
               "outgoing_email",
+              "writes",
               "opportunities"
             ]
           }

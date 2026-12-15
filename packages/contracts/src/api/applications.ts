@@ -45,6 +45,8 @@ export const ApplicationSubmitRequest = z
       .max(40)
       .nullish()
       .transform((v) => (v ? v.replace(/\s+/g, '').toUpperCase() : null)),
+    /** Cloudflare Turnstile token from the widget; required only when the server has Turnstile on. */
+    turnstileToken: z.string().max(2048).nullish(),
     source: z.enum(['landing']).default('landing'),
   })
   .superRefine((v, ctx) => {

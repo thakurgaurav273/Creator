@@ -75,6 +75,7 @@ export const ERROR_CATALOGUE = {
   OUT_OF_SCOPE: { status: 501, message: 'This feature is not part of Grovyn yet.' },
   APPLICATIONS_PAUSED: { status: 503, message: 'Applications are paused for a short while. Please try again later.' },
   STORAGE_UNAVAILABLE: { status: 503, message: 'Uploads are not available right now. Please try again later.' },
+  MAINTENANCE: { status: 503, message: 'Grovyn is being updated for a few minutes. You can still browse; please try your change again shortly.' },
   FEATURE_PAUSED: { status: 503, message: 'This is paused for a short while. Please try again later.' },
   SERVICE_UNAVAILABLE: { status: 503, message: 'Grovyn is not ready to take requests. Please try again shortly.' },
 } as const satisfies Record<string, { status: number; message: string }>;

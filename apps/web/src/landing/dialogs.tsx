@@ -19,6 +19,7 @@ import {
 } from '@grovyn/contracts';
 import type { BrandEnquirySubmitRequest } from '@grovyn/api-client';
 import { ApiError, client } from '../api';
+import { Turnstile, turnstileEnabled } from '../shared/Turnstile';
 
 export interface DialogHandle {
   open: () => void;
@@ -112,6 +113,8 @@ export function ApplyDialog({ ref }: { ref?: Ref<DialogHandle> }) {
   const [done, setDone] = useState<{ ref: string; email: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const submissionId = useRef(newId());
+  const [token, setToken] = useState<string | null>(null);
+  const [tsReset, setTsReset] = useState(0);
   const s1 = useForm<Step1>({
     resolver: zodResolver(applyStep1Schema),
     defaultValues: { fullName: '', email: '', category: '' },
@@ -163,6 +166,10 @@ export function ApplyDialog({ ref }: { ref?: Ref<DialogHandle> }) {
       if (busy) return;
       setAlert(null);
       if (v.website_hp) return;
+      if (turnstileEnabled && !token) {
+        setAlert(<Alert type="bad">Please complete the check below, then submit again.</Alert>);
+        return;
+      }
       const a = s1.getValues();
       const payload = {
         submissionId: submissionId.current,
@@ -180,6 +187,7 @@ export function ApplyDialog({ ref }: { ref?: Ref<DialogHandle> }) {
         website_hp: '',
         // The form resolver drops fields the shared schema does not know, so this is read from the form directly.
         inviteCode: s2.getValues('inviteCode').trim() || null,
+        turnstileToken: token,
         source: 'landing' as const,
       };
       setBusy(true);
@@ -239,6 +247,7 @@ export function ApplyDialog({ ref }: { ref?: Ref<DialogHandle> }) {
         }
       } finally {
         setBusy(false);
+        setTsReset((n) => n + 1);
       }
     },
     () => document.querySelector<HTMLElement>('#stepB [aria-invalid=true]')?.focus()
@@ -468,6 +477,7 @@ export function ApplyDialog({ ref }: { ref?: Ref<DialogHandle> }) {
             <div className="err" id="a_consent_e">
               {e2.consent?.message || ''}
             </div>
+            <Turnstile onToken={setToken} resetKey={tsReset} />
             <div className="hp" aria-hidden="true">
               <label htmlFor="a_hp">Website</label>
               <input id="a_hp" tabIndex={-1} autoComplete="off" {...s2.register('website_hp')} />
@@ -534,6 +544,8 @@ export function BrandDialog({ ref }: { ref?: Ref<DialogHandle> }) {
   const [done, setDone] = useState<{ ref: string; email: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const submissionId = useRef(newId());
+  const [token, setToken] = useState<string | null>(null);
+  const [tsReset, setTsReset] = useState(0);
   const f = useForm<Brand>({
     resolver: zodResolver(brandRequirementSchema) as never,
     defaultValues: {
@@ -569,6 +581,10 @@ export function BrandDialog({ ref }: { ref?: Ref<DialogHandle> }) {
       if (busy) return;
       setAlert(null);
       if (v.website_hp) return;
+      if (turnstileEnabled && !token) {
+        setAlert(<Alert type="bad">Please complete the check below, then send again.</Alert>);
+        return;
+      }
       const payload = {
         submissionId: submissionId.current,
         name: v.name.trim(),
@@ -584,6 +600,7 @@ export function BrandDialog({ ref }: { ref?: Ref<DialogHandle> }) {
         message: v.message.trim(),
         consentVersion: CONSENT_VERSION,
         website_hp: '',
+        turnstileToken: token,
         source: 'landing' as const,
       };
       setBusy(true);
@@ -620,6 +637,7 @@ export function BrandDialog({ ref }: { ref?: Ref<DialogHandle> }) {
         }
       } finally {
         setBusy(false);
+        setTsReset((n) => n + 1);
       }
     },
     () => document.querySelector<HTMLElement>('#brandFields [aria-invalid=true]')?.focus()
@@ -750,6 +768,7 @@ export function BrandDialog({ ref }: { ref?: Ref<DialogHandle> }) {
             <div className="err" id="b_consent_e">
               {e.consent?.message || ''}
             </div>
+            <Turnstile onToken={setToken} resetKey={tsReset} />
             <div className="hp" aria-hidden="true">
               <label htmlFor="b_hp">Website URL</label>
               <input id="b_hp" tabIndex={-1} autoComplete="off" {...f.register('website_hp')} />

@@ -33,6 +33,8 @@ export const KILL_SWITCHES = [
   'brand_enquiries',
   'uploads',
   'outgoing_email',
+  // Turn off for maintenance mode: the site stays readable and changes answer 503 MAINTENANCE (staff can still work).
+  'writes',
 ] as const;
 export type KillSwitch = (typeof KILL_SWITCHES)[number];
 export const FEATURES = ['opportunities'] as const;

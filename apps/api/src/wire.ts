@@ -37,6 +37,7 @@ import { createInviteService } from './modules/invites/service';
 import { createTeamService } from './modules/admin-ops/team';
 import { createBrandService } from './modules/workspace/brands';
 import { createCollaborationService } from './modules/workspace/collaborations';
+import { createCaptcha } from './lib/captcha';
 import { createDealService } from './modules/workspace/deals';
 import { createPlannerService } from './modules/workspace/planner';
 import { createTaskService } from './modules/workspace/tasks';
@@ -75,6 +76,7 @@ export function buildDeps(i: { db: Db; security: SecurityConfig; passwords?: Pas
     appOrigin: i.security.APP_ORIGIN,
     adminOrigin: i.security.ADMIN_ORIGIN,
     supportEmail: i.security.SUPPORT_EMAIL,
+    captcha: createCaptcha(i.security.TURNSTILE_SECRET_KEY),
   };
 }
 

@@ -1,3 +1,4 @@
+import { sql } from 'kysely';
 import { createServer } from 'node:http';
 import { createApp } from './app';
 import { apiEnvSchema, ConfigError, dataDir, loadConfig, migrationsDir } from './config';
@@ -61,6 +62,30 @@ async function main(): Promise<void> {
         }
       },
       migrationsUpToDate: async () => (await schemaStatus(pool, dir)).pending.length === 0,
+    },
+    // Measured at each /metrics scrape: the figures the alerts in docs/RUNBOOK.md watch.
+    gauges: async () => {
+      const q = await sql<{ queued: string; oldest: string | null; dead: string }>`
+        SELECT count(*) FILTER (WHERE status = 'QUEUED' AND run_at <= now())::text AS queued,
+               extract(epoch FROM now() - min(run_at) FILTER (WHERE status = 'QUEUED' AND run_at <= now()))::text AS oldest,
+               count(*) FILTER (WHERE status = 'DEAD')::text AS dead
+        FROM jobs`.execute(db);
+      const m = await sql<{ failed: string; queued: string }>`
+        SELECT count(*) FILTER (WHERE status IN ('FAILED', 'BOUNCED', 'COMPLAINED') AND created_at > now() - interval '24 hours')::text AS failed,
+               count(*) FILTER (WHERE status = 'QUEUED')::text AS queued
+        FROM email_log`.execute(db);
+      const j = q.rows[0];
+      const e = m.rows[0];
+      return {
+        jobs_queued_due: Number(j?.queued ?? 0),
+        jobs_oldest_queued_seconds: Number(j?.oldest ?? 0),
+        jobs_dead: Number(j?.dead ?? 0),
+        email_failed_24h: Number(e?.failed ?? 0),
+        email_queued: Number(e?.queued ?? 0),
+        db_pool_total: pool.totalCount,
+        db_pool_idle: pool.idleCount,
+        db_pool_waiting: pool.waitingCount,
+      };
     },
     reference: createReferenceService(createReferenceRepo(db)),
     services,

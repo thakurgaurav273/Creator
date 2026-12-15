@@ -7,18 +7,16 @@ Status: a plan for humans to run. **Nothing here has been done:** there is no st
 - Feature flags with per-user targeting and kill switches for directory, connection requests, collaboration requests, brand enquiries, uploads and outgoing email; **opportunities** is a flag that starts off (Console › Settings › Rules and retention).
 - The waiting room: admission limits and pause/release in Console › Waiting room, every change audited.
 - **Invite codes** (ADR-020): created and revoked in Console › Waiting room › Invite codes; the application form takes a code (or `/?apply=1&invite=CODE`). **Written without a running stack: the migration and its integration tests have not been run.**
+- **Maintenance mode** (the `writes` switch), **metrics** (`/metrics`, `infra/monitoring/alerts.yml`) and **Turnstile** on the application and brand forms (ADR-021). **All written without a running stack.**
 - Feedback and setup-call and notify-me inboxes (API; see PROGRESS.md for what has a screen).
 - Version in `/healthz` and the `X-Grovyn-Version` header; CHANGELOG and tags; rollback by redeploying the previous tag.
 
 ## What is not built yet (needed before a closed beta)
 
-(Invite codes are built but unverified, see above. Nothing reports or filters by cohort yet.)
+(Invite codes, maintenance mode, metrics and Turnstile are built but unverified, see above. Still needing a monitoring host: Prometheus, dashboards and routing alerts to a person. Turnstile is not on the report forms. Nothing reports or filters by cohort.)
 
 | Item | Note |
 |---|---|
-| **Maintenance mode** (503 with Retry-After for writes, public reads stay up) | §21. |
-| **Metrics and alerts** (rate, latency, errors per route, queue age, email failures; alerts for API down, 5xx > 1%, p95 over target, backups, cert expiry) | §21. Needs a monitoring host. |
-| **Cloudflare Turnstile** on the application, enquiry and report forms | §21. Needs keys. |
 | **Bounce and complaint webhooks, unsubscribe** for non-essential email | §21. Depends on the email provider. |
 | **SPF, DKIM, DMARC** for the sending domain | DNS, done by the founder. |
 | **Staging and production deploys** | docs/DEPLOY.md. |

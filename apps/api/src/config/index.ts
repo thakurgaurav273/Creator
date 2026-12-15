@@ -84,6 +84,8 @@ const security = {
   HASH_KEY: base64Key(32),
   /** Support address shown in emails (D8). */
   SUPPORT_EMAIL: z.email().default('contact@grovyn.in'),
+  /** Cloudflare Turnstile secret. When set, the application and brand enquiry forms need a valid Turnstile token. */
+  TURNSTILE_SECRET_KEY: z.string().min(8).max(200).optional(),
 };
 
 /**
@@ -224,7 +226,7 @@ export type AdminCliConfig = z.infer<typeof adminCliEnvSchema>;
 /** The settings every token/encryption user needs. */
 export type SecurityConfig = Pick<
   ApiConfig,
-  'APP_ORIGIN' | 'ADMIN_ORIGIN' | 'ENCRYPTION_KEYS' | 'ENCRYPTION_ACTIVE_KEY_ID' | 'HASH_KEY' | 'SUPPORT_EMAIL'
+  'APP_ORIGIN' | 'ADMIN_ORIGIN' | 'ENCRYPTION_KEYS' | 'ENCRYPTION_ACTIVE_KEY_ID' | 'HASH_KEY' | 'SUPPORT_EMAIL' | 'TURNSTILE_SECRET_KEY'
 >;
 
 export class ConfigError extends Error {

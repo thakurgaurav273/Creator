@@ -270,6 +270,7 @@ export function createLeadService(d: ServiceDeps, flags: FlagService) {
       await flags.require('brand_enquiries');
       if (meta.ipHash) await limiter.hit(LIMITS.enquiryIp, meta.ipHash.toString('hex'));
       await limiter.hit(LIMITS.enquiryEmail, pseudonym(d.hashKey, 'email', input.email).toString('hex'));
+      await d.captcha.verify(input.turnstileToken);
 
       return db.transaction().execute((trx) =>
         withIdempotency(trx, 'brand_enquiry.submit', input.submissionId, input, async () => {

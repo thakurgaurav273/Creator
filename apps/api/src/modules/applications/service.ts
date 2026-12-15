@@ -62,6 +62,7 @@ export function createApplicationService(d: ServiceDeps) {
         throw fieldError('submissionId', 'submissionId and the Idempotency-Key header must be the same.');
       if (meta.ipHash) await limiter.hit(LIMITS.applySubmitIp, meta.ipHash.toString('hex'));
       await limiter.hit(LIMITS.applySubmitEmail, pseudonym(d.hashKey, 'email', input.email).toString('hex'));
+      await d.captcha.verify(input.turnstileToken);
 
       const settings = await db.selectFrom('admission_settings').select('applications_open').executeTakeFirstOrThrow();
       // A valid invite code lets an applicant in while public applications are paused (closed beta, ADR-020). The code

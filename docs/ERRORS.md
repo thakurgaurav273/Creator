@@ -71,4 +71,5 @@ The source of truth is `ERROR_CATALOGUE` in `packages/contracts/src/errors.ts`. 
 | `APPLICATIONS_PAUSED` | 503 | Staff have paused new creator applications. |
 | `SERVICE_UNAVAILABLE` | 503 | Not ready to take requests (for example during maintenance). `GET /readyz` reports readiness with its own body, not this envelope. |
 | `STORAGE_UNAVAILABLE` | 503 | Object storage is not configured or not reachable; uploads cannot start. |
+| `MAINTENANCE` | 503 | Maintenance mode (the `writes` switch is off): changes are refused with Retry-After; reading still works. Try again shortly. |
 | `FEATURE_PAUSED` | 503 | A kill switch is off (directory, connection or collaboration requests, brand enquiries, uploads). Try again later. |

@@ -54,6 +54,8 @@ export const BrandEnquirySubmitRequest = z
     creatorSlugs: z.array(z.string().trim().toLowerCase().max(60)).max(20).default([]),
     source: z.enum(['landing', 'directory']).default('landing'),
     website_hp: z.string().max(200).default(''),
+    /** Cloudflare Turnstile token from the widget; required only when the server has Turnstile on. */
+    turnstileToken: z.string().max(2048).nullish(),
   })
   .superRefine((v, ctx) => {
     if (v.phone !== null && !isValidPhone(v.phone))

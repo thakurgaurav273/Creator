@@ -872,6 +872,7 @@ export type ApplicationSubmitRequest = {
   consentVersion: string;
   website_hp?: string;
   inviteCode?: string | null;
+  turnstileToken?: string | null;
   source?: "landing";
 };
 export type ApplicationSubmitResponse = {
@@ -1138,6 +1139,7 @@ export type BrandEnquirySubmitRequest = {
   creatorSlugs?: Array<string>;
   source?: "landing" | "directory";
   website_hp?: string;
+  turnstileToken?: string | null;
 };
 export type BrandEnquirySubmitResponse = {
   reference: string;
@@ -1712,7 +1714,7 @@ export type EmailOnlyRequest = {
 };
 export type ErrorEnvelope = {
   error: {
-    code: "VALIDATION_FAILED" | "INVALID_JSON" | "TOKEN_INVALID" | "UNAUTHENTICATED" | "INVALID_CREDENTIALS" | "MFA_REQUIRED" | "MFA_SETUP_REQUIRED" | "INVALID_MFA_CODE" | "FORBIDDEN" | "CSRF_FAILED" | "STEP_UP_REQUIRED" | "ACCOUNT_SUSPENDED" | "NOT_FOUND" | "FEATURE_OFF" | "VERSION_CONFLICT" | "IDEMPOTENCY_KEY_REUSED" | "APPLICATION_EXISTS" | "ACCOUNT_EXISTS" | "EMAIL_TAKEN" | "SLUG_TAKEN" | "BRAND_EXISTS" | "DUPLICATE_ENQUIRY" | "REQUEST_OPEN" | "TOKEN_EXPIRED" | "TOKEN_USED" | "UPLOAD_EXPIRED" | "EXPORT_EXPIRED" | "PAYLOAD_TOO_LARGE" | "INVALID_TRANSITION" | "NOT_ALLOWED" | "PUBLISH_FIRST" | "EMAIL_NOT_CONFIRMED" | "RESUBMIT_COOLDOWN" | "REAPPLY_NOT_ALLOWED" | "CONSENT_VERSION_OUTDATED" | "PROFILE_INCOMPLETE" | "BIO_LINK_LIMIT" | "FEATURE_LIMIT" | "MEDIA_NOT_READY" | "BRAND_IN_USE" | "DEAL_CLOSED" | "LIVE_URL_REQUIRED" | "INVOICE_LOCKED" | "INVOICE_NOT_ISSUED" | "INVOICE_HAS_PAYMENTS" | "PAYMENT_EXCEEDS_BALANCE" | "APPLY_CLOSED" | "LAST_SUPER_ADMIN" | "RATE_LIMITED" | "INTERNAL_ERROR" | "OUT_OF_SCOPE" | "APPLICATIONS_PAUSED" | "STORAGE_UNAVAILABLE" | "FEATURE_PAUSED" | "SERVICE_UNAVAILABLE";
+    code: "VALIDATION_FAILED" | "INVALID_JSON" | "TOKEN_INVALID" | "UNAUTHENTICATED" | "INVALID_CREDENTIALS" | "MFA_REQUIRED" | "MFA_SETUP_REQUIRED" | "INVALID_MFA_CODE" | "FORBIDDEN" | "CSRF_FAILED" | "STEP_UP_REQUIRED" | "ACCOUNT_SUSPENDED" | "NOT_FOUND" | "FEATURE_OFF" | "VERSION_CONFLICT" | "IDEMPOTENCY_KEY_REUSED" | "APPLICATION_EXISTS" | "ACCOUNT_EXISTS" | "EMAIL_TAKEN" | "SLUG_TAKEN" | "BRAND_EXISTS" | "DUPLICATE_ENQUIRY" | "REQUEST_OPEN" | "TOKEN_EXPIRED" | "TOKEN_USED" | "UPLOAD_EXPIRED" | "EXPORT_EXPIRED" | "PAYLOAD_TOO_LARGE" | "INVALID_TRANSITION" | "NOT_ALLOWED" | "PUBLISH_FIRST" | "EMAIL_NOT_CONFIRMED" | "RESUBMIT_COOLDOWN" | "REAPPLY_NOT_ALLOWED" | "CONSENT_VERSION_OUTDATED" | "PROFILE_INCOMPLETE" | "BIO_LINK_LIMIT" | "FEATURE_LIMIT" | "MEDIA_NOT_READY" | "BRAND_IN_USE" | "DEAL_CLOSED" | "LIVE_URL_REQUIRED" | "INVOICE_LOCKED" | "INVOICE_NOT_ISSUED" | "INVOICE_HAS_PAYMENTS" | "PAYMENT_EXCEEDS_BALANCE" | "APPLY_CLOSED" | "LAST_SUPER_ADMIN" | "RATE_LIMITED" | "INTERNAL_ERROR" | "OUT_OF_SCOPE" | "APPLICATIONS_PAUSED" | "STORAGE_UNAVAILABLE" | "MAINTENANCE" | "FEATURE_PAUSED" | "SERVICE_UNAVAILABLE";
     message: string;
     fields?: Record<string, string>;
     details?: Record<string, unknown>;
@@ -2114,7 +2116,7 @@ export type MediaRef = {
   height: number | null;
 };
 export type MeFeatureFlags = {
-  flags: Partial<Record<"directory" | "connection_requests" | "collab_requests" | "brand_enquiries" | "uploads" | "outgoing_email" | "opportunities", boolean>>;
+  flags: Partial<Record<"directory" | "connection_requests" | "collab_requests" | "brand_enquiries" | "uploads" | "outgoing_email" | "writes" | "opportunities", boolean>>;
 };
 export type MeResponse = {
   user: SessionUser;

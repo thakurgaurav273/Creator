@@ -32,7 +32,7 @@ API (`apps/api`), worker, web app, admin console, compose stack and CI. Not cove
 | # | Risk | Severity (QA_PROCESS) | Plan |
 |---|---|---|---|
 | 1 | No staging host, so TLS, headers as served and cookie flags in production are unverified | S2 until checked | Deploy staging, run ZAP baseline |
-| 2 | No bot protection (Turnstile) on public forms; only rate limits | S3 | Add before public launch |
+| 2 | Turnstile is built for the application and brand enquiry forms (ADR-021) but untested, and not on the report forms; off until keys are set | S3 | Verify on staging, add to reports, set keys before public launch |
 | 3 | No bounce/complaint handling or unsubscribe | S3 | Add with the email provider |
 | 4 | Local compose keys are public defaults | S4 locally; S1 if used elsewhere | Production refuses insecure settings; use real keys from the secret manager |
 | 5 | Rate limits do not cover every route | S3 | Review after load tests |

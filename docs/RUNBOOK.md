@@ -22,6 +22,14 @@ Status: procedures written from the code. The restore drill has not been perform
 | Many 429 answers | Rate limits (working as designed) | Check the limiter is seeing real client IPs: `TRUST_PROXY_HOPS` must equal the number of proxies in front of the API. |
 | Staff locked out | Lost authenticator | Another super admin can update the member in Console › Team; the last super admin cannot be removed. |
 
+## Maintenance mode
+
+Console › Settings › Rules and retention › feature flags: turn **writes** off (with a reason). Changes by creators and visitors then answer 503 with a "being updated" message and `Retry-After`; browsing keeps working and staff can still work. Turn it back on when done. While it is on, creators cannot sign in. Not yet tried on a running stack.
+
+## Metrics and alerts
+
+`GET /metrics` on the API port (inside the network only). Point Prometheus at it and load `infra/monitoring/alerts.yml`. Alerts not covered there come from the host or the managed services: backup failure, certificate expiry under 14 days, storage over 80%. Neither the metrics nor the rules have been run.
+
 ## Admission (waiting room)
 
 Console › Waiting room sets how many creators may be active (defaults: 50 sessions, 20 per minute, 400 per hour) and can pause admission or release a batch. Every change needs a reason and is audited. These defaults are placeholders until `docs/CAPACITY.md` has measurements.

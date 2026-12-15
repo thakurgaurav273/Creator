@@ -11,6 +11,7 @@ import { buildContext, type AuthResolver } from './http/context';
 import { csrfProtection } from './http/csrf';
 import { AppError, envelope, validationError } from './lib/errors';
 import type { Logger } from './lib/logger';
+import { createMetrics } from './lib/metrics';
 import { buildOpenApi } from './lib/openapi';
 import { toExpressPath, type RouteSpec } from './lib/routes';
 import type { AdminApplicationService } from './modules/admin-applications/service';
@@ -92,6 +93,8 @@ export interface AppDeps extends RouteDeps {
     'APP_VERSION' | 'CORS_ORIGINS' | 'TRUST_PROXY_HOPS' | 'BODY_LIMIT_KB' | 'COOKIE_SECURE' | 'APP_ORIGIN' | 'ADMIN_ORIGIN' | 'HASH_KEY'
   >;
   logger: Logger;
+  /** Extra numbers measured at each /metrics scrape (queue depth and age, email failures). */
+  gauges?: () => Promise<Record<string, number>>;
   /** Required when `services` is given. */
   authResolver?: AuthResolver;
 }
@@ -141,6 +144,8 @@ export function buildRoutes(deps: RouteDeps): RouteSpec[] {
   return routes;
 }
 
+const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
+
 // X-Request-Id from a proxy is kept when it looks like an ID; anything else is replaced.
 const REQUEST_ID = /^[A-Za-z0-9._:-]{8,128}$/;
 
@@ -182,6 +187,19 @@ export function createApp(deps: AppDeps): express.Express {
     })
   );
 
+  const metrics = createMetrics();
+  app.use(metrics.middleware);
+  // Not part of the API (no OpenAPI entry) and not forwarded by the web and admin proxies: inside the network only.
+  app.get('/metrics', async (_req, res) => {
+    let gauges: Record<string, number> = {};
+    try {
+      gauges = (await deps.gauges?.()) ?? {};
+    } catch (err) {
+      deps.logger.warn({ err }, 'metrics gauges failed');
+    }
+    res.set('Content-Type', 'text/plain; version=0.0.4; charset=utf-8').set('Cache-Control', 'no-store').send(metrics.render(gauges));
+  });
+
   app.use(helmet());
   app.use((_req, res, next) => {
     res.setHeader('X-Grovyn-Version', deps.config.APP_VERSION);
@@ -209,6 +227,21 @@ export function createApp(deps: AppDeps): express.Express {
   app.use(cookieParser());
   app.use('/api', csrfProtection(new Set([deps.config.APP_ORIGIN, deps.config.ADMIN_ORIGIN, ...deps.config.CORS_ORIGINS])));
   app.use(express.json({ limit: `${deps.config.BODY_LIMIT_KB}kb`, strict: true }));
+
+  // Maintenance mode (BUILD_SPEC §21): with the `writes` kill switch off, every change from creators and visitors
+  // answers 503 MAINTENANCE with Retry-After while reads stay up. Staff routes are exempt so staff can turn it back on.
+  const flags = deps.services?.flags;
+  if (flags) {
+    app.use('/api', async (req, _res, next) => {
+      if (SAFE_METHODS.has(req.method) || req.path.startsWith('/v1/admin')) return next();
+      try {
+        if (!(await flags.isOn('writes'))) throw new AppError('MAINTENANCE', { headers: { 'Retry-After': '120' } });
+        next();
+      } catch (e) {
+        next(e);
+      }
+    });
+  }
 
   const routes = buildRoutes(deps);
   if (routes.some((r) => r.auth !== 'public') && !deps.authResolver) throw new Error('authResolver is required for authenticated routes');

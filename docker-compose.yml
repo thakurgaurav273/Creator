@@ -143,7 +143,7 @@ services:
       retries: 3
 
   web:
-    build: { context: ., dockerfile: infra/static/Dockerfile, args: { APP: web } }
+    build: { context: ., dockerfile: infra/static/Dockerfile, args: { APP: web, VITE_TURNSTILE_SITE_KEY: "${TURNSTILE_SITE_KEY:-}" } }
     image: grovyn-web:local
     environment:
       API_UPSTREAM: api:3000
