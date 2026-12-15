@@ -10,7 +10,7 @@
 | P4 Workspace core | **Done** (2026-12-14) | **Passed:** scenario 2 up to the collaboration (log enquiry → stages → win, double-clicked → collaboration with deliverables, Today and brand history) and every state-machine test (deals 24 allowed transitions, inbox 3, tasks 9, collaboration and deliverable rules). Also passed: lint 8/8, typecheck 8/8, OpenAPI drift check, 171 unit + 150 integration tests, migrate up → down → up with 7 migrations. | See P4 log. ADR-014. |
 | P5 Money | **Done** (2026-12-14) | **Passed:** scenario 2 complete (log enquiry → stages → win → collaboration with deliverables → advance invoice issued (double-clicked, one number) → partial payment (double-submitted, recorded once) → balance invoice → full payment → money summary, brand, collaboration and Today totals match). Also passed: lint 8/8, typecheck 8/8, OpenAPI drift check, 191 unit + 159 integration tests, migrate up → down → up with 8 migrations. | See P5 log. ADR-015. |
 | P6 Network and directory | **Done** (2026-12-14) | **Passed:** scenario 3 (search finds the two creators in English, Devanagari and Hinglish → discover → connection request → New for you → accept → collaboration request → decline → block removes the connection and hides both from each other). Also passed: lint 8/8, typecheck 8/8, OpenAPI drift check, 205 unit + 175 integration tests, migrate up → down → up with 9 migrations. | See P6 log. ADR-016. |
-| P7 Opportunities, enquiries, notifications, settings, privacy, admin APIs | Not started | | |
+| P7 Opportunities, enquiries, notifications, settings, privacy, admin APIs | **Done** (2026-12-15) | **Passed:** scenario 4 (brand enquiry with shortlist → idempotent replay, Q30 duplicate 409, thank-you email → lead manager takes it and marks it contacted → matches → route → creator notified in app and by email, inbox without contact, Today task → accept → deal source GROVYN_ENQUIRY, contact revealed → audited) and scenario 5 (export through the worker → owner-only zip download with JSON + CSV, decrypted, no secrets → deletion needs password, hides the profile, can be cancelled → staff hold stops the worker → after release the worker deletes the data and anonymises the account; login fails; consents and audit kept). Also passed: lint 8/8, typecheck 8/8, OpenAPI drift check, 588 unit + 190 integration tests, migrate up → down → up with 10 migrations. | See P7 log. ADR-017. |
 | P8a Wire web app | Not started | | |
 | P8b Wire admin panel | Not started | | |
 | P9 Hardening | Not started | | |
@@ -287,6 +287,25 @@ What is left:
 - The directory, Discover, person drawer, request modals and Today network card (P8a).
 - P1's "CI green on GitHub" still needs a remote and push approval (Q38).
 
+## P7 log (2026-12-15)
+What was done (details in ADR-017):
+- **Migration `0010_platform`:** brand enquiry reference, source, consent, close reason, contacted/closed times, blocked flag; requested creators, events, notes, blocked emails; notifications and preferences; feature_flags (6 kill switches, 1 feature); platform_settings (profile review, guidelines, deletion grace, export link, privacy target); message_templates (founder text); creator_notes; users suspension columns; social ownership note; privacy_requests; feedback; feature_interest; PRIVACY_POLICY consents; opportunities and applications; safety_cases and their reports; the relaxed PUBLISHED check.
+- **Contracts:** `platform-rules.ts` (notification types, flags, leads LNEXT, safety, privacy and opportunity state machines, retention), `api/platform.ts`, `api/leads.ts`, `api/admin-ops.ts`. Error codes FEATURE_OFF, DUPLICATE_ENQUIRY, REQUEST_OPEN, EXPORT_EXPIRED, APPLY_CLOSED, LAST_SUPER_ADMIN, FEATURE_PAUSED.
+- **106 new API operations (363 total):** brand enquiry form; notifications (6); settings, sessions, consents, feedback, notify me, flags, nav counts, search (12); Your data (6); opportunities (5 creator, 9 staff); admin brand enquiries (6), creators and profiles (11), reports and safety cases (7), privacy (3), overview/search/insights/health (4), email log and templates (5), audit log, team (7), settings (17), feature flags (2), inboxes (3).
+- **Jobs:** `notifications.due` and `privacy.process` hourly, `privacy.export` on demand. The runner gains `JobDeferred` (outgoing email kill switch). 9 new email templates.
+- **Changed earlier behaviour:** network requests notify the recipient and respect kill switches; uploads and the directory respect kill switches; accounts pending deletion can sign in (to cancel); publishing honours the profile-check rule.
+
+Commands run and results:
+- `pnpm lint` → 8/8. `pnpm typecheck` → 8/8. `pnpm openapi:generate` then `pnpm openapi:check` → up to date.
+- `pnpm test:unit` → **588 passed**, 14 files. New in P7 (383, including 9 new email-template cases): every lead move (64, each with and without admin), safety manual moves, decisions and closing status, every privacy kind × status × status × actor (225), every opportunity listing and application move, apply-by in IST, budget text, flag rule, zip round-trip (fast-check, UTF-8 names) and unsafe names.
+- `pnpm test:integration --force` → **190 passed**, 21 files. New in P7 (15): scenarios 4 and 5; notifications (preferences per channel, due-task job once); account (settings, encrypted phone, devices, consents, feedback, notify me, nav counts, search scoped and block-aware); kill switches (directory, requests, brand form, uploads, outgoing email deferred then sent; audited); opportunities (flag, drafts hidden, publish, PUBLISH_FIRST, apply/again/withdraw/reapply, shortlist, APPLY_CLOSED, closed listing); lead rules (close reason, admin-only reopen, honeypot, consent, permissions); admin permissions; creators (badge, ownership check, notes, suspend with step-up, reinstate, CSV with step-up, take-down and restore); safety (reports → case → REMOVE_CONTENT, appeal, step-up for suspension, NO_ACTION, BLOCK_BRAND stops routing); overview, search by permission, health UNKNOWN, template preview and test send, failed email retry, audit paging; team (step-up invite, last super admin, suspend signs out); settings (categories, locations, rubric, templates, guidelines version, profile check off publishes directly, network limits, audit); inboxes. The P2 suspension test now sets the suspension columns the new CHECK requires.
+
+What is left:
+- The creator screens for notifications, settings, Your data, feedback, notify me, search and opportunities, and the brand forms (P8a); the admin views (P8b).
+- Invite codes and the BETA cohort flag (P10).
+- Counsel to confirm retention, including whether invoices must survive account deletion (ADR-017.6).
+- P1's "CI green on GitHub" still needs a remote and push approval (Q38).
+
 ## API ready, no UI yet
 See FRONTEND_CONTRACT.md §8.2 ("API ready, no UI yet"). Will be copied here as each endpoint is built.
 - `GET /api/v1/public/reference` (P1): the forms still use the lists in `@grovyn/contracts` until P8a wires this endpoint.
@@ -295,6 +314,7 @@ See FRONTEND_CONTRACT.md §8.2 ("API ready, no UI yet"). Will be copied here as 
 - All P4 endpoints (Today, tasks, setup checklist and call, deals, enquiry inbox, brands, collaborations, planner): wired in P8a.
 - All P5 endpoints (invoices, payments, reminders, expenses, money summary, barter, CSV export, payment details, print view): wired in P8a.
 - All P6 endpoints (directory filters and search, facets, suggestions, reports, discover, connections, saved, blocks, collaboration requests; staff featured placements): wired in P8a/P8b.
+- All P7 endpoints (brand enquiry form; notifications and preferences; settings, sessions, consents, feedback, notify me, flags, nav counts, search; Your data; opportunities; the admin console APIs for brand enquiries, creators, profiles, safety, privacy, overview, insights, health, email, audit, team, settings, flags and inboxes): wired in P8a/P8b. Opportunities and the feedback, setup-call and notify-me inboxes have no screen yet (Q35).
 
 ## Out of scope (returns 501)
 public feed, messaging, AI features, payment settlement, e-signatures, team accounts, gamification, official social API integrations, Instagram automations, emails to brands on a creator's behalf.

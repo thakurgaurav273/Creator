@@ -96,7 +96,7 @@ describe('email outbox', () => {
     await submitOne();
     const runner = new JobRunner({
       db: a.db,
-      handlers: jobHandlers({ db: a.db, ring: a.deps.ring, sender: logSender(), emailFrom: 'x <x@example.com>', supportEmail: 's@example.com', admission: a.services.admission, storage: a.storage, reminders: a.services.money.reminders, network: a.services.network.network }),
+      handlers: jobHandlers({ db: a.db, ring: a.deps.ring, sender: logSender(), emailFrom: 'x <x@example.com>', supportEmail: 's@example.com', admission: a.services.admission, storage: a.storage, reminders: a.services.money.reminders, network: a.services.network.network, notifications: a.services.notifications, privacy: a.services.privacy }),
       workerId: 'log-worker',
       logger: silentLogger,
       batchSize: 50,
@@ -114,7 +114,7 @@ describe('recurring jobs and cleanup', () => {
     const at = new Date('2030-01-01T00:00:30Z');
     await Promise.all(Array.from({ length: 5 }, () => ensureRecurring(a.db, RECURRING, at)));
     const n = await a.db.selectFrom('jobs').select(['type']).where('dedupe_key', 'like', 'recurring:%').where('run_at', '>=', new Date('2030-01-01T00:00:00Z')).execute();
-    expect(n.map((x) => x.type).sort()).toEqual(['admission.release', 'cleanup.purge', 'media.cleanup', 'network.expire', 'reminders.send', 'search.refresh', 'tasks.sync']);
+    expect(n.map((x) => x.type).sort()).toEqual(['admission.release', 'cleanup.purge', 'media.cleanup', 'network.expire', 'notifications.due', 'privacy.process', 'reminders.send', 'search.refresh', 'tasks.sync']);
   });
 
   it('cleanup purges expired tokens, old sessions, expired idempotency keys and old rate-limit windows', async () => {

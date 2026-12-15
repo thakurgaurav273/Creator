@@ -103,6 +103,9 @@ export interface UsersTable extends Timestamps {
   last_login_at: Date | null;
   password_changed_at: Date | null;
   version: Generated<number>;
+  suspended_at: Date | null;
+  suspended_by: string | null;
+  suspended_reason: string | null;
 }
 
 export type SessionKind = 'CREATOR' | 'STAFF';
@@ -337,7 +340,7 @@ export interface ConsentsTable {
   user_id: string | null;
   application_id: string | null;
   email: string | null;
-  purpose: 'APPLICATION_PRIVACY' | 'AGE_18_PLUS' | 'PROFILE_PUBLICATION';
+  purpose: 'APPLICATION_PRIVACY' | 'AGE_18_PLUS' | 'PROFILE_PUBLICATION' | 'PRIVACY_POLICY';
   policy_version: string;
   granted_at: Generated<Date>;
   withdrawn_at: Date | null;
@@ -422,6 +425,23 @@ export interface Database {
   saved_creators: SavedCreatorsTable;
   blocks: BlocksTable;
   collab_requests: CollabRequestsTable;
+  brand_enquiry_requested_creators: { enquiry_id: string; creator_id: string };
+  brand_enquiry_events: BrandEnquiryEventsTable;
+  brand_enquiry_notes: BrandEnquiryNotesTable;
+  blocked_enquiry_emails: BlockedEnquiryEmailsTable;
+  notifications: NotificationsTable;
+  notification_preferences: NotificationPreferencesTable;
+  feature_flags: FeatureFlagsTable;
+  platform_settings: PlatformSettingsTable;
+  message_templates: MessageTemplatesTable;
+  creator_notes: CreatorNotesTable;
+  privacy_requests: PrivacyRequestsTable;
+  feedback: FeedbackTable;
+  feature_interest: FeatureInterestTable;
+  opportunities: OpportunitiesTable;
+  opportunity_applications: OpportunityApplicationsTable;
+  safety_cases: SafetyCasesTable;
+  safety_case_reports: { case_id: string; report_id: string };
 }
 
 /** The simple option lists share one shape and one seeding/serialising path. */
@@ -561,6 +581,7 @@ export interface SocialAccountsTable extends Timestamps {
   ownership_method: string | null;
   ownership_checked_by: string | null;
   ownership_checked_at: Date | null;
+  ownership_note: string | null;
   follower_count: NullableBigintCol;
   follower_source: 'SELF_REPORTED' | null;
   follower_as_of: NullableDateCol;
@@ -706,6 +727,13 @@ export interface BrandEnquiriesTable extends Timestamps {
   routed_at: Date | null;
   ip_hash: Buffer | null;
   version: Generated<number>;
+  reference: Generated<string>;
+  source: Generated<'landing' | 'directory' | 'staff'>;
+  consent_version: string | null;
+  close_reason: string | null;
+  contacted_at: Date | null;
+  closed_at: Date | null;
+  blocked: Generated<boolean>;
 }
 
 export interface BrandEnquiryCreatorsTable extends Timestamps {
@@ -730,6 +758,8 @@ export interface ReportsTable extends Timestamps {
   details: string | null;
   status: Generated<string>;
   reporter_ip_hash: Buffer | null;
+  resolution_note: string | null;
+  resolved_by: string | null;
 }
 
 export interface DealsTable extends Timestamps {
@@ -903,6 +933,7 @@ export interface SetupCallRequestsTable extends Timestamps {
   phone_encrypted: string;
   note: string | null;
   status: Generated<string>;
+  seen_at: Date | null;
 }
 
 // ---- 0008 money ----
@@ -1061,4 +1092,179 @@ export interface CollabRequestsTable extends Timestamps {
   budget: string;
   status: Generated<'PENDING' | 'ACCEPTED' | 'DECLINED' | 'WITHDRAWN' | 'EXPIRED'>;
   responded_at: Date | null;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// P7 platform (migration 0010).
+
+export interface BrandEnquiryEventsTable {
+  id: Generated<string>;
+  enquiry_id: string;
+  at: Generated<Date>;
+  action: string;
+  from_status: string | null;
+  to_status: string | null;
+  actor_user_id: string | null;
+  note: string | null;
+}
+
+export interface BrandEnquiryNotesTable extends Created {
+  id: Generated<string>;
+  enquiry_id: string;
+  author_user_id: string | null;
+  body: string;
+}
+
+export interface BlockedEnquiryEmailsTable extends Created {
+  email: string;
+  reason: string;
+  blocked_by: string | null;
+}
+
+export type DbNotificationType = 'BRAND_ENQUIRY' | 'NETWORK_REQUEST' | 'FOLLOW_UP' | 'DEADLINE' | 'INVOICE_DUE';
+export interface NotificationsTable extends Created {
+  id: Generated<string>;
+  user_id: string;
+  type: DbNotificationType;
+  title: string;
+  body: string | null;
+  link: string | null;
+  dedupe_key: string | null;
+  shown: Generated<boolean>;
+  emailed: Generated<boolean>;
+  read_at: Date | null;
+}
+
+export interface NotificationPreferencesTable {
+  user_id: string;
+  type: DbNotificationType;
+  in_app: boolean;
+  email: boolean;
+  updated_at: Generated<Date>;
+}
+
+export interface FeatureFlagsTable extends Timestamps {
+  key: string;
+  kind: 'KILL_SWITCH' | 'FEATURE';
+  description: string;
+  enabled: boolean;
+  user_ids: Generated<string[]>;
+  version: Generated<number>;
+  updated_by: string | null;
+}
+
+export interface PlatformSettingsTable extends Timestamps {
+  id: Generated<boolean>;
+  profile_review: Generated<boolean>;
+  guidelines: string;
+  deletion_grace_days: Generated<number>;
+  export_link_days: Generated<number>;
+  privacy_target_days: Generated<number>;
+  version: Generated<number>;
+  updated_by: string | null;
+}
+
+export interface MessageTemplatesTable extends Timestamps {
+  kind: 'REJECTION' | 'INFO_REQUEST';
+  key: string;
+  label: string;
+  body: string;
+  sort_order: Generated<number>;
+  updated_by: string | null;
+}
+
+export interface CreatorNotesTable extends Created {
+  id: Generated<string>;
+  creator_id: string;
+  author_user_id: string | null;
+  body: string;
+}
+
+export type DbPrivacyKind = 'EXPORT' | 'DELETE' | 'CORRECTION';
+export type DbPrivacyStatus = 'OPEN' | 'IN_PROGRESS' | 'ON_HOLD' | 'COMPLETED' | 'CANCELLED';
+export type DbIdCheck = 'PENDING' | 'SIGNED_IN' | 'EMAIL_LINK' | 'SUPPORT_CALL';
+export interface PrivacyRequestsTable extends Timestamps {
+  id: Generated<string>;
+  reference: Generated<string>;
+  user_id: string | null;
+  email_masked: string;
+  kind: DbPrivacyKind;
+  status: Generated<DbPrivacyStatus>;
+  id_check: Generated<DbIdCheck>;
+  details: string | null;
+  owner_user_id: string | null;
+  hold_reason: string | null;
+  resolution: string | null;
+  due_by: DateCol;
+  scheduled_for: Date | null;
+  artifact_key: string | null;
+  artifact_bytes: number | null;
+  artifact_expires_at: Date | null;
+  completed_at: Date | null;
+  version: Generated<number>;
+}
+
+export interface FeedbackTable extends Created {
+  id: Generated<string>;
+  user_id: string;
+  kind: 'IDEA' | 'BROKEN' | 'CONFUSING' | 'LOVE';
+  message: string;
+  contact_ok: boolean;
+  route: string | null;
+  app_version: string | null;
+  user_agent: string | null;
+  seen_at: Date | null;
+}
+
+export interface FeatureInterestTable extends Timestamps {
+  id: Generated<string>;
+  user_id: string;
+  feature: 'OPPORTUNITIES' | 'INSTAGRAM_AUTOMATIONS' | 'CONNECTED_INSTAGRAM';
+  options: Generated<string[]>;
+  note: string | null;
+}
+
+export interface OpportunitiesTable extends Timestamps {
+  id: Generated<string>;
+  created_by: string | null;
+  brand_display_name: string;
+  title: string;
+  description: string;
+  category_slugs: Generated<string[]>;
+  cities: Generated<string[]>;
+  format_slugs: Generated<string[]>;
+  budget_min_paise: NullableBigintCol;
+  budget_max_paise: NullableBigintCol;
+  apply_by: DateCol;
+  status: Generated<'DRAFT' | 'OPEN' | 'CLOSED'>;
+  published_at: Date | null;
+  closed_at: Date | null;
+  version: Generated<number>;
+}
+
+export interface OpportunityApplicationsTable extends Timestamps {
+  id: Generated<string>;
+  opportunity_id: string;
+  creator_id: string;
+  pitch: string;
+  status: Generated<'SUBMITTED' | 'SHORTLISTED' | 'NOT_SELECTED' | 'WITHDRAWN'>;
+  decided_by: string | null;
+  submitted_at: Generated<Date>;
+}
+
+export interface SafetyCasesTable extends Timestamps {
+  id: Generated<string>;
+  reference: Generated<string>;
+  type: string;
+  severity: Generated<'LOW' | 'MEDIUM' | 'HIGH'>;
+  status: Generated<'OPEN' | 'INVESTIGATING' | 'ACTION_TAKEN' | 'DISMISSED' | 'APPEALED'>;
+  subject_type: 'CREATOR' | 'BRAND_ENQUIRY' | 'OTHER';
+  subject_id: string | null;
+  subject_label: string;
+  reporter_label: string | null;
+  owner_user_id: string | null;
+  evidence: Json<string[]>;
+  decision: NullableJson<Record<string, unknown>>;
+  created_by: string | null;
+  version: Generated<number>;
 }

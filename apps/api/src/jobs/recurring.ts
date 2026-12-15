@@ -25,6 +25,10 @@ export const RECURRING: Recurring[] = [
   { type: 'search.refresh', everySeconds: 60 },
   /** Pending collaboration requests expire after the configured days (network_settings). */
   { type: 'network.expire', everySeconds: 3600 },
+  /** Notify creators about follow-ups, deadlines and invoices that are due today or overdue (once each). */
+  { type: 'notifications.due', everySeconds: 3600 },
+  /** Carry out deletions whose grace period ended; remove expired export files. */
+  { type: 'privacy.process', everySeconds: 3600 },
 ];
 
 export async function ensureRecurring(db: Db, defs: Recurring[] = RECURRING, now: Date = new Date()): Promise<void> {

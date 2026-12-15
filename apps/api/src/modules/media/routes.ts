@@ -3,11 +3,12 @@ import { z } from 'zod';
 import { creatorUserId, err, noContent, uuidParam } from '../../lib/params';
 import { route, type RouteSpec } from '../../lib/routes';
 import type { MediaService } from './service';
+import type { FlagService } from '../platform/flags';
 
 const TAGS = ['Media'];
 const SignedQuery = z.object({ exp: z.string().max(20).optional(), sig: z.string().max(100).optional() });
 
-export function mediaRoutes(s: MediaService): RouteSpec[] {
+export function mediaRoutes(s: MediaService, flags?: FlagService): RouteSpec[] {
   return [
     route<z.infer<typeof UploadRequest>>({
       method: 'post',
@@ -21,9 +22,10 @@ export function mediaRoutes(s: MediaService): RouteSpec[] {
         { status: 201, description: 'Upload slot', schema: UploadResponse },
         err(400, 'Validation failed'),
         err(429, 'RATE_LIMITED'),
-        err(503, 'STORAGE_UNAVAILABLE'),
+        err(503, 'STORAGE_UNAVAILABLE or FEATURE_PAUSED (uploads kill switch off)'),
       ],
       handler: async (c) => {
+        await flags?.require('uploads');
         c.res.status(201).json(await s.createUpload(creatorUserId(c), c.body));
       },
     }),

@@ -21,6 +21,7 @@ export const ERROR_CATALOGUE = {
   ACCOUNT_SUSPENDED: { status: 403, message: 'This account is suspended. Email contact@grovyn.in for help.' },
   // 404
   NOT_FOUND: { status: 404, message: 'Not found.' },
+  FEATURE_OFF: { status: 404, message: "This isn't available yet." },
   // 409
   VERSION_CONFLICT: { status: 409, message: 'Someone else changed this. Reload to see the latest version.' },
   IDEMPOTENCY_KEY_REUSED: { status: 409, message: 'This request ID was already used for a different request.' },
@@ -29,10 +30,13 @@ export const ERROR_CATALOGUE = {
   EMAIL_TAKEN: { status: 409, message: 'That email is already used by another account.' },
   SLUG_TAKEN: { status: 409, message: 'That profile link is taken. Try another one.' },
   BRAND_EXISTS: { status: 409, message: 'You already have a brand with this name.' },
+  DUPLICATE_ENQUIRY: { status: 409, message: 'We already received a similar requirement from this email in the last day.' },
+  REQUEST_OPEN: { status: 409, message: 'You already have a request like this in progress.' },
   // 410
   TOKEN_EXPIRED: { status: 410, message: 'This link has expired. Please request a new one.' },
   TOKEN_USED: { status: 410, message: 'This link was already used. Please request a new one.' },
   UPLOAD_EXPIRED: { status: 410, message: 'This upload took too long. Please choose the file again.' },
+  EXPORT_EXPIRED: { status: 410, message: 'This export has expired. Request a new one.' },
   // 413
   PAYLOAD_TOO_LARGE: { status: 413, message: 'The request body is too large.' },
   // 422
@@ -62,6 +66,8 @@ export const ERROR_CATALOGUE = {
   INVOICE_NOT_ISSUED: { status: 422, message: 'Issue this invoice before recording payments or reminders.' },
   INVOICE_HAS_PAYMENTS: { status: 422, message: 'This invoice has payments. Delete them before voiding it.' },
   PAYMENT_EXCEEDS_BALANCE: { status: 422, message: 'That is more than the balance on this invoice.' },
+  APPLY_CLOSED: { status: 422, message: 'Applications for this opportunity have closed.' },
+  LAST_SUPER_ADMIN: { status: 422, message: 'Keep at least one active super admin.' },
   // 429
   RATE_LIMITED: { status: 429, message: 'Too many attempts. Please wait a moment and try again.' },
   // 5xx
@@ -69,6 +75,7 @@ export const ERROR_CATALOGUE = {
   OUT_OF_SCOPE: { status: 501, message: 'This feature is not part of Grovyn yet.' },
   APPLICATIONS_PAUSED: { status: 503, message: 'Applications are paused for a short while. Please try again later.' },
   STORAGE_UNAVAILABLE: { status: 503, message: 'Uploads are not available right now. Please try again later.' },
+  FEATURE_PAUSED: { status: 503, message: 'This is paused for a short while. Please try again later.' },
   SERVICE_UNAVAILABLE: { status: 503, message: 'Grovyn is not ready to take requests. Please try again shortly.' },
 } as const satisfies Record<string, { status: number; message: string }>;
 

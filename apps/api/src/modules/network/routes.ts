@@ -38,6 +38,7 @@ import { creatorUserId, err, ipKey, noContent, requestMeta, uuidParam } from '..
 import { LIMITS } from '../../lib/rate-limit';
 import { route, type ResponseSpec, type RouteSpec, type StaffAuth } from '../../lib/routes';
 import type { DirectoryService } from './directory';
+import type { FlagService } from '../platform/flags';
 import type { NetworkService } from './service';
 
 // Network and directory routes (BUILD_SPEC §8 Public + Network; ADR-016). Public reads carry public fields only.
@@ -47,6 +48,8 @@ export interface NetworkServices {
   directory: DirectoryService;
   network: NetworkService;
   limiter: ServiceDeps['limiter'];
+  /** Kill switches (ADR-017); absent in tests that build the routes without them. */
+  flags?: FlagService;
 }
 
 const V = err(400, 'Validation failed');
@@ -55,6 +58,7 @@ const IT = err(422, 'INVALID_TRANSITION');
 const NA = err(422, 'NOT_ALLOWED (one answer for self, blocks, cooldown and the other creator’s settings)');
 const PF = err(422, 'PUBLISH_FIRST');
 const RL = err(429, 'RATE_LIMITED (Retry-After)');
+const PAUSED = err(503, 'FEATURE_PAUSED (kill switch off)');
 const ok = (schema: z.ZodType, description = 'OK'): ResponseSpec => ({ status: 200, description, schema });
 const created = (schema: z.ZodType, description = 'Created'): ResponseSpec => ({ status: 201, description, schema });
 
@@ -70,6 +74,9 @@ const ADMIN = '/api/v1/admin/profiles';
 
 export function networkRoutes(get: () => NetworkServices): RouteSpec[] {
   const dir = () => get().directory;
+  const directoryOn = async () => {
+    await get().flags?.require('directory');
+  };
   const net = () => get().network;
   const connAction = (
     action: 'accept' | 'decline' | 'withdraw',
@@ -109,9 +116,10 @@ export function networkRoutes(get: () => NetworkServices): RouteSpec[] {
       tags: ['Public'],
       auth: 'public',
       query: PublicCreatorListQuery,
-      responses: [ok(CreatorCardPage, 'Page'), V],
+      responses: [ok(CreatorCardPage, 'Page'), V, PAUSED],
       handler: async (c) => {
         c.res.setHeader('Cache-Control', 'public, max-age=60');
+        await directoryOn();
         c.res.json(await dir().publicList(c.query));
       },
     }),
@@ -123,9 +131,10 @@ export function networkRoutes(get: () => NetworkServices): RouteSpec[] {
       tags: ['Public'],
       auth: 'public',
       query: DirectoryFacetsQuery,
-      responses: [ok(DirectoryFacets), V],
+      responses: [ok(DirectoryFacets), V, PAUSED],
       handler: async (c) => {
         c.res.setHeader('Cache-Control', 'public, max-age=60');
+        await directoryOn();
         c.res.json(await dir().facets(c.query));
       },
     }),
@@ -137,10 +146,11 @@ export function networkRoutes(get: () => NetworkServices): RouteSpec[] {
       tags: ['Public'],
       auth: 'public',
       query: SearchSuggestQuery,
-      responses: [ok(SearchSuggestions), V, RL],
+      responses: [ok(SearchSuggestions), V, RL, PAUSED],
       handler: async (c) => {
         await get().limiter.hit(LIMITS.suggestIp, ipKey(c));
         c.res.setHeader('Cache-Control', 'public, max-age=60');
+        await directoryOn();
         c.res.json(await dir().suggest(c.query.q));
       },
     }),
@@ -168,8 +178,9 @@ export function networkRoutes(get: () => NetworkServices): RouteSpec[] {
       summary:
         'The directory for a signed-in creator, without yourself or anyone in a block with you, with where you stand with each.',
       query: DiscoverQuery,
-      responses: [ok(DiscoverPage), V],
+      responses: [ok(DiscoverPage), V, PAUSED],
       handler: async (c) => {
+        await directoryOn();
         c.res.json(await dir().discover(await net().creatorIdOf(creatorUserId(c)), c.query));
       },
     }),
@@ -224,6 +235,7 @@ export function networkRoutes(get: () => NetworkServices): RouteSpec[] {
         NA,
         PF,
         RL,
+        PAUSED,
       ],
       handler: async (c) => {
         const r = await net().sendConnection(creatorUserId(c), c.body);
@@ -323,7 +335,7 @@ export function networkRoutes(get: () => NetworkServices): RouteSpec[] {
       operationId: 'sendCollabRequest',
       summary: 'Ask another creator to collaborate. Sending again while one is pending returns it (200).',
       body: CollabRequestCreateRequest,
-      responses: [created(CollabRequestDto), ok(CollabRequestDto, 'Already pending'), V, NF, NA, PF, RL],
+      responses: [created(CollabRequestDto), ok(CollabRequestDto, 'Already pending'), V, NF, NA, PF, RL, PAUSED],
       handler: async (c) => {
         const r = await net().sendCollabRequest(creatorUserId(c), c.body);
         c.res.status(r.created ? 201 : 200).json(r.dto);

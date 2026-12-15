@@ -30,6 +30,7 @@ The source of truth is `ERROR_CATALOGUE` in `packages/contracts/src/errors.ts`. 
 | `STEP_UP_REQUIRED` | 403 | The action needs a recent "Confirm it's you" (`/admin/auth/step-up`, valid 5 minutes). |
 | `ACCOUNT_SUSPENDED` | 403 | The account is suspended; its sessions are ended. |
 | `NOT_FOUND` | 404 | No such route or resource. Another creator's private resource also returns this (never 403). |
+| `FEATURE_OFF` | 404 | A feature behind a flag that is not on for this creator (e.g. opportunities). The UI shows the "coming soon" state. |
 | `VERSION_CONFLICT` | 409 | The `version` sent is not the current one. `details.currentVersion` (or `details.current`) has the latest. |
 | `IDEMPOTENCY_KEY_REUSED` | 409 | The same Idempotency-Key (or `submissionId`) was used before with a different body. |
 | `APPLICATION_EXISTS` | 409 | This email already has an active application. |
@@ -37,9 +38,12 @@ The source of truth is `ERROR_CATALOGUE` in `packages/contracts/src/errors.ts`. 
 | `EMAIL_TAKEN` | 409 | The new email belongs to another account. |
 | `SLUG_TAKEN` | 409 | The chosen profile link (slug) belongs to another creator. |
 | `BRAND_EXISTS` | 409 | Creating or renaming a brand to a name the creator already uses (case-insensitive). `details.brandId` is the existing brand. |
+| `DUPLICATE_ENQUIRY` | 409 | The same email sent a brand requirement for the same kind of creator in the last 24 hours (Q30). |
+| `REQUEST_OPEN` | 409 | A privacy request of this kind (export, deletion, correction) is already in progress. `details.requestId` is the open one. |
 | `TOKEN_EXPIRED` | 410 | The link has expired. |
 | `TOKEN_USED` | 410 | The single-use link was already used, or a newer link replaced it. |
 | `UPLOAD_EXPIRED` | 410 | The upload was confirmed after its presigned URL expired, or the file never arrived. Start a new upload. |
+| `EXPORT_EXPIRED` | 410 | The data export file has passed its download date (or was removed). Request a new export. |
 | `PAYLOAD_TOO_LARGE` | 413 | The body is larger than `BODY_LIMIT_KB` (default 100 KB). |
 | `INVALID_TRANSITION` | 422 | The action is not allowed from the current state (state machines in `packages/contracts`). |
 | `NOT_ALLOWED` | 422 | A network request (connection, collaboration request, save) that can't be sent: to yourself, across a block in either direction, within 30 days of a declined connection, or to a creator who turned that kind of request off. One message for every reason so a block is never revealed (ADR-016). |
@@ -59,9 +63,12 @@ The source of truth is `ERROR_CATALOGUE` in `packages/contracts/src/errors.ts`. 
 | `INVOICE_NOT_ISSUED` | 422 | Recording a payment or a reminder on a draft invoice. |
 | `INVOICE_HAS_PAYMENTS` | 422 | Voiding an invoice that has payments. Delete the payments first. |
 | `PAYMENT_EXCEEDS_BALANCE` | 422 | Amount + TDS is more than the invoice balance (checked under a row lock). `details.balancePaise` is the balance. |
+| `APPLY_CLOSED` | 422 | Applying to an opportunity after its apply-by date (Asia/Kolkata). `details.applyBy` is the date. |
+| `LAST_SUPER_ADMIN` | 422 | A role or status change would leave no active super admin. |
 | `RATE_LIMITED` | 429 | Too many attempts. `Retry-After` header and `details.retryAfterSeconds`. |
 | `INTERNAL_ERROR` | 500 | Unexpected failure. It is logged with the request ID. |
 | `OUT_OF_SCOPE` | 501 | The feature is out of scope at launch: feed, messaging, AI, payment settlement, e-signatures, team accounts, official social integrations, Instagram automations. |
 | `APPLICATIONS_PAUSED` | 503 | Staff have paused new creator applications. |
 | `SERVICE_UNAVAILABLE` | 503 | Not ready to take requests (for example during maintenance). `GET /readyz` reports readiness with its own body, not this envelope. |
 | `STORAGE_UNAVAILABLE` | 503 | Object storage is not configured or not reachable; uploads cannot start. |
+| `FEATURE_PAUSED` | 503 | A kill switch is off (directory, connection or collaboration requests, brand enquiries, uploads). Try again later. |

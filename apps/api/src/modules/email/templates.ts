@@ -51,14 +51,22 @@ export const TEMPLATES = {
   application_status_link: {
     version: 1,
     render: (
-      v: Common & { fullName: string; reference: string; statusUrl: string; confirmUrl: string | null; claimUrl: string | null }
+      v: Common & {
+        fullName: string;
+        reference: string;
+        statusUrl: string;
+        confirmUrl: string | null;
+        claimUrl: string | null;
+      }
     ): Rendered => ({
       subject: `Your Grovyn application (${v.reference})`,
       ...body([
         `Hi ${v.fullName},`,
         'Here is the link to see where your application is. It works for 24 hours:',
         v.statusUrl,
-        v.confirmUrl ? 'You have not confirmed your email yet. Confirm it here so we can review your application:' : null,
+        v.confirmUrl
+          ? 'You have not confirmed your email yet. Confirm it here so we can review your application:'
+          : null,
         v.confirmUrl,
         v.claimUrl ? 'Your application is approved. Set up your account here:' : null,
         v.claimUrl,
@@ -108,7 +116,9 @@ export const TEMPLATES = {
   },
   application_rejected: {
     version: 1,
-    render: (v: Common & { fullName: string; reference: string; message: string; reapplyFrom: string | null }): Rendered => ({
+    render: (
+      v: Common & { fullName: string; reference: string; message: string; reapplyFrom: string | null }
+    ): Rendered => ({
       subject: 'About your Grovyn application',
       ...body([
         `Hi ${v.fullName},`,
@@ -217,6 +227,127 @@ export const TEMPLATES = {
         v.note ? `Your note: ${v.note}` : null,
         'Grovyn does not message your client. You can copy a ready reminder text from the invoice in your workspace:',
         v.moneyUrl,
+        signOff(v.supportEmail),
+      ]),
+    }),
+  },
+  /** To the brand after the public form (FRONTEND_CONTRACT §1.3). Sent only to the address they typed. */
+  brand_enquiry_received: {
+    version: 1,
+    render: (v: Common & { name: string; company: string; reference: string }): Rendered => ({
+      subject: `We received your requirement (${v.reference})`,
+      ...body([
+        `Hi ${v.name},`,
+        `Thank you for telling us what ${v.company} needs. Your reference is ${v.reference}.`,
+        'A person from the Grovyn team reads every requirement. We share it only with creators we think fit, and they can reply to you directly if they are interested.',
+        'Grovyn is free for brands at launch. We do not collect payments for creators.',
+        'If you did not send this, you can ignore this email.',
+        signOff(v.supportEmail, v.reference),
+      ]),
+    }),
+  },
+  /** One template for every in-app notification type the creator also wants by email (BUILD_SPEC §3L). */
+  notification: {
+    version: 1,
+    render: (v: Common & { title: string; body: string | null; url: string; settingsUrl: string }): Rendered => ({
+      subject: v.title,
+      ...body([
+        v.title,
+        v.body,
+        'Open it in your workspace:',
+        v.url,
+        'You get this email because it is switched on in Settings › Notifications. You can turn it off there:',
+        v.settingsUrl,
+        signOff(v.supportEmail),
+      ]),
+    }),
+  },
+  privacy_export_ready: {
+    version: 1,
+    render: (v: Common & { reference: string; downloadUrl: string; expiresOn: string }): Rendered => ({
+      subject: `Your Grovyn data export is ready (${v.reference})`,
+      ...body([
+        'Your data export is ready. Sign in and download it from Settings › Your data:',
+        v.downloadUrl,
+        `The file is available until ${v.expiresOn}. After that you can ask for a new one.`,
+        'If you did not ask for this export, change your password and email us straight away.',
+        signOff(v.supportEmail, v.reference),
+      ]),
+    }),
+  },
+  privacy_deletion_scheduled: {
+    version: 1,
+    render: (v: Common & { reference: string; deleteOn: string; cancelUrl: string }): Rendered => ({
+      subject: `Your Grovyn account will be deleted on ${v.deleteOn}`,
+      ...body([
+        `We received your request to delete your Grovyn account and data (${v.reference}).`,
+        `Your profile is hidden now. Your account and data will be deleted on ${v.deleteOn}. Until then you can cancel the request here:`,
+        v.cancelUrl,
+        'If you did not ask for this, sign in and cancel it, then change your password.',
+        signOff(v.supportEmail, v.reference),
+      ]),
+    }),
+  },
+  privacy_deletion_done: {
+    version: 1,
+    render: (v: Common & { reference: string }): Rendered => ({
+      subject: `Your Grovyn account has been deleted (${v.reference})`,
+      ...body([
+        'Your Grovyn account and the data in it have been deleted, as you asked.',
+        'We keep only a record that the account existed and was deleted, and the consents you gave, as the law may require.',
+        signOff(v.supportEmail, v.reference),
+      ]),
+    }),
+  },
+  privacy_request_completed: {
+    version: 1,
+    render: (v: Common & { reference: string; kindLabel: string; resolution: string }): Rendered => ({
+      subject: `Your privacy request is complete (${v.reference})`,
+      ...body([
+        `Your request (${v.kindLabel}) is complete. What we did:`,
+        v.resolution,
+        signOff(v.supportEmail, v.reference),
+      ]),
+    }),
+  },
+  safety_warning: {
+    version: 1,
+    render: (
+      v: Common & { displayName: string; reference: string; reason: string; guidelinesNote: string }
+    ): Rendered => ({
+      subject: 'A note from the Grovyn team about your account',
+      ...body([
+        `Hi ${v.displayName},`,
+        'The Grovyn team reviewed a report about your account. Please read this:',
+        v.reason,
+        v.guidelinesNote,
+        'If you think this is a mistake, reply to us and mention the reference.',
+        signOff(v.supportEmail, v.reference),
+      ]),
+    }),
+  },
+  profile_hidden: {
+    version: 1,
+    render: (v: Common & { displayName: string; reason: string }): Rendered => ({
+      subject: 'Your Grovyn profile has been taken down',
+      ...body([
+        `Hi ${v.displayName},`,
+        'The Grovyn team has taken your public profile down for now. Your workspace and data are not affected. The reason:',
+        v.reason,
+        'Reply to us if you want to talk about it.',
+        signOff(v.supportEmail),
+      ]),
+    }),
+  },
+  account_suspended: {
+    version: 1,
+    render: (v: Common & { displayName: string; reason: string }): Rendered => ({
+      subject: 'Your Grovyn account is suspended',
+      ...body([
+        `Hi ${v.displayName},`,
+        'Your Grovyn account has been suspended and your profile is hidden. The reason:',
+        v.reason,
+        'If you think this is a mistake, email us to appeal.',
         signOff(v.supportEmail),
       ]),
     }),

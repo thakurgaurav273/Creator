@@ -7,6 +7,8 @@ import { jobHandlers } from './jobs/handlers';
 import { mediaLinks } from './modules/media/urls';
 import { createReminderService } from './modules/money/records';
 import { createNetworkService } from './modules/network/service';
+import { createNotificationService } from './modules/notifications/service';
+import { createPrivacyService } from './modules/privacy/service';
 import { ensureRecurring } from './jobs/recurring';
 import { JobRunner } from './jobs/runner';
 import { createLogger } from './lib/logger';
@@ -50,6 +52,7 @@ async function main(): Promise<void> {
       : config.EMAIL_PROVIDER === 'resend'
         ? resendSender(config.RESEND_API_KEY as string)
         : logSender();
+  const storage = storageFromConfig(config);
   const handlers = jobHandlers({
     db,
     ring: deps.ring,
@@ -57,9 +60,11 @@ async function main(): Promise<void> {
     emailFrom: config.EMAIL_FROM,
     supportEmail: config.SUPPORT_EMAIL,
     admission: createAdmissionService(deps),
-    storage: storageFromConfig(config),
+    storage,
     reminders: createReminderService(deps),
     network: createNetworkService(deps, mediaLinks(deps.appOrigin, deps.hashKey)),
+    notifications: createNotificationService(deps),
+    privacy: createPrivacyService(deps, storage),
   });
   const heartbeatFile = config.WORKER_HEARTBEAT_FILE;
   let lastRecurringCheck = 0;

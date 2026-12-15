@@ -33,6 +33,18 @@ import { presenceRoutes } from './modules/presence/routes';
 import type { PresenceService } from './modules/presence/service';
 import { moneyRoutes, type MoneyServices } from './modules/money/routes';
 import { networkRoutes, type NetworkServices } from './modules/network/routes';
+import { leadRoutes } from './modules/leads/routes';
+import type { LeadService } from './modules/leads/service';
+import { notificationRoutes } from './modules/notifications/routes';
+import type { NotificationService } from './modules/notifications/service';
+import type { FlagService } from './modules/platform/flags';
+import { accountRoutes } from './modules/account/routes';
+import type { AccountService } from './modules/account/service';
+import { privacyRoutes } from './modules/privacy/routes';
+import type { PrivacyService } from './modules/privacy/service';
+import { opportunityRoutes } from './modules/opportunities/routes';
+import type { OpportunityService } from './modules/opportunities/service';
+import { adminOpsRoutes, type AdminOpsServices } from './modules/admin-ops/routes';
 import { workspaceRoutes, type WorkspaceServices } from './modules/workspace/routes';
 import { profileRoutes } from './modules/profiles/routes';
 import type { ProfileService } from './modules/profiles/service';
@@ -57,6 +69,13 @@ export interface Services {
   workspace: WorkspaceServices;
   money: MoneyServices;
   network: NetworkServices;
+  flags: FlagService;
+  notifications: NotificationService;
+  leads: LeadService;
+  account: AccountService;
+  privacy: PrivacyService;
+  opportunities: OpportunityService;
+  adminOps: AdminOpsServices;
 }
 
 export interface RouteDeps {
@@ -91,12 +110,18 @@ export function buildRoutes(deps: RouteDeps): RouteSpec[] {
       ...adminApplicationRoutes(s.adminApplications, s.admission),
       ...profileRoutes(s.profiles),
       ...presenceRoutes(s.presence),
-      ...mediaRoutes(s.media),
+      ...mediaRoutes(s.media, s.flags),
       ...publicRoutes(s.public),
       ...adminProfileRoutes(s.adminProfiles),
       ...workspaceRoutes(() => s.workspace),
       ...moneyRoutes(() => s.money),
-      ...networkRoutes(() => s.network)
+      ...networkRoutes(() => s.network),
+      ...leadRoutes(s.leads),
+      ...notificationRoutes(s.notifications),
+      ...accountRoutes(s.account),
+      ...privacyRoutes(s.privacy),
+      ...opportunityRoutes(s.opportunities),
+      ...adminOpsRoutes(() => s.adminOps)
     );
   }
   const doc = { current: null as ReturnType<typeof buildOpenApi> | null };

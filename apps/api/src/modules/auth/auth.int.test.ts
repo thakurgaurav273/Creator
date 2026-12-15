@@ -15,13 +15,28 @@ async function creator(password = 'a-long-unusual-passphrase-002') {
   const c = await browser(a.app);
   const { reference } = (await c.post('/api/v1/public/applications', p)).body as { reference: string };
   await a.drain();
-  await c.post('/api/v1/public/applications/confirm-email', { token: tokenFrom(a.mail.sent.findLast((m) => m.to === p.email), '/apply/confirm') });
-  const app = await a.db.selectFrom('applications').select(['id', 'version', 'rubric']).where('reference', '=', reference).executeTakeFirstOrThrow();
+  await c.post('/api/v1/public/applications/confirm-email', {
+    token: tokenFrom(
+      a.mail.sent.findLast((m) => m.to === p.email),
+      '/apply/confirm'
+    ),
+  });
+  const app = await a.db
+    .selectFrom('applications')
+    .select(['id', 'version', 'rubric'])
+    .where('reference', '=', reference)
+    .executeTakeFirstOrThrow();
   const staff = (await staffMember(a, ['ADMIN'])).client;
-  const approved = await staff.post(`/api/v1/admin/applications/${app.id}/approve`, { version: app.version, note: 'Approving in a test.' });
+  const approved = await staff.post(`/api/v1/admin/applications/${app.id}/approve`, {
+    version: app.version,
+    note: 'Approving in a test.',
+  });
   if (approved.status !== 200) throw new Error(JSON.stringify(approved.body));
   await a.drain();
-  const claim = tokenFrom(a.mail.sent.findLast((m) => m.to === p.email && m.subject.includes('approved')), '/claim');
+  const claim = tokenFrom(
+    a.mail.sent.findLast((m) => m.to === p.email && m.subject.includes('approved')),
+    '/claim'
+  );
   const claimed = await c.post('/api/v1/auth/claim', { token: claim, password });
   if (claimed.status !== 201) throw new Error(JSON.stringify(claimed.body));
   return { email: p.email, password, client: c };
@@ -40,12 +55,27 @@ describe('claim', () => {
     const c = await browser(a.app);
     await c.post('/api/v1/public/applications', p);
     await a.drain();
-    await c.post('/api/v1/public/applications/confirm-email', { token: tokenFrom(a.mail.sent.findLast((m) => m.to === p.email), '/apply/confirm') });
-    const app = await a.db.selectFrom('applications').select(['id', 'version']).where('email', '=', p.email).executeTakeFirstOrThrow();
+    await c.post('/api/v1/public/applications/confirm-email', {
+      token: tokenFrom(
+        a.mail.sent.findLast((m) => m.to === p.email),
+        '/apply/confirm'
+      ),
+    });
+    const app = await a.db
+      .selectFrom('applications')
+      .select(['id', 'version'])
+      .where('email', '=', p.email)
+      .executeTakeFirstOrThrow();
     const staff = (await staffMember(a, ['ADMIN'])).client;
-    await staff.post(`/api/v1/admin/applications/${app.id}/approve`, { version: app.version, note: 'Approving in a test.' });
+    await staff.post(`/api/v1/admin/applications/${app.id}/approve`, {
+      version: app.version,
+      note: 'Approving in a test.',
+    });
     await a.drain();
-    const token = tokenFrom(a.mail.sent.findLast((m) => m.to === p.email && m.subject.includes('approved')), '/claim');
+    const token = tokenFrom(
+      a.mail.sent.findLast((m) => m.to === p.email && m.subject.includes('approved')),
+      '/claim'
+    );
 
     const common = await c.post('/api/v1/auth/claim', { token, password: 'qwertyuiop' });
     expect(common.status).toBe(400);
@@ -63,8 +93,12 @@ describe('claim', () => {
 describe('login', () => {
   it('uses one generic error for a wrong password and an unknown email', async () => {
     const u = await creator();
-    const wrong = await (await browser(a.app)).post('/api/v1/auth/login', { email: u.email, password: 'not-the-password-123' });
-    const unknown = await (await browser(a.app)).post('/api/v1/auth/login', { email: 'no.account@example.com', password: 'not-the-password-123' });
+    const wrong = await (
+      await browser(a.app)
+    ).post('/api/v1/auth/login', { email: u.email, password: 'not-the-password-123' });
+    const unknown = await (
+      await browser(a.app)
+    ).post('/api/v1/auth/login', { email: 'no.account@example.com', password: 'not-the-password-123' });
     expect([wrong.status, unknown.status]).toEqual([401, 401]);
     expect(wrong.body.error.message).toBe(unknown.body.error.message);
     expect(code(wrong)).toBe('INVALID_CREDENTIALS');
@@ -72,20 +106,39 @@ describe('login', () => {
 
   it('locks an email after 5 failures in 15 minutes (also for emails without an account), from any network', async () => {
     const u = await creator();
-    for (let i = 0; i < 5; i++) expect((await (await browser(a.app)).post('/api/v1/auth/login', { email: u.email, password: `wrong-password-${i}x` })).status).toBe(401);
+    for (let i = 0; i < 5; i++)
+      expect(
+        (await (await browser(a.app)).post('/api/v1/auth/login', { email: u.email, password: `wrong-password-${i}x` }))
+          .status
+      ).toBe(401);
     const locked = await (await browser(a.app)).post('/api/v1/auth/login', { email: u.email, password: u.password });
     expect(locked.status).toBe(429);
     expect(Number(locked.headers['retry-after'])).toBeGreaterThan(0);
-    for (let i = 0; i < 5; i++) await (await browser(a.app)).post('/api/v1/auth/login', { email: 'ghost@example.com', password: `wrong-password-${i}x` });
-    expect((await (await browser(a.app)).post('/api/v1/auth/login', { email: 'ghost@example.com', password: 'whatever-1234' })).status).toBe(429);
+    for (let i = 0; i < 5; i++)
+      await (
+        await browser(a.app)
+      ).post('/api/v1/auth/login', { email: 'ghost@example.com', password: `wrong-password-${i}x` });
+    expect(
+      (
+        await (
+          await browser(a.app)
+        ).post('/api/v1/auth/login', { email: 'ghost@example.com', password: 'whatever-1234' })
+      ).status
+    ).toBe(429);
   });
 
   it('a successful login clears the failure count', async () => {
     const u = await creator();
-    for (let i = 0; i < 4; i++) await (await browser(a.app)).post('/api/v1/auth/login', { email: u.email, password: `wrong-password-${i}x` });
-    expect((await (await browser(a.app)).post('/api/v1/auth/login', { email: u.email, password: u.password })).status).toBe(200);
-    for (let i = 0; i < 4; i++) await (await browser(a.app)).post('/api/v1/auth/login', { email: u.email, password: `wrong-password-${i}y` });
-    expect((await (await browser(a.app)).post('/api/v1/auth/login', { email: u.email, password: u.password })).status).toBe(200);
+    for (let i = 0; i < 4; i++)
+      await (await browser(a.app)).post('/api/v1/auth/login', { email: u.email, password: `wrong-password-${i}x` });
+    expect(
+      (await (await browser(a.app)).post('/api/v1/auth/login', { email: u.email, password: u.password })).status
+    ).toBe(200);
+    for (let i = 0; i < 4; i++)
+      await (await browser(a.app)).post('/api/v1/auth/login', { email: u.email, password: `wrong-password-${i}y` });
+    expect(
+      (await (await browser(a.app)).post('/api/v1/auth/login', { email: u.email, password: u.password })).status
+    ).toBe(200);
   });
 
   it('staff-only accounts cannot sign in to the creator app', async () => {
@@ -97,7 +150,12 @@ describe('login', () => {
   it('a suspended account cannot sign in, and its sessions stop working', async () => {
     const u = await creator();
     expect((await u.client.get('/api/v1/me')).status).toBe(200);
-    await t.migratorDb().updateTable('users').set({ status: 'SUSPENDED' }).where('email', '=', u.email).execute();
+    await t
+      .migratorDb()
+      .updateTable('users')
+      .set({ status: 'SUSPENDED', suspended_at: new Date(), suspended_reason: 'Test suspension' })
+      .where('email', '=', u.email)
+      .execute();
     const me = await u.client.get('/api/v1/me');
     expect(me.status).toBe(403);
     expect(code(me)).toBe('ACCOUNT_SUSPENDED');
@@ -160,24 +218,41 @@ describe('password reset and change', () => {
     const mail = a.mail.sent.findLast((m) => m.to === u.email && m.subject.includes('Reset'));
     expect(mail?.text).toContain('30 minutes');
     const token = tokenFrom(mail, '/reset-password');
-    const row = await a.db.selectFrom('auth_tokens').select(['created_at', 'expires_at']).where('purpose', '=', 'PASSWORD_RESET').where('email', '=', u.email).executeTakeFirstOrThrow();
+    const row = await a.db
+      .selectFrom('auth_tokens')
+      .select(['created_at', 'expires_at'])
+      .where('purpose', '=', 'PASSWORD_RESET')
+      .where('email', '=', u.email)
+      .executeTakeFirstOrThrow();
     expect(Math.round((row.expires_at.getTime() - row.created_at.getTime()) / 60_000)).toBe(30);
 
     const newPassword = 'another-unusual-passphrase-004';
     expect((await anon.post('/api/v1/auth/password/reset', { token, password: newPassword })).status).toBe(200);
     expect((await u.client.get('/api/v1/me')).status).toBe(401);
-    expect((await (await browser(a.app)).post('/api/v1/auth/login', { email: u.email, password: u.password })).status).toBe(401);
-    expect((await (await browser(a.app)).post('/api/v1/auth/login', { email: u.email, password: newPassword })).status).toBe(200);
-    expect((await anon.post('/api/v1/auth/password/reset', { token, password: 'yet-another-passphrase-005' })).status).toBe(410);
+    expect(
+      (await (await browser(a.app)).post('/api/v1/auth/login', { email: u.email, password: u.password })).status
+    ).toBe(401);
+    expect(
+      (await (await browser(a.app)).post('/api/v1/auth/login', { email: u.email, password: newPassword })).status
+    ).toBe(200);
+    expect(
+      (await anon.post('/api/v1/auth/password/reset', { token, password: 'yet-another-passphrase-005' })).status
+    ).toBe(410);
   });
 
   it('change password needs the current one, ends other sessions and keeps this one', async () => {
     const u = await creator();
     const other = await browser(a.app);
     await other.post('/api/v1/auth/login', { email: u.email, password: u.password });
-    const wrong = await u.client.post('/api/v1/auth/password/change', { currentPassword: 'nope-nope-nope', newPassword: 'changed-passphrase-006' });
+    const wrong = await u.client.post('/api/v1/auth/password/change', {
+      currentPassword: 'nope-nope-nope',
+      newPassword: 'changed-passphrase-006',
+    });
     expect(wrong.body.error.fields.currentPassword).toBe('Your current password is not right.');
-    const ok = await u.client.post('/api/v1/auth/password/change', { currentPassword: u.password, newPassword: 'changed-passphrase-006' });
+    const ok = await u.client.post('/api/v1/auth/password/change', {
+      currentPassword: u.password,
+      newPassword: 'changed-passphrase-006',
+    });
     expect(ok.status).toBe(200);
     expect((await u.client.get('/api/v1/me')).status).toBe(200);
     expect((await other.get('/api/v1/me')).status).toBe(401);
@@ -195,13 +270,18 @@ describe('email change', () => {
     const newEmail = `moved.${Date.now()}@example.com`;
     expect((await u.client.post('/api/v1/auth/email/change', { newEmail, password: u.password })).status).toBe(202);
     await a.drain();
-    const token = tokenFrom(a.mail.sent.findLast((m) => m.to === newEmail), '/confirm-email');
+    const token = tokenFrom(
+      a.mail.sent.findLast((m) => m.to === newEmail),
+      '/confirm-email'
+    );
     const res = await (await browser(a.app)).post('/api/v1/auth/email/verify', { token });
     expect(res.status).toBe(200);
     expect(res.body.email).toBe(newEmail);
     await a.drain();
     const notice = a.mail.sent.findLast((m) => m.to === u.email);
     expect(notice?.subject).toBe('Your Grovyn email address was changed');
-    expect((await (await browser(a.app)).post('/api/v1/auth/login', { email: newEmail, password: u.password })).status).toBe(200);
+    expect(
+      (await (await browser(a.app)).post('/api/v1/auth/login', { email: newEmail, password: u.password })).status
+    ).toBe(200);
   });
 });

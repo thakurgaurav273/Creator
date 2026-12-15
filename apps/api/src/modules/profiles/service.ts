@@ -43,7 +43,11 @@ const REVIEWED: readonly ProfileStatus[] = ['PUBLISHED', 'HIDDEN_BY_CREATOR'];
  * Records that something public changed: bumps public_updated_at and, for a profile that was already reviewed,
  * writes profile_edits rows so staff can see the diff.
  */
-export async function touchPublic(trx: Trx, creatorId: string, edits: { field: string; from: unknown; to: unknown }[]): Promise<void> {
+export async function touchPublic(
+  trx: Trx,
+  creatorId: string,
+  edits: { field: string; from: unknown; to: unknown }[]
+): Promise<void> {
   const c = await trx
     .updateTable('creators')
     .set({ public_updated_at: sql`now()` })
@@ -107,7 +111,11 @@ export async function createProfileForApplication(
 ): Promise<string> {
   let stateId: string | null = null;
   if (app.district_id) {
-    const d = await trx.selectFrom('districts').select('state_id').where('id', '=', app.district_id).executeTakeFirstOrThrow();
+    const d = await trx
+      .selectFrom('districts')
+      .select('state_id')
+      .where('id', '=', app.district_id)
+      .executeTakeFirstOrThrow();
     stateId = d.state_id;
   }
   const countryCode = app.location_kind === 'OUTSIDE_INDIA' ? null : 'IN';
@@ -153,14 +161,24 @@ async function optionIds(
 ): Promise<string[]> {
   const unique = [...new Set(slugs)];
   if (!unique.length) return [];
-  const rows = await trx.selectFrom(table).select('id').where('slug', 'in', unique).where('active', '=', true).execute();
+  const rows = await trx
+    .selectFrom(table)
+    .select('id')
+    .where('slug', 'in', unique)
+    .where('active', '=', true)
+    .execute();
   if (rows.length !== unique.length) throw fieldError(field, message);
   return rows.map((r) => r.id);
 }
 
 /** The privacy policy version a consent must name (D10). */
 export const currentPolicy = (db: ServiceDeps['db'] | Trx) =>
-  db.selectFrom('policy_versions').select('version').where('kind', '=', 'PRIVACY').where('is_current', '=', true).executeTakeFirst();
+  db
+    .selectFrom('policy_versions')
+    .select('version')
+    .where('kind', '=', 'PRIVACY')
+    .where('is_current', '=', true)
+    .executeTakeFirst();
 
 /** Writes a profile_events row after checking the transition table. */
 export async function recordTransition(
@@ -174,7 +192,15 @@ export async function recordTransition(
   if (!canProfileTransition(c.profile_status, action, to)) throw new AppError('INVALID_TRANSITION');
   await trx
     .insertInto('profile_events')
-    .values({ creator_id: c.id, action, from_status: c.profile_status, to_status: to, actor_type: actor.type, actor_user_id: actor.userId, message })
+    .values({
+      creator_id: c.id,
+      action,
+      from_status: c.profile_status,
+      to_status: to,
+      actor_type: actor.type,
+      actor_user_id: actor.userId,
+      message,
+    })
     .execute();
 }
 
@@ -218,7 +244,8 @@ export function createProfileService(d: ServiceDeps, links: MediaLinks) {
       return {
         status,
         canPublish:
-          checklist.every((c) => c.done) && (status === 'DRAFT' || status === 'CHANGES_REQUESTED' || status === 'HIDDEN_BY_CREATOR'),
+          checklist.every((c) => c.done) &&
+          (status === 'DRAFT' || status === 'CHANGES_REQUESTED' || status === 'HIDDEN_BY_CREATOR'),
         checklist,
         reviewMessage: status === 'CHANGES_REQUESTED' ? p.c.review_message : null,
         consentVersion: policy?.version ?? '',
@@ -249,7 +276,11 @@ export function createProfileService(d: ServiceDeps, links: MediaLinks) {
 
         const set: Record<string, unknown> = {};
         const edits: { field: string; from: unknown; to: unknown }[] = [];
-        const change = <K extends keyof typeof c>(field: K, value: (typeof c)[K] | undefined, publicField: string | null) => {
+        const change = <K extends keyof typeof c>(
+          field: K,
+          value: (typeof c)[K] | undefined,
+          publicField: string | null
+        ) => {
           if (value === undefined || value === c[field]) return;
           set[field as string] = value;
           if (publicField) edits.push({ field: publicField, from: c[field], to: value });
@@ -276,7 +307,12 @@ export function createProfileService(d: ServiceDeps, links: MediaLinks) {
         if (body.countryCode !== undefined) {
           if (body.countryCode === null) countryCode = null;
           else {
-            const co = await trx.selectFrom('countries').select('code').where('code', '=', body.countryCode).where('active', '=', true).executeTakeFirst();
+            const co = await trx
+              .selectFrom('countries')
+              .select('code')
+              .where('code', '=', body.countryCode)
+              .where('active', '=', true)
+              .executeTakeFirst();
             if (!co) throw fieldError('countryCode', 'Choose a country from the list.');
             countryCode = co.code;
           }
@@ -306,7 +342,8 @@ export function createProfileService(d: ServiceDeps, links: MediaLinks) {
               .where('d.active', '=', true)
               .executeTakeFirst();
             if (!dist) throw fieldError('districtSlug', 'Choose a district from the list.');
-            if (body.stateGstCode && stateId !== dist.state_id) throw fieldError('districtSlug', 'This district is in a different state.');
+            if (body.stateGstCode && stateId !== dist.state_id)
+              throw fieldError('districtSlug', 'This district is in a different state.');
             districtId = dist.id;
             stateId = dist.state_id;
             countryCode = dist.country_code;
@@ -314,12 +351,20 @@ export function createProfileService(d: ServiceDeps, links: MediaLinks) {
         }
         // Drop what no longer fits: a district outside the state, a state outside the country.
         if (districtId && stateId) {
-          const dist = await trx.selectFrom('districts').select('state_id').where('id', '=', districtId).executeTakeFirstOrThrow();
+          const dist = await trx
+            .selectFrom('districts')
+            .select('state_id')
+            .where('id', '=', districtId)
+            .executeTakeFirstOrThrow();
           if (dist.state_id !== stateId) districtId = null;
         }
         if (!stateId) districtId = null;
         if (stateId && countryCode) {
-          const st = await trx.selectFrom('states').select('country_code').where('id', '=', stateId).executeTakeFirstOrThrow();
+          const st = await trx
+            .selectFrom('states')
+            .select('country_code')
+            .where('id', '=', stateId)
+            .executeTakeFirstOrThrow();
           if (st.country_code !== countryCode) {
             stateId = null;
             districtId = null;
@@ -337,7 +382,12 @@ export function createProfileService(d: ServiceDeps, links: MediaLinks) {
         if (body.primaryCategory !== undefined) {
           if (body.primaryCategory === null) categoryId = null;
           else {
-            const cat = await trx.selectFrom('categories').select('id').where('slug', '=', body.primaryCategory).where('active', '=', true).executeTakeFirst();
+            const cat = await trx
+              .selectFrom('categories')
+              .select('id')
+              .where('slug', '=', body.primaryCategory)
+              .where('active', '=', true)
+              .executeTakeFirst();
             if (!cat) throw fieldError('primaryCategory', 'Choose a category from the list.');
             categoryId = cat.id;
           }
@@ -368,10 +418,16 @@ export function createProfileService(d: ServiceDeps, links: MediaLinks) {
           if (body.subcategories !== undefined) {
             const unique = [...new Set(body.subcategories)];
             const rows = unique.length
-              ? await trx.selectFrom('subcategories').select(['id', 'category_id']).where('slug', 'in', unique).where('active', '=', true).execute()
+              ? await trx
+                  .selectFrom('subcategories')
+                  .select(['id', 'category_id'])
+                  .where('slug', 'in', unique)
+                  .where('active', '=', true)
+                  .execute()
               : [];
             if (rows.length !== unique.length) throw fieldError('subcategories', 'Choose subcategories from the list.');
-            if (rows.some((r) => r.category_id !== categoryId)) throw fieldError('subcategories', 'Choose subcategories of your main category.');
+            if (rows.some((r) => r.category_id !== categoryId))
+              throw fieldError('subcategories', 'Choose subcategories of your main category.');
             wanted = rows.map((r) => r.id);
           } else {
             const kept = await trx
@@ -385,25 +441,42 @@ export function createProfileService(d: ServiceDeps, links: MediaLinks) {
           }
           await trx.deleteFrom('creator_subcategories').where('creator_id', '=', c.id).execute();
           if (wanted.length)
-            await trx.insertInto('creator_subcategories').values(wanted.map((id) => ({ creator_id: c.id, subcategory_id: id }))).execute();
-          if (body.subcategories !== undefined) edits.push({ field: 'subcategories', from: null, to: body.subcategories });
+            await trx
+              .insertInto('creator_subcategories')
+              .values(wanted.map((id) => ({ creator_id: c.id, subcategory_id: id })))
+              .execute();
+          if (body.subcategories !== undefined)
+            edits.push({ field: 'subcategories', from: null, to: body.subcategories });
         }
         if (body.formats !== undefined) {
           const ids = await optionIds(trx, 'formats', body.formats, 'formats', 'Choose formats from the list.');
           await trx.deleteFrom('creator_formats').where('creator_id', '=', c.id).execute();
-          if (ids.length) await trx.insertInto('creator_formats').values(ids.map((id) => ({ creator_id: c.id, format_id: id }))).execute();
+          if (ids.length)
+            await trx
+              .insertInto('creator_formats')
+              .values(ids.map((id) => ({ creator_id: c.id, format_id: id })))
+              .execute();
           edits.push({ field: 'formats', from: null, to: body.formats });
         }
         if (body.openTo !== undefined) {
           const ids = await optionIds(trx, 'collab_types', body.openTo, 'openTo', 'Choose from the list.');
           await trx.deleteFrom('creator_collab_types').where('creator_id', '=', c.id).execute();
-          if (ids.length) await trx.insertInto('creator_collab_types').values(ids.map((id) => ({ creator_id: c.id, collab_type_id: id }))).execute();
+          if (ids.length)
+            await trx
+              .insertInto('creator_collab_types')
+              .values(ids.map((id) => ({ creator_id: c.id, collab_type_id: id })))
+              .execute();
           edits.push({ field: 'openTo', from: null, to: body.openTo });
         }
         if (body.languages !== undefined) {
           const unique = [...new Set(body.languages)];
           const found = unique.length
-            ? await trx.selectFrom('languages').select('code').where('code', 'in', unique).where('active', '=', true).execute()
+            ? await trx
+                .selectFrom('languages')
+                .select('code')
+                .where('code', 'in', unique)
+                .where('active', '=', true)
+                .execute()
             : [];
           if (found.length !== unique.length) throw fieldError('languages', 'Choose languages from the list.');
           await trx.deleteFrom('creator_languages').where('creator_id', '=', c.id).execute();
@@ -462,7 +535,12 @@ export function createProfileService(d: ServiceDeps, links: MediaLinks) {
 
         await trx
           .insertInto('consents')
-          .values({ user_id: userId, purpose: 'PROFILE_PUBLICATION', policy_version: policy.version, ip_hash: meta.ipHash })
+          .values({
+            user_id: userId,
+            purpose: 'PROFILE_PUBLICATION',
+            policy_version: policy.version,
+            ip_hash: meta.ipHash,
+          })
           .execute();
         const now = new Date();
         const republish = c.profile_status === 'HIDDEN_BY_CREATOR';
@@ -470,16 +548,51 @@ export function createProfileService(d: ServiceDeps, links: MediaLinks) {
           await recordTransition(trx, c, 'REPUBLISH', 'PUBLISHED', { type: 'CREATOR', userId });
           await trx
             .updateTable('creators')
-            .set({ profile_status: 'PUBLISHED', publication_consent_at: now, published_at: now, public_updated_at: now, version: sql`version + 1` })
+            .set({
+              profile_status: 'PUBLISHED',
+              publication_consent_at: now,
+              published_at: now,
+              public_updated_at: now,
+              version: sql`version + 1`,
+            })
             .where('id', '=', c.id)
             .execute();
         } else {
           await recordTransition(trx, c, 'SUBMIT', 'IN_REVIEW', { type: 'CREATOR', userId });
           await trx
             .updateTable('creators')
-            .set({ profile_status: 'IN_REVIEW', publication_consent_at: now, submitted_for_review_at: now, version: sql`version + 1` })
+            .set({
+              profile_status: 'IN_REVIEW',
+              publication_consent_at: now,
+              submitted_for_review_at: now,
+              version: sql`version + 1`,
+            })
             .where('id', '=', c.id)
             .execute();
+          // Admin Settings › Rules "Check profiles before they go public" (D4, default on). When staff turn it off, the
+          // profile goes public at once; it is not marked as reviewed by Grovyn.
+          const rules = await trx.selectFrom('platform_settings').select('profile_review').executeTakeFirst();
+          if (rules && !rules.profile_review) {
+            await recordTransition(
+              trx,
+              { id: c.id, profile_status: 'IN_REVIEW' },
+              'APPROVE',
+              'PUBLISHED',
+              { type: 'SYSTEM', userId: null },
+              'Profile checks are switched off.'
+            );
+            await trx
+              .updateTable('creators')
+              .set({
+                profile_status: 'PUBLISHED',
+                published_at: now,
+                first_published_at: sql`coalesce(first_published_at, ${now})`,
+                public_updated_at: now,
+                version: sql`version + 1`,
+              })
+              .where('id', '=', c.id)
+              .execute();
+          }
         }
         await audit(trx, {
           actorType: 'CREATOR',

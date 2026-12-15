@@ -1,42 +1,9 @@
 import { ApplicationSubmitRequest, CONSENT_VERSION } from '@grovyn/contracts';
 import { describe, expect, it } from 'vitest';
+import { TEMPLATE_SAMPLES } from './samples';
 import { render, TEMPLATES, type TemplateKey } from './templates';
 
-const SAMPLE: { [K in TemplateKey]: Parameters<typeof render<K>>[1] } = {
-  application_received: { fullName: 'Test Creator 001', reference: 'GRV-A-ABCDEFGH', confirmUrl: 'https://creator.test/apply/confirm?token=t' },
-  application_status_link: {
-    fullName: 'Test Creator 001',
-    reference: 'GRV-A-ABCDEFGH',
-    statusUrl: 'https://creator.test/apply/status?token=s',
-    confirmUrl: null,
-    claimUrl: 'https://creator.test/claim?token=c',
-  },
-  application_info_requested: {
-    fullName: 'Test Creator 001',
-    reference: 'GRV-A-ABCDEFGH',
-    message: 'Please share 3 recent pieces <b>of work</b>.',
-    statusUrl: 'https://creator.test/apply/status?token=s',
-  },
-  application_approved: { fullName: 'Test Creator 001', reference: 'GRV-A-ABCDEFGH', claimUrl: 'https://creator.test/claim?token=c', expiresOn: '15 December 2026, 10:30 am IST' },
-  application_waiting: { fullName: 'Test Creator 001', reference: 'GRV-A-ABCDEFGH' },
-  application_rejected: { fullName: 'Test Creator 001', reference: 'GRV-A-ABCDEFGH', message: 'Please reapply with 3 pieces.', reapplyFrom: '2027-01-11' },
-  password_reset: { resetUrl: 'https://creator.test/reset-password?token=r' },
-  email_change_confirm: { confirmUrl: 'https://creator.test/confirm-email?token=e' },
-  email_changed_notice: { newEmailMasked: 'ne***@example.com' },
-  profile_published: { displayName: 'Test Creator 001', profileUrl: 'https://creator.test/creators/test-creator-001' },
-  profile_changes_requested: { displayName: 'Test Creator 001', message: 'Please add <b>two</b> pieces of work.', editUrl: 'https://creator.test/app/profile' },
-  staff_invite: { name: 'Test Staff 001', acceptUrl: 'https://console.test/#/accept-invite?token=i' },
-  invoice_reminder: {
-    displayName: 'Test Creator 001',
-    number: 'INV-2026-27/0001',
-    client: 'Test Brand <b>001</b>',
-    balance: '₹12,500',
-    dueOn: '14 Dec 2026',
-    overdue: true,
-    note: null,
-    moneyUrl: 'https://creator.test/app/money',
-  },
-};
+const SAMPLE = TEMPLATE_SAMPLES;
 
 describe('email templates', () => {
   it.each(Object.keys(TEMPLATES) as TemplateKey[])('%s renders text and HTML with the support address and no "verified"', (k) => {

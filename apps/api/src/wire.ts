@@ -23,6 +23,17 @@ import { createExpenseService, createPaymentDetailsService, createReminderServic
 import { createMoneySummaryService } from './modules/money/summary';
 import { createDirectoryService } from './modules/network/directory';
 import { createNetworkService } from './modules/network/service';
+import { createLeadService } from './modules/leads/service';
+import { createNotificationService } from './modules/notifications/service';
+import { createFlagService } from './modules/platform/flags';
+import { createAccountService } from './modules/account/service';
+import { createPrivacyService } from './modules/privacy/service';
+import { createOpportunityService } from './modules/opportunities/service';
+import { createAdminCreatorService } from './modules/admin-ops/creators';
+import { createOpsService } from './modules/admin-ops/ops';
+import { createSafetyService } from './modules/admin-ops/safety';
+import { createSettingsService } from './modules/admin-ops/settings';
+import { createTeamService } from './modules/admin-ops/team';
 import { createBrandService } from './modules/workspace/brands';
 import { createCollaborationService } from './modules/workspace/collaborations';
 import { createDealService } from './modules/workspace/deals';
@@ -73,11 +84,13 @@ export function wireServices(i: WireInput): { deps: ServiceDeps; services: Servi
   // Image URLs are on the app origin; nginx sends /api to the API (ADR-013).
   const links = mediaLinks(deps.appOrigin, deps.hashKey);
   const presence = createPresenceService(deps, links);
+  const flags = createFlagService(i.db);
+  const staff = createStaffService(deps, sessions, i.totpNow ? { totpNow: i.totpNow } : {});
   const services: Services = {
     admission,
     applications: createApplicationService(deps),
     auth: createAuthService(deps, sessions, admission),
-    staff: createStaffService(deps, sessions, i.totpNow ? { totpNow: i.totpNow } : {}),
+    staff,
     adminApplications: createAdminApplicationService(deps, admission),
     profiles: createProfileService(deps, links),
     presence,
@@ -100,8 +113,23 @@ export function wireServices(i: WireInput): { deps: ServiceDeps; services: Servi
     },
     network: {
       directory: createDirectoryService(deps, links),
-      network: createNetworkService(deps, links),
+      network: createNetworkService(deps, links, flags),
       limiter: deps.limiter,
+      flags,
+    },
+    flags,
+    notifications: createNotificationService(deps),
+    leads: createLeadService(deps, flags),
+    account: createAccountService(deps, flags),
+    privacy: createPrivacyService(deps, i.storage),
+    opportunities: createOpportunityService(deps, flags),
+    adminOps: {
+      creators: createAdminCreatorService(deps),
+      safety: createSafetyService(deps),
+      ops: createOpsService(deps),
+      team: createTeamService(deps, staff),
+      settings: createSettingsService(deps),
+      flags,
     },
   };
   return { deps, services, authResolver: createAuthResolver(i.db, sessions) };

@@ -109,7 +109,7 @@ export function createAuthService(d: ServiceDeps, sessions: SessionStore, admiss
         throw new AppError('INVALID_CREDENTIALS');
       }
       if (u.status === 'SUSPENDED') throw new AppError('ACCOUNT_SUSPENDED');
-      if (u.status !== 'ACTIVE') throw new AppError('INVALID_CREDENTIALS');
+      if (u.status !== 'ACTIVE' && u.status !== 'DELETION_PENDING') throw new AppError('INVALID_CREDENTIALS');
       await limiter.reset(LIMITS.loginFailuresEmail, emailKey(input.email));
       await db.updateTable('users').set({ last_login_at: new Date() }).where('id', '=', u.id).execute();
       await audit(db, {

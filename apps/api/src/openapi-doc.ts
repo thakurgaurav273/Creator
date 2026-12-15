@@ -22,6 +22,13 @@ export function generateOpenApiJson(): string {
     workspace: unused,
     money: unused,
     network: unused,
+    flags: unused,
+    notifications: unused,
+    leads: unused,
+    account: unused,
+    privacy: unused,
+    opportunities: unused,
+    adminOps: unused,
   };
   const routes = buildRoutes({ config: { APP_VERSION: 'n/a', COOKIE_SECURE: true }, checks: unused, reference: unused, services });
   return JSON.stringify(buildOpenApi(routes, API_CONTRACT_VERSION), null, 2) + '\n';

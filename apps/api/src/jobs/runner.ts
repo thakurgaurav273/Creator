@@ -13,6 +13,20 @@ export interface JobContext {
 }
 export type JobHandler = (payload: unknown, ctx: JobContext) => Promise<void>;
 
+/**
+ * Thrown by a handler that cannot run yet for a reason that is not a failure (e.g. outgoing email is paused by its
+ * kill switch). The job goes back to the queue for `seconds` and the attempt is not counted.
+ */
+export class JobDeferred extends Error {
+  constructor(
+    readonly seconds: number,
+    reason: string
+  ) {
+    super(reason);
+    this.name = 'JobDeferred';
+  }
+}
+
 const BASE_DELAY_S = 30;
 const MAX_DELAY_S = 6 * 60 * 60;
 
@@ -119,6 +133,15 @@ export class JobRunner {
       logger.info('job succeeded');
     } catch (err) {
       const message = (err instanceof Error ? err.message : String(err)).slice(0, 2000);
+      if (err instanceof JobDeferred) {
+        logger.info({ deferSeconds: err.seconds, reason: message }, 'job deferred');
+        await sql`
+          UPDATE jobs SET status = 'QUEUED', locked_at = NULL, locked_by = NULL, attempts = attempts - 1,
+                 last_error = ${message}, run_at = now() + make_interval(secs => ${err.seconds})
+          WHERE id = ${job.id} AND locked_by = ${workerId} AND status = 'RUNNING'
+        `.execute(db);
+        return;
+      }
       if (job.attempts >= job.max_attempts) {
         logger.error({ err }, 'job failed on its last attempt; dead-lettered');
         await this.finish(job, 'DEAD', message);
@@ -166,13 +189,14 @@ export class JobRunner {
       await tick;
       this.o.onPoll?.();
       if (this.stopping) break;
-      if (n === 0) await new Promise<void>((r) => {
-        const t = setTimeout(r, pollMs);
-        this.wake = () => {
-          clearTimeout(t);
-          r();
-        };
-      });
+      if (n === 0)
+        await new Promise<void>((r) => {
+          const t = setTimeout(r, pollMs);
+          this.wake = () => {
+            clearTimeout(t);
+            r();
+          };
+        });
       this.wake = null;
     }
   }

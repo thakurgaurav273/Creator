@@ -125,7 +125,7 @@ export async function createTestApp(t: TestDatabase): Promise<TestApp> {
   const mail = captureSender();
   const runner = new JobRunner({
     db,
-    handlers: jobHandlers({ db, ring: deps.ring, sender: mail, emailFrom: 'Grovyn <no-reply@example.com>', supportEmail: 'support@example.com', admission: services.admission, storage, reminders: services.money.reminders, network: services.network.network }),
+    handlers: jobHandlers({ db, ring: deps.ring, sender: mail, emailFrom: 'Grovyn <no-reply@example.com>', supportEmail: 'support@example.com', admission: services.admission, storage, reminders: services.money.reminders, network: services.network.network, notifications: services.notifications, privacy: services.privacy }),
     workerId: 'test-worker',
     logger: silentLogger,
     batchSize: 50,

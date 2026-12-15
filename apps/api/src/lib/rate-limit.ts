@@ -102,4 +102,12 @@ export const LIMITS = {
   reportUser: { name: 'report:user', limit: 20, windowSeconds: 3600 },
   /** Directory suggestions per IP (one per keystroke after debounce). */
   suggestIp: { name: 'suggest:ip', limit: 600, windowSeconds: 3600 },
+  /** Brand enquiry form (P7): per network and per email. */
+  enquiryIp: { name: 'enquiry:ip', limit: 20, windowSeconds: 3600 },
+  enquiryEmail: { name: 'enquiry:email', limit: 5, windowSeconds: 3600 },
+  /** Data exports are heavy: three a day per account. */
+  exportUser: { name: 'export:user', limit: 3, windowSeconds: 86_400 },
+  feedbackUser: { name: 'feedback:user', limit: 20, windowSeconds: 3600 },
+  /** Staff "Send test to me". */
+  emailTestUser: { name: 'email-test:user', limit: 10, windowSeconds: 3600 },
 } as const satisfies Record<string, RateLimitRule>;

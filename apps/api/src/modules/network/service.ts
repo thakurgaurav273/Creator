@@ -28,6 +28,8 @@ import {
 import { sql } from 'kysely';
 import type { z } from 'zod';
 import type { ServiceDeps } from '../../deps';
+import { notify } from '../notifications/service';
+import type { FlagService } from '../platform/flags';
 import { audit } from '../../lib/audit';
 import { addDays, dateIn } from '../../lib/dates';
 import { AppError, fieldError } from '../../lib/errors';
@@ -61,9 +63,31 @@ interface Me {
   published: boolean;
 }
 
-export function createNetworkService(d: ServiceDeps, links: MediaLinks) {
+export function createNetworkService(d: ServiceDeps, links: MediaLinks, flags?: FlagService) {
   const { db } = d;
   const tx = <T>(fn: (trx: Trx) => Promise<T>) => db.transaction().execute(fn);
+  const nd = { email: d.email, appOrigin: d.appOrigin };
+
+  /** Tells the creator who received a new request (NETWORK_REQUEST; in-app and email per their settings). */
+  async function notifyRecipient(
+    trx: Trx,
+    fromId: string,
+    toId: string,
+    n: { title: (name: string) => string; body: string | null; link: string; dedupeKey: string }
+  ) {
+    const [from, to] = await Promise.all([
+      trx.selectFrom('creators').select('display_name').where('id', '=', fromId).executeTakeFirstOrThrow(),
+      trx.selectFrom('creators').select('user_id').where('id', '=', toId).executeTakeFirstOrThrow(),
+    ]);
+    await notify(trx, nd, {
+      userId: to.user_id,
+      type: 'NETWORK_REQUEST',
+      title: n.title(from.display_name),
+      body: n.body,
+      link: n.link,
+      dedupeKey: n.dedupeKey,
+    });
+  }
 
   // ---- shared ---------------------------------------------------------------------------------------------------
 
@@ -282,6 +306,7 @@ export function createNetworkService(d: ServiceDeps, links: MediaLinks) {
       .executeTakeFirst() as Promise<ConnRow | undefined>;
 
   async function sendConnection(userId: string, b: In<typeof ConnectionRequestCreateRequest>) {
+    await flags?.require('connection_requests');
     return tx(async (trx) => {
       const me = await meOf(trx, userId, true);
       requirePublished(me);
@@ -319,6 +344,12 @@ export function createNetworkService(d: ServiceDeps, links: MediaLinks) {
         .returning(connCols)
         .executeTakeFirstOrThrow()) as ConnRow;
       await syncTasks(trx, t.id);
+      await notifyRecipient(trx, me.id, t.id, {
+        title: (name) => `${name} wants to connect`,
+        body: b.note ?? null,
+        link: '/app/network?tab=requests',
+        dedupeKey: `connection:${row.id}`,
+      });
       return { created: true, dto: connDto(row, me.id, await personFor(trx, t.id)) };
     });
   }
@@ -642,6 +673,7 @@ export function createNetworkService(d: ServiceDeps, links: MediaLinks) {
   };
 
   async function sendCollabRequest(userId: string, b: In<typeof CollabRequestCreateRequest>) {
+    await flags?.require('collab_requests');
     return tx(async (trx) => {
       const me = await meOf(trx, userId, true);
       requirePublished(me);
@@ -670,6 +702,12 @@ export function createNetworkService(d: ServiceDeps, links: MediaLinks) {
         .returning(creqCols)
         .executeTakeFirstOrThrow()) as CreqRow;
       await syncTasks(trx, t.id);
+      await notifyRecipient(trx, me.id, t.id, {
+        title: (name) => `${name} sent you a collaboration request`,
+        body: b.idea,
+        link: `/app/collab-requests?id=${row.id}`,
+        dedupeKey: `collab_request:${row.id}`,
+      });
       return { created: true, dto: await creqDto(trx, row, me.id) };
     });
   }

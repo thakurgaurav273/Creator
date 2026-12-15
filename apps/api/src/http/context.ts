@@ -22,7 +22,8 @@ export function createAuthResolver(db: Db, sessions: SessionStore): AuthResolver
       if (!s) return null;
       const u = await db.selectFrom('users').select(['email', 'timezone', 'status']).where('id', '=', s.userId).executeTakeFirst();
       if (!u) return null;
-      if (u.status !== 'ACTIVE') {
+      // An account waiting for deletion can still sign in, to cancel the request (ADR-017); it is hidden publicly.
+      if (u.status !== 'ACTIVE' && u.status !== 'DELETION_PENDING') {
         await sessions.revoke(s.id, `user ${u.status.toLowerCase()}`);
         if (u.status === 'SUSPENDED') throw new AppError('ACCOUNT_SUSPENDED');
         return null;
