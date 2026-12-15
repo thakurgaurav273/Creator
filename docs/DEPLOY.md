@@ -48,11 +48,10 @@ First staff member: `node dist/cli/bootstrap-admin.js --email … --name … --r
 ## Smoke check after a deploy
 
 ```bash
-curl -fsS https://creator.grovyn.in/api/v1/auth/session
-curl -fsS https://console.grovyn.in/api/v1/auth/csrf
+scripts/post-deploy-smoke.sh https://creator.grovyn.in https://console.grovyn.in <APP_VERSION>
 ```
 
-Then in the console: sign in, open Overview and Emails (the email log shows the last sends and any failures), and confirm `/healthz` reports the expected `APP_VERSION`.
+It makes read-only requests: `/healthz` and `/readyz` on both hosts (the static containers proxy them to the API), the public reference data, the directory, the sitemap, the landing page and the console shell, and compares the running version. Then sign in to the console and look at Overview and Emails. Not yet run against a real host.
 
 ## Rollback
 
