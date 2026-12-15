@@ -1,30 +1,39 @@
+import { useState } from 'react';
+import type { Deal } from '@grovyn/api-client';
 import {
   ACTIVE_STAGES,
+  addDays,
   ENQUIRY_DECLINE_REASONS,
   isoDate,
   LOST_REASONS,
-  SOURCES,
   brandNewSchema,
   dealNewSchema,
   wonSchema,
-  type Id,
 } from '@grovyn/contracts';
 import { z } from 'zod';
+import { client, keys, newKey, useApi } from '../../api';
 import { useWs } from '../context';
 import { CancelButton, FormError, Modal, useLegacyForm } from '../Modal';
 import { confetti, Options } from '../ui';
 import { useSetupCelebration } from './common';
+import { CREATOR_SOURCE_LABELS, DECLINE_REASON, LOST_REASON, SOURCE, STAGE } from '../data/labels';
+import { orNull, paiseOf, rupeesOf } from '../data/server';
 
-export function EnquiryDeclineModal({ id }: { id: Id }) {
+/** The creator's settings (follow-up and payment defaults). */
+export function useSettings() {
+  return useApi(keys.of('getSettings'), () => client.getSettings({}));
+}
+
+export function EnquiryDeclineModal({ id }: { id: string }) {
   const ws = useWs();
-  const r = ws.S.inbox.find((x) => x.id === id);
+  const inbox = useApi(keys.of('listInbox', 'NEW'), () => client.listInbox({ query: { status: 'NEW' } }));
+  const r = inbox.data?.items.find((x) => x.id === id);
   const f = useLegacyForm(z.object({ r: z.string() }), { r: 'Not available on those dates' });
-  if (!r) return null;
   return (
     <Modal
-      title={'Decline ' + r.brand}
+      title={'Decline ' + (r?.brand ?? 'this enquiry')}
       onSubmit={f.handleSubmit(async (v) => {
-        await ws.act({ type: 'enquiry.decline', id, reason: v.r });
+        await ws.run(() => client.declineEnquiry({ id, body: { reason: DECLINE_REASON.code(v.r) } }));
         ws.toast('Declined.');
         ws.closeModal();
       })}
@@ -50,14 +59,20 @@ export function EnquiryDeclineModal({ id }: { id: Id }) {
   );
 }
 
-export function DealNewModal({ brandId }: { brandId: Id | null }) {
+export function DealNewModal({ brandId }: { brandId: string | null }) {
+  const settings = useSettings();
+  const brand = useApi(keys.of('getBrand', brandId), () => client.getBrand({ id: brandId! }), { enabled: !!brandId });
+  if (!settings.data || (brandId && !brand.data)) return null;
+  return <DealNewForm brandName={brand.data?.name ?? ''} brandId={brandId} followDays={settings.data.followUpDays} />;
+}
+
+function DealNewForm({ brandName, brandId, followDays }: { brandName: string; brandId: string | null; followDays: number }) {
   const ws = useWs();
   const celebrate = useSetupCelebration();
-  const b = brandId ? ws.M.brand(brandId) : undefined;
   const f = useLegacyForm(dealNewSchema, {
-    brand: b ? b.name : '',
+    brand: brandName,
     stage: 'Lead',
-    next: isoDate(ws.M.addDays(ws.S.set.followDays)),
+    next: isoDate(addDays(ws.now, followDays)),
     title: '',
     value: '',
   });
@@ -65,9 +80,20 @@ export function DealNewModal({ brandId }: { brandId: Id | null }) {
     <Modal
       title="New deal"
       onSubmit={f.handleSubmit(async (v) => {
-        const r = await ws.act({ type: 'deal.create', ...v });
+        const sameBrand = brandId && v.brand.trim().toLowerCase() === brandName.trim().toLowerCase();
+        await ws.run(() =>
+          client.createDeal({
+            body: {
+              ...(sameBrand ? { brandId: brandId! } : { brandName: v.brand.trim() }),
+              title: v.title.trim(),
+              stage: STAGE.code(v.stage) as 'LEAD',
+              nextFollowUpOn: v.next || null,
+              valuePaise: paiseOf(v.value),
+            },
+          })
+        );
         ws.toast('Deal added.');
-        celebrate(r);
+        await celebrate();
         ws.closeModal();
         ws.closeDrawer();
         ws.go('deals');
@@ -118,21 +144,28 @@ export function DealNewModal({ brandId }: { brandId: Id | null }) {
   );
 }
 
-export function WonModal({ id }: { id: Id }) {
+export function WonModal({ id }: { id: string }) {
+  const settings = useSettings();
+  const deal = useApi(keys.of('getDeal', id), () => client.getDeal({ id }));
+  if (!settings.data || !deal.data) return null;
+  return <WonForm d={deal.data} payDays={settings.data.payWithinDays} />;
+}
+
+function WonForm({ d, payDays }: { d: Deal; payDays: number }) {
   const ws = useWs();
-  const d = ws.M.deal(id)!;
+  const key = useState(newKey)[0];
   const f = useLegacyForm(wonSchema, {
-    value: d.value ? String(d.value) : '',
+    value: rupeesOf(d.valuePaise),
     title: d.title,
-    dels: (d.services || '')
+    dels: (d.servicesText || '')
       .split(/,| and /)
       .map((s) => s.trim())
       .filter(Boolean)
       .join('\n'),
-    due: isoDate(ws.M.addDays(7)),
+    due: isoDate(addDays(ws.now, 7)),
     pub: '',
     adv: '50',
-    days: String(ws.S.set.payDays),
+    days: String(payDays),
     scope: 'Organic on their pages',
     months: '3',
     bitem: '',
@@ -141,13 +174,33 @@ export function WonModal({ id }: { id: Id }) {
   });
   return (
     <Modal
-      title={'Confirm the deal: ' + ws.M.brandName(d.b)}
+      title={'Confirm the deal: ' + d.brand.name}
       onSubmit={f.handleSubmit(async (v) => {
-        const r = await ws.act({ type: 'deal.win', id, ...v });
+        const r = await ws.run(() =>
+          client.winDeal({
+            id: d.id,
+            idempotencyKey: key,
+            body: {
+              version: d.version,
+              agreedFeePaise: paiseOf(v.value) ?? 0,
+              collaborationTitle: v.title.trim(),
+              deliverables: v.dels,
+              firstDueOn: v.due || null,
+              publishByOn: v.pub || null,
+              advancePct: Number(v.adv),
+              payWithinDays: Number(v.days),
+              usageScope: v.scope.trim(),
+              usageMonths: Number(v.months),
+              barterItem: orNull(v.bitem),
+              barterValuePaise: paiseOf(v.bval),
+              createAdvanceInvoice: !!v.advinv && Number(v.adv) > 0,
+            },
+          })
+        );
         confetti();
         ws.toast('Deal won! Collaboration created.');
         ws.closeModal();
-        if (r.collabId) ws.openDrawer({ kind: 'collab', id: r.collabId }, 'dels');
+        ws.openDrawer({ kind: 'collab', id: r.collaboration.id }, 'dels');
       })}
       footer={
         <>
@@ -244,14 +297,14 @@ export function WonModal({ id }: { id: Id }) {
   );
 }
 
-export function LostModal({ id }: { id: Id }) {
+export function LostModal({ id, version }: { id: string; version: number }) {
   const ws = useWs();
   const f = useLegacyForm(z.object({ r: z.string() }), { r: 'No reply' });
   return (
     <Modal
       title="Mark as lost"
       onSubmit={f.handleSubmit(async (v) => {
-        await ws.act({ type: 'deal.lose', id, reason: v.r });
+        await ws.run(() => client.loseDeal({ id, body: { version, reason: LOST_REASON.code(v.r) } }));
         ws.closeModal();
       })}
       footer={
@@ -275,18 +328,22 @@ export function LostModal({ id }: { id: Id }) {
 
 export function BrandNewModal() {
   const ws = useWs();
-  const f = useLegacyForm(
-    brandNewSchema.refine((v) => !ws.S.brands.some((x) => x.name.toLowerCase() === v.n.trim().toLowerCase()), {
-      path: ['n'],
-      error: (iss) => 'You already have ' + String((iss.input as { n?: string })?.n ?? '').trim() + '.',
-    }),
-    { n: '', i: '', c: '', s: 'My pitch' }
-  );
+  // A duplicate name is refused by the server (409), which the toast reports.
+  const f = useLegacyForm(brandNewSchema, { n: '', i: '', c: '', s: 'My pitch' });
   return (
     <Modal
       title="Add a brand"
       onSubmit={f.handleSubmit(async (v) => {
-        await ws.act({ type: 'brand.create', n: v.n, i: v.i, c: v.c, s: v.s });
+        await ws.run(() =>
+          client.createBrand({
+            body: {
+              name: v.n.trim(),
+              industry: orNull(v.i),
+              city: orNull(v.c),
+              source: SOURCE.code(v.s) as never,
+            },
+          })
+        );
         ws.toast('Brand added.');
         ws.closeModal();
         ws.go('brands');
@@ -322,7 +379,7 @@ export function BrandNewModal() {
         How you met
       </label>
       <select className="in" id="nb4" {...f.register('s')}>
-        <Options list={SOURCES} />
+        <Options list={CREATOR_SOURCE_LABELS} />
       </select>
       <FormError msg={f.error} />
     </Modal>

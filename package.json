@@ -23,7 +23,10 @@
     "test:integration": "turbo run test:integration",
     "test:parity": "pnpm --filter @grovyn/parity test",
     "format": "prettier --write .",
-    "format:check": "prettier --check ."
+    "format:check": "prettier --check .",
+    "client:generate": "pnpm --filter @grovyn/api-client client:generate",
+    "client:check": "pnpm --filter @grovyn/api-client client:check",
+    "test:e2e": "pnpm --filter @grovyn/e2e test"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

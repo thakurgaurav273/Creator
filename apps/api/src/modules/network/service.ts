@@ -705,7 +705,7 @@ export function createNetworkService(d: ServiceDeps, links: MediaLinks, flags?: 
       await notifyRecipient(trx, me.id, t.id, {
         title: (name) => `${name} sent you a collaboration request`,
         body: b.idea,
-        link: `/app/collab-requests?id=${row.id}`,
+        link: `/app/requests?id=${row.id}`,
         dedupeKey: `collab_request:${row.id}`,
       });
       return { created: true, dto: await creqDto(trx, row, me.id) };

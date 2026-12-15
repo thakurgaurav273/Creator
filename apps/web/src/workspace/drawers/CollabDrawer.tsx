@@ -1,4 +1,7 @@
+// Collaboration drawer (legacy openCollab, WS L1322–1470) on /me/collaborations/{id} and its invoices. Money,
+// rights status and deliverable counts are the server's; writes send the collaboration's version where it has one.
 import { useState } from 'react';
+import type { CollaborationDetail, Deliverable } from '@grovyn/api-client';
 import {
   barterSchema,
   COLLAB_STATUSES,
@@ -10,81 +13,66 @@ import {
   fmtDay,
   fmtDayLong,
   HTTP_OR_HTTPS,
-  inr,
-  invoiceBalance,
-  invoiceNet,
-  invoicePaid,
-  invoiceTone,
+  INVOICE_DISPLAY_LABELS,
   isoDate,
-  sumBy,
   termsSchema,
-  usageEnd,
-  usageStatus,
-  type Collab,
-  type CollabStatus,
-  type DeliverableStatus,
-  type Id,
 } from '@grovyn/contracts';
 import { Icon } from '@grovyn/ui';
+import { client, keys, useApi } from '../../api';
 import { useWs, type WorkspaceUi } from '../context';
 import { useLegacyForm } from '../Modal';
 import { Badge, confetti, DrawerHead, DTabs, Kpi, Options } from '../ui';
 import { ChangeRequestModal } from '../modals/collabs';
-import { InvoiceNewModal, PaymentModal } from '../modals/money';
+import { InvoiceNewModal, IssueButton, PaymentModal } from '../modals/money';
+import { CollabSteps, RIGHTS_STATUS } from '../views/WorkViews';
+import { COLLAB_STATUS, CONTENT_PLATFORM, CONTRACT_STATUS, DELIVERABLE_STATUS } from '../data/labels';
+import { at, day, money, orNull, paiseOf, rupeesOf } from '../data/server';
 
-/** Step tracker (legacy cSteps, WS L976). */
-export function CollabSteps({ c }: { c: Collab }) {
-  const { M } = useWs();
-  const allIn = c.dels.length && c.dels.every((x) => x.st !== 'To do' && x.st !== 'In progress');
-  const allOk = c.dels.length && c.dels.every((x) => x.st === 'Approved' || x.st === 'Published');
-  const allPub = c.dels.length && c.dels.every((x) => x.st === 'Published');
-  const invoiced = c.value === 0 || M.collabInvoiced(c) >= c.value;
-  const paid = c.value === 0 || (invoiced && sumBy(M.collabInvoices(c), invoiceBalance) === 0);
-  let next = false;
-  const steps: [string, boolean][] = [
-    ['Submitted', !!allIn],
-    ['Approved', !!allOk],
-    ['Published', !!allPub],
-    ['Invoiced', invoiced],
-    ['Paid', paid],
-  ];
-  return (
-    <div className="steps">
-      {steps.map((s) => {
-        let cls = '';
-        if (s[1]) cls = 'd';
-        else if (!next) {
-          next = true;
-          cls = 'n';
-        }
-        return (
-          <span className={cls} key={s[0]}>
-            {(s[1] ? '✓ ' : '') + s[0]}
-          </span>
-        );
-      })}
-    </div>
-  );
-}
+type C = CollaborationDetail;
+const quiet = () => undefined;
 
-export function CollabDrawer({ id }: { id: Id }) {
+export const INVOICE_TONE: Record<string, string> = {
+  DRAFT: 'dash',
+  DUE: '',
+  PART_PAID: 'wn',
+  OVERDUE: 'bd',
+  PAID: 'ok',
+  VOID: 'dash',
+};
+
+export function CollabDrawer({ id }: { id: string }) {
   const ws = useWs();
-  const { M, ui } = ws;
-  const c = M.collab(id);
-  if (!c) return null;
-  const t = ui.ctab;
+  const q = useApi(keys.of('getCollaboration', id), () => client.getCollaboration({ id }));
+  const c = q.data;
+  if (!c)
+    return (
+      <DrawerHead
+        kicker="COLLABORATION"
+        title={q.isError ? 'This collaboration is not available.' : 'Loading…'}
+        onClose={ws.closeDrawer}
+      />
+    );
+  const t = ws.ui.ctab;
   return (
     <>
       <DrawerHead
-        kicker={'COLLABORATION · ' + M.collabName(c)}
+        kicker={'COLLABORATION · ' + c.with.name}
         title={c.title}
         right={
-          c.b ? (
-            <button className="btn sm" type="button" onClick={() => ws.openDrawer({ kind: 'brand', id: c.b! })}>
+          c.with.brandId ? (
+            <button
+              className="btn sm"
+              type="button"
+              onClick={() => ws.openDrawer({ kind: 'brand', id: c.with.brandId! })}
+            >
               Brand
             </button>
-          ) : c.p ? (
-            <button className="btn sm" type="button" onClick={() => ws.openDrawer({ kind: 'person', id: c.p! })}>
+          ) : c.with.partnerSlug ? (
+            <button
+              className="btn sm"
+              type="button"
+              onClick={() => ws.openDrawer({ kind: 'person', slug: c.with.partnerSlug! })}
+            >
               Creator
             </button>
           ) : undefined
@@ -105,20 +93,24 @@ export function CollabDrawer({ id }: { id: Id }) {
         onChange={(v) => ws.setUi({ ctab: v })}
       />
       <div className="mt">
-        {t === 'overview' ? <BriefTab c={c} /> : null}
+        {t === 'overview' ? <BriefTab key={c.id + c.version} c={c} /> : null}
         {t === 'dels' ? <DeliverablesTab c={c} /> : null}
-        {t === 'terms' ? <TermsTab key={c.id + JSON.stringify(c.usage) + JSON.stringify(c.terms)} c={c} /> : null}
+        {t === 'terms' ? <TermsTab key={c.id + c.version + JSON.stringify(c.usageRights)} c={c} /> : null}
         {t === 'money' ? <MoneyTab c={c} /> : null}
       </div>
     </>
   );
 }
 
-function BriefTab({ c }: { c: Collab }) {
+function BriefTab({ c }: { c: C }) {
   const ws = useWs();
   const [rn, setRn] = useState('');
   const [ru, setRu] = useState('');
-  const f = useLegacyForm(collabOverviewSchema, { brief: c.brief, cst: c.contract.st, clink: c.contract.link });
+  const f = useLegacyForm(collabOverviewSchema, {
+    brief: c.brief ?? '',
+    cst: CONTRACT_STATUS.label(c.contractStatus) as (typeof CONTRACT_STATUSES)[number],
+    clink: c.contractLink ?? '',
+  });
   return (
     <>
       <div className="f2">
@@ -129,13 +121,18 @@ function BriefTab({ c }: { c: Collab }) {
           <select
             className="in"
             id="co0"
-            value={c.status}
-            onChange={async (e) => {
-              const r = await ws.act({ type: 'collab.setStatus', id: c.id, status: e.target.value as CollabStatus });
-              if (r.completed) {
-                confetti();
-                ws.toast('Collaboration complete. Well done!');
-              } else ws.toast('Status updated.');
+            value={COLLAB_STATUS.label(c.status)}
+            onChange={(e) => {
+              const status = COLLAB_STATUS.code(e.target.value);
+              if (!status) return;
+              ws.run(() => client.setCollaborationStatus({ id: c.id, body: { version: c.version, status } }))
+                .then(() => {
+                  if (status === 'COMPLETED') {
+                    confetti();
+                    ws.toast('Collaboration complete. Well done!');
+                  } else ws.toast('Status updated.');
+                })
+                .catch(quiet);
             }}
           >
             <Options list={COLLAB_STATUSES} />
@@ -144,7 +141,7 @@ function BriefTab({ c }: { c: Collab }) {
         <div>
           <label className="lbl">Fee</label>
           <p style={{ margin: '8px 0 0' }}>
-            <b>{c.value ? inr(c.value) : 'No fee'}</b>
+            <b>{c.agreedFeePaise ? money(c.agreedFeePaise) : 'No fee'}</b>
             {c.barter ? (
               <>
                 {' '}
@@ -157,8 +154,20 @@ function BriefTab({ c }: { c: Collab }) {
       <form
         noValidate
         onSubmit={f.handleSubmit(async (v) => {
-          await ws.act({ type: 'collab.updateOverview', id: c.id, ...v });
-          ws.toast('Saved.');
+          await ws
+            .run(() =>
+              client.updateCollaboration({
+                id: c.id,
+                body: {
+                  version: c.version,
+                  brief: orNull(v.brief),
+                  contractStatus: CONTRACT_STATUS.code(v.cst),
+                  contractLink: orNull(v.clink),
+                },
+              })
+            )
+            .then(() => ws.toast('Saved.'))
+            .catch(quiet);
         })}
       >
         <label className="lbl" htmlFor="co1">
@@ -188,13 +197,13 @@ function BriefTab({ c }: { c: Collab }) {
         </div>
       </form>
       <h4>References</h4>
-      {c.refs.length ? (
+      {c.references.length ? (
         <ul className="list">
-          {c.refs.map((r, i) => (
+          {c.references.map((r, i) => (
             <li className="sm" key={i}>
               <Icon name="link" size={15} />
-              <a className="grow" href={r.u} target="_blank" rel="noopener noreferrer">
-                {r.n}
+              <a className="grow" href={r.url} target="_blank" rel="noopener noreferrer">
+                {r.name}
               </a>
             </li>
           ))}
@@ -227,9 +236,18 @@ function BriefTab({ c }: { c: Collab }) {
               ws.toast('Add a name and a full link starting with https://', true);
               return;
             }
-            await ws.act({ type: 'collab.addReference', id: c.id, n: rn, u: ru });
-            setRn('');
-            setRu('');
+            await ws
+              .run(() =>
+                client.updateCollaboration({
+                  id: c.id,
+                  body: { version: c.version, references: [...c.references, { name: rn.trim(), url: ru.trim() }] },
+                })
+              )
+              .then(() => {
+                setRn('');
+                setRu('');
+              })
+              .catch(quiet);
           }}
         >
           Add
@@ -239,22 +257,45 @@ function BriefTab({ c }: { c: Collab }) {
   );
 }
 
-function DeliverablesTab({ c }: { c: Collab }) {
+function DeliverablesTab({ c }: { c: C }) {
   const ws = useWs();
-  const f = useLegacyForm(deliverableAddSchema, { t: '', qty: '1', due: '', pub: '', pl: 'Instagram', rmax: '1' });
+  const f = useLegacyForm(deliverableAddSchema, {
+    t: '',
+    qty: '1',
+    due: '',
+    pub: '',
+    pl: 'Instagram',
+    rmax: String(c.defaultRevisionLimit),
+  });
   return (
     <>
-      {c.dels.map((x) => (
-        <DeliverableRow key={x.id} c={c} id={x.id} />
+      {c.deliverables.map((x) => (
+        <DeliverableRow key={x.id + (x.liveUrl ?? '')} c={c} x={x} />
       ))}
       <h4>Add a deliverable</h4>
       <form
         noValidate
         onSubmit={f.handleSubmit(
           async (v) => {
-            await ws.act({ type: 'deliverable.add', collab: c.id, ...v });
-            ws.toast('Added.');
-            f.reset();
+            await ws
+              .run(() =>
+                client.createDeliverable({
+                  id: c.id,
+                  body: {
+                    title: v.t.trim(),
+                    quantity: Number(v.qty) || 1,
+                    dueOn: v.due || null,
+                    publishByOn: v.pub || null,
+                    platform: CONTENT_PLATFORM.code(v.pl),
+                    revisionLimit: Number(v.rmax) || 0,
+                  },
+                })
+              )
+              .then(() => {
+                ws.toast('Added.');
+                f.reset();
+              })
+              .catch(quiet);
           },
           (e) => ws.toast(String(Object.values(e)[0]?.message ?? ''), true)
         )}
@@ -309,47 +350,52 @@ function DeliverablesTab({ c }: { c: Collab }) {
   );
 }
 
-function DeliverableRow({ c, id }: { c: Collab; id: Id }) {
+function DeliverableRow({ c, x }: { c: C; x: Deliverable }) {
   const ws = useWs();
-  const x = c.dels.find((d) => d.id === id)!;
-  const [link, setLink] = useState(x.link);
+  const [link, setLink] = useState(x.liveUrl ?? '');
   return (
     <div className="dl">
       <div className="row btw">
-        <b className="sm">{x.t + (x.qty > 1 ? ' ×' + x.qty : '')}</b>
+        <b className="sm">{x.title + (x.quantity > 1 ? ' ×' + x.quantity : '')}</b>
         <select
           className="in sm"
-          aria-label={'Status of ' + x.t}
-          value={x.st}
-          onChange={async (e) => {
-            const r = await ws.act({
-              type: 'deliverable.setStatus',
-              collab: c.id,
-              id: x.id,
-              st: e.target.value as DeliverableStatus,
-            });
-            ws.toast(r.allPublished ? 'All published. Time to invoice the balance.' : 'Updated.');
+          aria-label={'Status of ' + x.title}
+          value={DELIVERABLE_STATUS.label(x.status)}
+          onChange={(e) => {
+            const status = DELIVERABLE_STATUS.code(e.target.value);
+            if (!status) return;
+            ws.run(async () => {
+              await client.setDeliverableStatus({ id: x.id, body: { status } });
+              return client.getCollaboration({ id: c.id });
+            })
+              .then((after) => {
+                const n = after.deliverableCounts;
+                ws.toast(
+                  n.total > 0 && n.published === n.total ? 'All published. Time to invoice the balance.' : 'Updated.'
+                );
+              })
+              .catch(quiet);
           }}
         >
           <Options list={DELIVERABLE_STATUSES} />
         </select>
       </div>
       <div className="xs mut" style={{ margin: '4px 0 8px' }}>
-        {x.pl} · submit {x.due ? fmtDay(x.due) : '–'} · publish {x.pub ? fmtDay(x.pub) : '–'} · revisions {x.rev} of{' '}
-        {x.rmax}
-        {x.rev > x.rmax ? (
+        {CONTENT_PLATFORM.label(x.platform)} · submit {x.dueOn ? fmtDay(day(x.dueOn)) : '–'} · publish{' '}
+        {x.publishByOn ? fmtDay(day(x.publishByOn)) : '–'} · revisions {x.revisionsUsed} of {x.revisionLimit}
+        {x.overLimit ? (
           <>
             {' '}
             <Badge text="Over the agreed limit" tone="bd" />
           </>
         ) : null}
       </div>
-      {x.notes.length ? (
+      {x.revisions.length ? (
         <ul className="list">
-          {x.notes.map((n, i) => (
-            <li className="xs" key={i}>
-              <span className="grow">Change requested: {n.t}</span>
-              <span className="mut">{fmtDay(n.at)}</span>
+          {x.revisions.map((n) => (
+            <li className="xs" key={n.id}>
+              <span className="grow">Change requested: {n.note}</span>
+              <span className="mut">{fmtDay(at(n.requestedAt))}</span>
             </li>
           ))}
         </ul>
@@ -372,17 +418,15 @@ function DeliverableRow({ c, id }: { c: Collab; id: Id }) {
               ws.toast('Use a full link starting with https://', true);
               return;
             }
-            await ws.act({ type: 'deliverable.setLink', collab: c.id, id: x.id, link: val });
-            ws.toast('Link saved.');
+            await ws
+              .run(() => client.updateDeliverable({ id: x.id, body: { liveUrl: val || null } }))
+              .then(() => ws.toast('Link saved.'))
+              .catch(quiet);
           }}
         >
           Save link
         </button>
-        <button
-          className="btn sm"
-          type="button"
-          onClick={() => ws.openModal(<ChangeRequestModal collab={c.id} id={x.id} />)}
-        >
+        <button className="btn sm" type="button" onClick={() => ws.openModal(<ChangeRequestModal x={x} />)}>
           Log change request
         </button>
       </div>
@@ -390,24 +434,43 @@ function DeliverableRow({ c, id }: { c: Collab; id: Id }) {
   );
 }
 
-function TermsTab({ c }: { c: Collab }) {
+function TermsTab({ c }: { c: C }) {
   const ws = useWs();
-  const s = usageStatus(c.usage, ws.now);
+  const u = c.usageRights;
+  const ex = c.exclusivity;
   const f = useLegacyForm(termsSchema, {
-    scope: c.usage.scope,
-    start: isoDate(c.usage.start),
-    months: String(c.usage.months),
-    excl: c.usage.excl,
-    exclUntil: isoDate(c.usage.exclUntil),
-    adv: String(c.terms.adv),
-    days: String(c.terms.days),
+    scope: u?.scopeText ?? '',
+    start: u?.startsOn ?? isoDate(ws.now),
+    months: String(u?.months ?? 0),
+    excl: ex?.text ?? '',
+    exclUntil: ex?.endsOn ?? '',
+    adv: String(c.advancePct),
+    days: String(c.payWithinDays),
   });
   return (
     <form
       noValidate
       onSubmit={f.handleSubmit(async (v) => {
-        await ws.act({ type: 'collab.updateTerms', id: c.id, ...v });
-        ws.toast('Saved.');
+        await ws
+          .run(async () => {
+            if (v.scope.trim() && v.start)
+              await client.putUsageRights({
+                id: c.id,
+                body: { scopeText: v.scope.trim(), startsOn: v.start, months: Number(v.months) || 0 },
+              });
+            if (v.excl.trim())
+              await client.putExclusivity({ id: c.id, body: { text: v.excl.trim(), endsOn: v.exclUntil || null } });
+            else if (ex) await client.deleteExclusivity({ id: c.id });
+            const adv = Number(v.adv);
+            const days = Number(v.days);
+            if (adv !== c.advancePct || days !== c.payWithinDays)
+              await client.putCollaborationTerms({
+                id: c.id,
+                body: { version: c.version, advancePct: adv, payWithinDays: days },
+              });
+          })
+          .then(() => ws.toast('Saved.'))
+          .catch(quiet);
       })}
     >
       <label className="lbl" htmlFor="ct1">
@@ -452,9 +515,15 @@ function TermsTab({ c }: { c: Collab }) {
           <input className="in" id="ct7" type="number" min={0} {...f.register('days')} />
         </div>
       </div>
-      <p className="sm mt">
-        Rights end <b>{fmtDayLong(usageEnd(c.usage))}</b> <Badge text={s[0]} tone={s[1]} />
-      </p>
+      {u ? (
+        <p className="sm mt">
+          Rights end <b>{fmtDayLong(day(u.endsOn))}</b>{' '}
+          <Badge text={RIGHTS_STATUS[u.status][0]} tone={RIGHTS_STATUS[u.status][1]} />
+        </p>
+      ) : (
+        <p className="sm mut mt">No usage rights recorded yet.</p>
+      )}
+      {ex?.endingSoon ? <p className="sm">Exclusivity ends soon.</p> : null}
       <div className="row mt">
         <button className="btn pri" type="submit">
           Save
@@ -464,55 +533,60 @@ function TermsTab({ c }: { c: Collab }) {
   );
 }
 
-function MoneyTab({ c }: { c: Collab }) {
+function MoneyTab({ c }: { c: C }) {
   const ws = useWs();
-  const { M } = ws;
-  const invs = M.collabInvoices(c);
+  const invs = useApi(keys.of('listInvoices', 'collab', c.id), () =>
+    client.listInvoices({ query: { filter: 'all', collaborationId: c.id, limit: 100 } })
+  );
+  const list = (invs.data?.items ?? []).filter((i) => i.status !== 'VOID');
+  const hasAdvance = list.some((i) => i.kind === 'ADVANCE');
   return (
     <>
       <div className="kpis" style={{ gridTemplateColumns: 'repeat(2,1fr)' }}>
-        <Kpi label="Agreed fee" value={inr(c.value)} sub="Before GST" />
-        <Kpi label="Invoiced" value={inr(M.collabInvoiced(c))} sub={inr(M.collabUninvoiced(c)) + ' not invoiced'} />
-        <Kpi label="Received" value={inr(M.collabPaid(c))} sub="After TDS" />
+        <Kpi label="Agreed fee" value={money(c.agreedFeePaise)} sub="Before GST" />
+        <Kpi
+          label="Invoiced"
+          value={money(c.money.invoicedPaise)}
+          sub={money(c.money.uninvoicedPaise) + ' not invoiced'}
+        />
+        <Kpi label="Received" value={money(c.money.receivedPaise)} sub="After TDS" />
         <Kpi
           label="Barter"
-          value={c.barter ? inr(c.barter.value) : '–'}
+          value={c.barter ? money(c.barter.valuePaise) : '–'}
           sub={c.barter ? (c.barter.received ? 'Received' : 'Not received yet') : 'None recorded'}
         />
       </div>
       <div className="row mt">
-        {c.terms.adv > 0 && c.value > 0 && !invs.some((i) => /advance/i.test(i.desc)) ? (
+        {c.advancePct > 0 && c.agreedFeePaise > 0 && invs.data && !hasAdvance ? (
           <button
             className="btn"
             type="button"
-            onClick={async () => {
-              const r = await ws.act({ type: 'collab.invoiceAdvance', id: c.id });
-              ws.toast('Invoice ' + r.invoiceNo + ' created.');
-            }}
+            onClick={() => ws.openModal(<InvoiceNewModal collabId={c.id} kind="ADVANCE" />)}
           >
-            Invoice the {c.terms.adv}% advance
+            Invoice the {c.advancePct}% advance
           </button>
         ) : null}
-        {M.collabUninvoiced(c) > 0 ? (
+        {c.money.uninvoicedPaise > 0 ? (
           <button className="btn pri" type="button" onClick={() => ws.openModal(<InvoiceNewModal collabId={c.id} />)}>
-            Invoice {inr(M.collabUninvoiced(c))}
+            Invoice {money(c.money.uninvoicedPaise)}
           </button>
         ) : null}
       </div>
       <h4>Invoices</h4>
-      {invs.length ? (
+      {list.length ? (
         <ul className="list">
-          {invs.map((i) => (
+          {list.map((i) => (
             <li className="sm" key={i.id}>
               <span className="grow">
-                <b>{i.no}</b> · {i.desc}
+                <b>{i.number ?? 'Draft'}</b> · {i.description}
                 <br />
                 <span className="xs mut">
-                  Due {fmtDay(i.due)} · received {inr(invoicePaid(i))} of {inr(invoiceNet(i))}
+                  Due {fmtDay(day(i.dueDate))} · received {money(i.receivedPaise)} of {money(i.totalPaise)}
                 </span>
               </span>
-              <Badge text={M.status(i)} tone={invoiceTone(M.status(i))} />
-              {invoiceBalance(i) > 0 ? (
+              <Badge text={INVOICE_DISPLAY_LABELS[i.displayStatus]} tone={INVOICE_TONE[i.displayStatus]} />
+              {i.status === 'DRAFT' ? <IssueButton id={i.id} version={i.version} /> : null}
+              {i.balancePaise > 0 && i.status !== 'DRAFT' ? (
                 <button className="btn sm" type="button" onClick={() => ws.openModal(<PaymentModal id={i.id} />)}>
                   Record payment
                 </button>
@@ -521,19 +595,19 @@ function MoneyTab({ c }: { c: Collab }) {
           ))}
         </ul>
       ) : (
-        <p className="sm mut">No invoices yet.</p>
+        <p className="sm mut">{invs.isPending ? 'Loading…' : 'No invoices yet.'}</p>
       )}
       <BarterForm key={JSON.stringify(c.barter)} c={c} />
     </>
   );
 }
 
-function BarterForm({ c }: { c: Collab }) {
+function BarterForm({ c }: { c: C }) {
   const ws = useWs();
   const b = c.barter;
   const f = useLegacyForm(barterSchema, {
     item: b ? b.item : '',
-    value: b ? String(b.value) : '',
+    value: b ? rupeesOf(b.valuePaise) : '',
     rec: !!(b && b.received),
   });
   return (
@@ -543,8 +617,20 @@ function BarterForm({ c }: { c: Collab }) {
         noValidate
         onSubmit={f.handleSubmit(
           async (v) => {
-            await ws.act({ type: 'collab.saveBarter', id: c.id, item: v.item, value: v.value, rec: v.rec });
-            ws.toast('Barter saved.');
+            await ws
+              .run(() =>
+                client.putBarter({
+                  id: c.id,
+                  body: {
+                    item: v.item.trim(),
+                    valuePaise: paiseOf(v.value) ?? 0,
+                    received: !!v.rec,
+                    receivedOn: v.rec ? (b?.receivedOn ?? isoDate(ws.now)) : null,
+                  },
+                })
+              )
+              .then(() => ws.toast('Barter saved.'))
+              .catch(quiet);
           },
           (e) => ws.toast(String(Object.values(e)[0]?.message ?? ''), true)
         )}
@@ -575,10 +661,12 @@ function BarterForm({ c }: { c: Collab }) {
             <button
               className="btn gh"
               type="button"
-              onClick={async () => {
-                await ws.act({ type: 'collab.clearBarter', id: c.id });
-                ws.toast('Barter removed.');
-              }}
+              onClick={() =>
+                void ws
+                  .run(() => client.deleteBarter({ id: c.id }))
+                  .then(() => ws.toast('Barter removed.'))
+                  .catch(quiet)
+              }
             >
               Remove
             </button>

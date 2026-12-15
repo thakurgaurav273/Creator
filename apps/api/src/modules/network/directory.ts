@@ -52,6 +52,9 @@ function tokenCond(t: QueryToken, col: 'search_text' | 'search_name' = 'search_t
   return sql`(${sql.join(parts, sql` OR `)})`;
 }
 
+/** A filter value: one, or several joined with `|` (any of them matches). */
+const many = (v: string): string[] => [...new Set(v.split('|').map((x) => x.trim()).filter(Boolean))].slice(0, 20);
+
 /** WHERE conditions for the directory, leaving out one facet's own filter (for that facet's counts). */
 function conditions(f: Filters, today: string, viewer: string | null, except?: Facet): RawBuilder<unknown>[] {
   const out: RawBuilder<unknown>[] = [
@@ -66,27 +69,28 @@ function conditions(f: Filters, today: string, viewer: string | null, except?: F
         OR (b.blocker_id = c.id AND b.blocked_id = ${viewer}))`
     );
   for (const t of f.q ? parseSearchQuery(f.q) : []) out.push(tokenCond(t));
-  if (f.cat && except !== 'cat') out.push(sql`cat.slug = ${f.cat}`);
+  if (f.cat && except !== 'cat') out.push(sql`cat.slug = ANY(${many(f.cat)}::text[])`);
   if (f.sub && except !== 'sub')
     out.push(sql`EXISTS (SELECT 1 FROM creator_subcategories cs JOIN subcategories s ON s.id = cs.subcategory_id
-      WHERE cs.creator_id = c.id AND s.slug = ${f.sub})`);
-  if (f.country && except !== 'country') out.push(sql`c.country_code = ${f.country}`);
-  if (f.state && except !== 'state') out.push(sql`st.gst_state_code = ${f.state}`);
-  if (f.district && except !== 'district') out.push(sql`di.slug = ${f.district}`);
-  if (f.city && except !== 'city') out.push(sql`lower(btrim(c.city)) = ${f.city.trim().toLowerCase()}`);
+      WHERE cs.creator_id = c.id AND s.slug = ANY(${many(f.sub)}::text[]))`);
+  if (f.country && except !== 'country') out.push(sql`c.country_code = ANY(${many(f.country)}::text[])`);
+  if (f.state && except !== 'state') out.push(sql`st.gst_state_code = ANY(${many(f.state)}::text[])`);
+  if (f.district && except !== 'district') out.push(sql`di.slug = ANY(${many(f.district)}::text[])`);
+  if (f.city && except !== 'city')
+    out.push(sql`lower(btrim(c.city)) = ANY(${many(f.city).map((x) => x.toLowerCase())}::text[])`);
   if (f.lang && except !== 'lang')
     out.push(sql`coalesce((c.visibility->>'showLanguages')::boolean, true) AND EXISTS (
-      SELECT 1 FROM creator_languages cl WHERE cl.creator_id = c.id AND cl.language_code = ${f.lang})`);
+      SELECT 1 FROM creator_languages cl WHERE cl.creator_id = c.id AND cl.language_code = ANY(${many(f.lang)}::text[]))`);
   if (f.plat && except !== 'plat')
     out.push(sql`EXISTS (SELECT 1 FROM social_accounts a JOIN social_platforms p ON p.id = a.platform_id
-      WHERE a.creator_id = c.id AND a.show_on_profile AND p.slug = ${f.plat})`);
+      WHERE a.creator_id = c.id AND a.show_on_profile AND p.slug = ANY(${many(f.plat)}::text[]))`);
   if (f.format && except !== 'format')
     out.push(sql`EXISTS (SELECT 1 FROM creator_formats cf JOIN formats fo ON fo.id = cf.format_id
-      WHERE cf.creator_id = c.id AND fo.slug = ${f.format})`);
+      WHERE cf.creator_id = c.id AND fo.slug = ANY(${many(f.format)}::text[]))`);
   if (f.type && except !== 'type')
     out.push(sql`EXISTS (SELECT 1 FROM creator_collab_types ct JOIN collab_types ty ON ty.id = ct.collab_type_id
-      WHERE ct.creator_id = c.id AND ty.slug = ${f.type})`);
-  if (f.avail && except !== 'avail') out.push(sql`c.availability = ${f.avail}`);
+      WHERE ct.creator_id = c.id AND ty.slug = ANY(${many(f.type)}::text[]))`);
+  if (f.avail && except !== 'avail') out.push(sql`c.availability = ANY(${many(f.avail)}::text[])`);
   if (f.rmin !== undefined) out.push(sql`${RATE_FROM} >= ${f.rmin * 100}`);
   if (f.rmax !== undefined) out.push(sql`${RATE_FROM} <= ${f.rmax * 100}`);
   if (f.featured === true) out.push(featuredOn(today));

@@ -1,7 +1,7 @@
 import { defineConfig } from '@playwright/test';
 
 // Screenshot parity: legacy HTML/React originals vs the ported React apps (BUILD_SPEC §0B gate).
-// Servers: legacy files (static), the web app on the Vite dev server in demo mode (the demo adapter is dev-only),
+// Servers: legacy files (static), the web app on the Vite dev server (landing only since P8a),
 // and production builds of the legacy admin and the moved admin.
 export default defineConfig({
   testDir: '.',
@@ -22,7 +22,6 @@ export default defineConfig({
     // Own port with --strictPort: if 5183 is taken the run fails instead of testing some other app.
     {
       command: 'pnpm --filter @grovyn/web exec vite --port 5183 --strictPort',
-      env: { VITE_DEMO_MODE: 'true' },
       port: 5183,
       reuseExistingServer: false,
       timeout: 60_000,

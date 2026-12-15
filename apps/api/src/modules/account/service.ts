@@ -392,7 +392,7 @@ export function createAccountService(d: ServiceDeps, flags: FlagService) {
           id: r.id,
           title: r.title,
           subtitle: r.subtitle,
-          link: `/app/collaborations?id=${r.id}`,
+          link: `/app/collabs?id=${r.id}`,
         })),
         ...content.map((r) => ({
           kind: 'CONTENT' as const,

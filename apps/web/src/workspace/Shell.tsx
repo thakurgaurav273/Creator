@@ -1,15 +1,46 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router';
+import { useQueryClient } from '@tanstack/react-query';
+import type { MeSearchResults } from '@grovyn/api-client';
 import { Icon } from '@grovyn/ui';
+import { client, keys, useApi } from '../api';
 import { useWs } from './context';
 import { routeMeta, WS_ROUTES } from './routes';
 import { ModalHost } from './Modal';
 import { DrawerHost } from './drawers/DrawerHost';
 import { FoundingBadge, Badge } from './ui';
-import { Gate } from './views/Gate';
-import { DemoBanner } from './DemoBanner';
+import { Gate, gateState, routeOpenWhileGated } from './views/Gate';
 import { FeedbackModal, LogEnquiryModal, QuickAddModal, ShareModal } from './modals/common';
 import { copyText } from './clipboard';
+import { initials, useLabels } from './data/server';
+
+/** Badge counts for the sidebar and tab bar (server numbers). Refreshed after every write and once a minute. */
+export function useNavCounts() {
+  return useApi(keys.navCounts, () => client.getNavCounts({}), { refetchInterval: 60_000 }).data;
+}
+
+/** Signs out on the server first; the page changes only after the session is gone. */
+export function useSignOut() {
+  const qc = useQueryClient();
+  const navigate = useNavigate();
+  return async () => {
+    try {
+      await client.logout({});
+    } finally {
+      qc.clear();
+      navigate('/login?signedOut=1');
+    }
+  };
+}
+
+const STATUS_BADGE = {
+  PUBLISHED: ['Public', 'ok'],
+  HIDDEN_BY_CREATOR: ['Hidden', 'dash'],
+  HIDDEN_BY_ADMIN: ['Hidden by Grovyn', 'bd'],
+  IN_REVIEW: ['In review', 'dash'],
+  CHANGES_REQUESTED: ['Changes needed', 'wn'],
+  DRAFT: ['Not public yet', 'dash'],
+} as const;
 
 const TAB_BAR: [string, string, 'home' | 'search' | 'deal' | 'wallet'][] = [
   ['today', 'Today', 'home'],
@@ -20,10 +51,15 @@ const TAB_BAR: [string, string, 'home' | 'search' | 'deal' | 'wallet'][] = [
 
 export function Shell({ view }: { view: ReactNode }) {
   const ws = useWs();
-  const { S, M, route } = ws;
-  const navigate = useNavigate();
+  const { profile, route } = ws;
+  const signOut = useSignOut();
+  const counts = useNavCounts();
+  const L = useLabels();
+  const brands = useApi(keys.of('listBrands', 'datalist'), () => client.listBrands({ query: { limit: 100 } }));
   const [navOpen, setNavOpen] = useState(false);
-  const gated = S.acct !== 'live';
+  const gate = gateState(ws.me, profile);
+  const gated = !!gate && !routeOpenWhileGated(gate, route);
+  const [statusText, statusTone] = STATUS_BADGE[profile.status];
   const meta = routeMeta(route) ?? routeMeta('today')!;
 
   useEffect(() => {
@@ -35,7 +71,8 @@ export function Shell({ view }: { view: ReactNode }) {
   WS_ROUTES.forEach((r) => {
     (groups[r.g] = groups[r.g] || []).push(r);
   });
-  const unread = S.notif.some((n) => !n.read);
+  const unread = (counts?.unreadNotifications ?? 0) > 0;
+  const place = profile.location.city ?? profile.location.district?.name ?? '';
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -58,41 +95,49 @@ export function Shell({ view }: { view: ReactNode }) {
   }, [ws, gated]);
 
   const shareLink = async () => {
-    const ok = await copyText('https://creator.grovyn.in/creators/' + S.me.slug);
+    const ok = await copyText(profile.publicUrl);
     if (ok) {
       ws.toast('Profile link copied.');
-      await ws.act({ type: 'setup.shared' });
+      await ws.run(() => client.markProfileShared({})).catch(() => undefined);
     } else ws.toast('Copy is not available here. Select the text and copy it.', true);
   };
 
   return (
     <>
-      {ws.source.demo ? <DemoBanner /> : null}
       <div className="app" hidden={gated}>
         <aside className={'side' + (navOpen ? ' open' : '')} id="side" aria-label="Workspace navigation">
           <Link className="logo" to="/app/today">
             GROVYN<span>✱</span>
           </Link>
           <div className="me">
-            <div className="av">{S.me.initials}</div>
+            <div
+              className="av"
+              style={
+                profile.avatar?.urls
+                  ? { backgroundImage: `url(${profile.avatar.urls.small})`, backgroundSize: 'cover' }
+                  : undefined
+              }
+            >
+              {profile.avatar?.urls ? null : initials(profile.displayName)}
+            </div>
             <div className="grow">
-              <b className="sm">{S.me.display}</b>
+              <b className="sm">{profile.displayName}</b>
               <div className="xs mut">
-                {S.me.category} · {S.me.city}
+                {[L.category(profile.primaryCategory), place].filter(Boolean).join(' · ')}
               </div>
-              {S.vis['Show Founding Creator badge'] ? (
+              {profile.visibility.showFoundingBadge && profile.foundingBadgeAt ? (
                 <div style={{ marginTop: 4 }}>
-                  <FoundingBadge show={S.me.founding} />
+                  <FoundingBadge show />
                 </div>
               ) : null}
             </div>
-            <Badge text="Public" tone="ok" />
+            <Badge text={statusText} tone={statusTone} />
           </div>
           <nav className="nav">
             {Object.keys(groups).map((g) => (
               <SideGroup key={g} title={g}>
                 {groups[g]!.map((r) => {
-                  const n = r.n ? r.n(M) : 0;
+                  const n = r.n && counts ? r.n(counts) : 0;
                   return (
                     <Link key={r.key} to={'/app/' + r.key} aria-current={r.key === route ? 'page' : undefined}>
                       <Icon name={r.i} />
@@ -107,7 +152,7 @@ export function Shell({ view }: { view: ReactNode }) {
           <div className="side-foot">
             <div className="lk">
               <b>Your public profile</b>
-              <code>creator.grovyn.in/creators/{S.me.slug}</code>
+              <code>{profile.publicUrl.replace(/^https?:\/\//, '')}</code>
               <div className="row">
                 <button className="btn sm" type="button" onClick={shareLink}>
                   <Icon name="copy" size={13} />
@@ -123,7 +168,7 @@ export function Shell({ view }: { view: ReactNode }) {
               <Icon name="msg" size={13} />
               Send feedback
             </button>
-            <button className="btn sm gh" type="button" onClick={() => navigate('/login?signedOut=1')}>
+            <button className="btn sm gh" type="button" onClick={() => void signOut()}>
               Sign out
             </button>
           </div>
@@ -151,6 +196,13 @@ export function Shell({ view }: { view: ReactNode }) {
             </Link>
           </header>
           <main className="view" id="view" tabIndex={-1}>
+            {gate && !gated ? (
+              <div className="phase" role="note" style={{ marginBottom: 16 }}>
+                <span>
+                  Your profile isn&apos;t public yet. <Link to="/app/today">Back to setup</Link>
+                </span>
+              </div>
+            ) : null}
             {gated ? null : view}
           </main>
         </div>
@@ -161,7 +213,7 @@ export function Shell({ view }: { view: ReactNode }) {
       <nav className="tabbar" id="tabbar" aria-label="Quick navigation" hidden={gated}>
         {TAB_BAR.map(([k, label, icon]) => {
           const r = routeMeta(k);
-          const n = r?.n ? r.n(M) : 0;
+          const n = r?.n && counts ? r.n(counts) : 0;
           return (
             <Link key={k} to={'/app/' + k} aria-current={route === k ? 'page' : undefined}>
               <Icon name={icon} size={20} />
@@ -189,7 +241,7 @@ export function Shell({ view }: { view: ReactNode }) {
       <DrawerHost />
       <ModalHost />
       <datalist id="brandlist">
-        {S.brands.map((b) => (
+        {(brands.data?.items ?? []).map((b) => (
           <option key={b.id} value={b.name} />
         ))}
       </datalist>
@@ -207,45 +259,38 @@ function SideGroup({ title, children }: { title: string; children: ReactNode }) 
   );
 }
 
-/** Top-bar search across the creator's own records (WS L1956–1972). */
+/** Top-bar search across the creator's own records (GET /me/search; WS L1956–1972). */
+const SEARCH_KIND: Record<MeSearchResults['items'][number]['kind'], string> = {
+  ENQUIRY: 'Brand enquiry',
+  CREATOR: 'Creator',
+  BRAND: 'Brand',
+  DEAL: 'Deal',
+  COLLABORATION: 'Collaboration',
+  CONTENT: 'Content',
+  INVOICE: 'Invoice',
+};
 function GlobalSearch() {
   const ws = useWs();
-  const { S, M } = ws;
+  const navigate = useNavigate();
   const [q, setQ] = useState('');
+  const [term, setTerm] = useState('');
   const [open, setOpen] = useState(false);
-  const blurTimer = useRef<number | undefined>(undefined);
-  const s = q.trim().toLowerCase();
-  const res: [string, string, () => void][] = [];
-  if (s) {
-    M.newEnquiries().forEach((r) => {
-      if ((r.brand + ' ' + r.ask).toLowerCase().includes(s)) res.push(['Brand enquiry', r.brand, () => ws.go('deals')]);
-    });
-    S.people
-      .filter((p) => !S.conn.blocked.includes(p.id))
-      .forEach((p) => {
-        if ((p.name + ' ' + p.cat + ' ' + p.city).toLowerCase().includes(s))
-          res.push(['Creator', p.name + ' · ' + p.cat, () => ws.openDrawer({ kind: 'person', id: p.id })]);
-      });
-    S.brands.forEach((b) => {
-      if (b.name.toLowerCase().includes(s))
-        res.push(['Brand', b.name, () => ws.openDrawer({ kind: 'brand', id: b.id })]);
-    });
-    S.deals.forEach((d) => {
-      if ((M.brandName(d.b) + ' ' + d.title).toLowerCase().includes(s))
-        res.push(['Deal', M.brandName(d.b) + ': ' + d.title, () => ws.openDrawer({ kind: 'deal', id: d.id })]);
-    });
-    S.collabs.forEach((c) => {
-      if ((M.collabName(c) + ' ' + c.title).toLowerCase().includes(s))
-        res.push(['Collaboration', c.title, () => ws.openDrawer({ kind: 'collab', id: c.id }, 'overview')]);
-    });
-    S.plan.forEach((p) => {
-      if (p.t.toLowerCase().includes(s)) res.push(['Content', p.t + ' · ' + p.st, () => ws.go('planner')]);
-    });
-    S.invoices.forEach((i) => {
-      if ((i.no + ' ' + M.invoiceClient(i)).toLowerCase().includes(s))
-        res.push(['Invoice', i.no + ' · ' + M.invoiceClient(i), () => ws.go('money')]);
-    });
-  }
+  const timer = useRef<number | undefined>(undefined);
+  const r = useApi(keys.of('searchWorkspace', term), () => client.searchWorkspace({ query: { q: term } }), {
+    enabled: term.length >= 2,
+    staleTime: 30_000,
+  });
+  const pick = (it: MeSearchResults['items'][number]) => {
+    if (it.kind === 'DEAL') ws.openDrawer({ kind: 'deal', id: it.id });
+    else if (it.kind === 'BRAND') ws.openDrawer({ kind: 'brand', id: it.id });
+    else if (it.kind === 'COLLABORATION') ws.openDrawer({ kind: 'collab', id: it.id }, 'overview');
+    else if (it.kind === 'CREATOR') {
+      const slug = new URLSearchParams(it.link.split('?')[1] ?? '').get('creator');
+      if (slug) ws.openDrawer({ kind: 'person', slug });
+    }
+    else navigate(it.link);
+  };
+  const items = term.length >= 2 ? (r.data?.items ?? []) : [];
   return (
     <div className="srch only-d" role="search">
       <span id="sic">
@@ -258,32 +303,44 @@ function GlobalSearch() {
         aria-label="Search"
         value={q}
         onChange={(e) => {
-          setQ(e.target.value);
-          setOpen(!!e.target.value.trim());
+          const v = e.target.value;
+          setQ(v);
+          setOpen(!!v.trim());
+          window.clearTimeout(timer.current);
+          timer.current = window.setTimeout(() => setTerm(v.trim()), 200);
         }}
         onKeyDown={(e) => {
           if (e.key === 'Escape') setOpen(false);
         }}
         onBlur={() => {
-          blurTimer.current = window.setTimeout(() => setOpen(false), 120);
+          window.setTimeout(() => setOpen(false), 120);
         }}
       />
       <div className="sr" id="sr" hidden={!open}>
-        {res.length ? (
-          res.slice(0, 8).map((r, i) => (
+        {q.trim().length < 2 ? (
+          <p className="sm mut" style={{ padding: 8 }}>
+            Type at least 2 letters.
+          </p>
+        ) : r.isFetching && !items.length ? (
+          <p className="sm mut" style={{ padding: 8 }}>
+            Searching…
+          </p>
+        ) : items.length ? (
+          items.map((it) => (
             <button
-              key={i}
+              key={it.kind + it.id}
               type="button"
               onMouseDown={(ev) => {
                 ev.preventDefault();
                 setOpen(false);
                 setQ('');
-                r[2]();
+                setTerm('');
+                pick(it);
               }}
             >
-              <span className="xs mut">{r[0]}</span>
+              <span className="xs mut">{SEARCH_KIND[it.kind]}</span>
               <br />
-              {r[1]}
+              {it.subtitle ? it.title + ' · ' + it.subtitle : it.title}
             </button>
           ))
         ) : (

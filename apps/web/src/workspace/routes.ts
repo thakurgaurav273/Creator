@@ -1,5 +1,5 @@
 import type { IconName } from '@grovyn/ui';
-import type { WorkspaceModel } from '@grovyn/contracts';
+import type { NavCounts } from '@grovyn/api-client';
 
 /** Legacy navigation object `R` (WS L538–556). Order matters: it is the sidebar order. */
 export const WS_ROUTES: {
@@ -8,10 +8,11 @@ export const WS_ROUTES: {
   i: IconName;
   g: 'Work' | 'Network' | 'Presence' | 'Account';
   soon?: boolean;
-  n?: (m: WorkspaceModel) => number;
+  /** Badge count, from GET /me/nav-counts (server numbers only). */
+  n?: (c: NavCounts) => number;
 }[] = [
-  { key: 'today', t: 'Today', i: 'home', g: 'Work', n: (m) => m.dueCount() },
-  { key: 'deals', t: 'Deals', i: 'deal', g: 'Work', n: (m) => m.newEnquiries().length },
+  { key: 'today', t: 'Today', i: 'home', g: 'Work', n: (c) => c.dueTasks },
+  { key: 'deals', t: 'Deals', i: 'deal', g: 'Work', n: (c) => c.newEnquiries },
   { key: 'brands', t: 'Brands', i: 'store', g: 'Work' },
   { key: 'collabs', t: 'Collaborations', i: 'brief', g: 'Work' },
   { key: 'planner', t: 'Content planner', i: 'cal', g: 'Work' },
@@ -19,8 +20,8 @@ export const WS_ROUTES: {
   { key: 'money', t: 'Money', i: 'wallet', g: 'Work' },
   { key: 'automations', t: 'Instagram automations', i: 'auto', g: 'Work', soon: true },
   { key: 'discover', t: 'Discover creators', i: 'search', g: 'Network' },
-  { key: 'network', t: 'My network', i: 'users', g: 'Network', n: (m) => m.S.conn.incoming.length },
-  { key: 'requests', t: 'Collaboration requests', i: 'hand', g: 'Network', n: (m) => m.pendingCollabIn() },
+  { key: 'network', t: 'My network', i: 'users', g: 'Network', n: (c) => c.incomingConnections },
+  { key: 'requests', t: 'Collaboration requests', i: 'hand', g: 'Network', n: (c) => c.pendingCollabRequests },
   { key: 'profile', t: 'My profile', i: 'user', g: 'Presence' },
   { key: 'portfolio', t: 'Portfolio', i: 'grid', g: 'Presence' },
   { key: 'kit', t: 'Media kit', i: 'print', g: 'Presence' },
@@ -30,7 +31,7 @@ export const WS_ROUTES: {
     t: 'Notifications',
     i: 'bell',
     g: 'Account',
-    n: (m) => m.S.notif.filter((n) => !n.read).length,
+    n: (c) => c.unreadNotifications,
   },
   { key: 'settings', t: 'Settings', i: 'cog', g: 'Account' },
 ];

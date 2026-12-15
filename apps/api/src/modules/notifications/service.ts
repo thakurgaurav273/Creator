@@ -94,9 +94,11 @@ const taskLink = (sourceType: string | null, sourceId: string | null): string =>
   switch (sourceType) {
     case 'DEAL':
       return `/app/deals?deal=${sourceId}`;
-    case 'DELIVERABLE':
     case 'COLLABORATION':
-      return `/app/collaborations?id=${sourceId}`;
+      return `/app/collabs?id=${sourceId}`;
+    case 'DELIVERABLE':
+      // The source is a deliverable, not its collaboration: open the list, where due deliverables are shown.
+      return '/app/collabs';
     case 'INVOICE':
       return `/app/money?invoice=${sourceId}`;
     case 'CONTENT_PLAN_ITEM':

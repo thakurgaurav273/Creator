@@ -463,6 +463,8 @@ const With = z.object({
   kind: z.enum(['BRAND', 'CREATOR']),
   brandId: z.uuid().nullable(),
   partnerCreatorId: z.uuid().nullable(),
+  /** The partner creator's profile slug, for opening their card. */
+  partnerSlug: z.string().nullable(),
   name: z.string(),
 });
 export const CollaborationDto = z
@@ -741,6 +743,8 @@ export const TaskDto = z
       .nullable(),
     completedAt: Timestamp.nullable(),
     createdAt: Timestamp,
+    /** The collaboration this task belongs to (its source, or the source deliverable's collaboration). */
+    collaborationId: z.uuid().nullable(),
   })
   .meta({ id: 'Task' });
 export const TaskList = page(TaskDto, 'TaskList');

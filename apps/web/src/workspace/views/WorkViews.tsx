@@ -1,33 +1,59 @@
+// Brands, Collaborations, Content planner, Opportunities and Instagram automations (legacy WS L832–1010), on the
+// API. Counts, money and rights status are the server's; the client only filters what the server returned.
 import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
+import type { Collaboration, FeatureInterestRequest, Opportunity, PlanCalendar } from '@grovyn/api-client';
 import {
   AUTOMATION_SURVEY_OPTIONS,
   automationSurveySchema,
-  dayDiff,
   fmtDayLong,
-  inr,
-  isActiveStage,
+  isoDate,
   PLAN_STAGES,
   relDay,
-  sumBy,
-  usageEnd,
-  usageStatus,
-  invoicePaid,
 } from '@grovyn/contracts';
 import { Icon } from '@grovyn/ui';
+import { client, errorMessage, keys, useApi } from '../../api';
 import { useWs, type WorkspaceUi } from '../context';
 import { useLegacyForm } from '../Modal';
 import { Badge, Empty, Head, Seg } from '../ui';
 import { LogEnquiryModal } from '../modals/common';
 import { BrandNewModal } from '../modals/deals';
 import { PlanModal } from '../modals/planner';
-import { CollabSteps } from '../drawers/CollabDrawer';
+import { COLLAB_STATUS, CONTENT_PLATFORM, PLAN_STAGE, RELATIONSHIP } from '../data/labels';
+import { allPages, at, day, daysUntil, money } from '../data/server';
+
+const Loading = () => <p className="sm mut">Loading…</p>;
+const LoadError = ({ e, retry }: { e: unknown; retry: () => void }) => (
+  <Empty
+    title="We couldn't load this."
+    sub={errorMessage(e)}
+    action={
+      <button className="btn" type="button" onClick={retry}>
+        Try again
+      </button>
+    }
+  />
+);
+
+/* ---------------- Brands ---------------- */
 
 export function BrandsView() {
   const ws = useWs();
-  const { S, M, ui } = ws;
-  const q = ui.bq.toLowerCase();
-  const list = S.brands.filter((b) => !q || (b.name + ' ' + b.industry + ' ' + b.city).toLowerCase().includes(q));
+  const { ui } = ws;
+  const [term, setTerm] = useState(ui.bq);
+  const brands = useApi(keys.of('listBrands', term), () =>
+    allPages((cursor) =>
+      client.listBrands({
+        query: { ...(term.trim() ? { q: term.trim() } : {}), limit: 100, ...(cursor ? { cursor } : {}) },
+      })
+    )
+  );
+  // "Paid you" per brand, all time: the server's money summary grouped by client.
+  const paid = useApi(keys.of('getMoneySummary', 'brand-all'), () =>
+    client.getMoneySummary({ query: { groupBy: 'brand', from: '2000-01-01', to: isoDate(ws.now) } })
+  );
+  const paidFor = (id: string) => paid.data?.groups.find((g) => g.key === 'brand:' + id)?.receivedPaise ?? 0;
+  const list = brands.data ?? [];
   return (
     <>
       <Head
@@ -48,68 +74,123 @@ export function BrandsView() {
           placeholder="Search brands"
           value={ui.bq}
           aria-label="Search brands"
-          onChange={(e) => ws.setUi({ bq: e.target.value })}
+          onChange={(e) => {
+            const v = e.target.value;
+            ws.setUi({ bq: v });
+            window.setTimeout(() => setTerm(v), 250);
+          }}
         />
       </div>
-      <section className="card flush tw">
-        <table>
-          <thead>
-            <tr>
-              <th>Brand</th>
-              <th>Relationship</th>
-              <th>Open deals</th>
-              <th>Collaborations</th>
-              <th>Last contact</th>
-              <th className="n">Paid you</th>
-            </tr>
-          </thead>
-          <tbody>
-            {list.map((b) => {
-              const paid = sumBy(
-                S.invoices.filter((i) => i.b === b.id),
-                invoicePaid
-              );
-              const lc = M.lastContact(b);
-              return (
-                <tr className="clk" key={b.id} onClick={() => ws.openDrawer({ kind: 'brand', id: b.id })}>
-                  <td>
-                    <b>{b.name}</b>
-                    <div className="xs mut">{[b.industry, b.city].filter(Boolean).join(' · ') || '–'}</div>
-                  </td>
-                  <td>
-                    <Badge text={b.rel} tone={b.rel === 'Active' ? 'ok' : b.rel === 'Do not work with' ? 'bd' : ''} />
-                  </td>
-                  <td>{S.deals.filter((d) => d.b === b.id && isActiveStage(d.stage)).length}</td>
-                  <td>{S.collabs.filter((c) => c.b === b.id).length}</td>
-                  <td className="sm">{lc ? relDay(lc, ws.now) : '–'}</td>
-                  <td className="n">{paid ? inr(paid) : '–'}</td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-        {list.length ? null : S.brands.length ? (
-          <Empty title="No brands match." sub="" />
-        ) : (
-          <Empty
-            title="No brands yet."
-            sub="Brands appear here when you log an enquiry or add a deal."
-            action={
-              <button className="btn" type="button" onClick={() => ws.openModal(<LogEnquiryModal />)}>
-                Log an enquiry
-              </button>
-            }
-          />
-        )}
-      </section>
+      {brands.isError ? (
+        <LoadError e={brands.error} retry={() => void brands.refetch()} />
+      ) : brands.isPending ? (
+        <Loading />
+      ) : (
+        <section className="card flush tw">
+          <table>
+            <thead>
+              <tr>
+                <th>Brand</th>
+                <th>Relationship</th>
+                <th>Open deals</th>
+                <th>Collaborations</th>
+                <th>Last contact</th>
+                <th className="n">Paid you</th>
+              </tr>
+            </thead>
+            <tbody>
+              {list.map((b) => {
+                const p = paidFor(b.id);
+                return (
+                  <tr className="clk" key={b.id} onClick={() => ws.openDrawer({ kind: 'brand', id: b.id })}>
+                    <td>
+                      <b>{b.name}</b>
+                      <div className="xs mut">{[b.industry, b.city].filter(Boolean).join(' · ') || '–'}</div>
+                    </td>
+                    <td>
+                      <Badge
+                        text={RELATIONSHIP.label(b.relationship)}
+                        tone={b.relationship === 'ACTIVE' ? 'ok' : b.relationship === 'DO_NOT_WORK_WITH' ? 'bd' : ''}
+                      />
+                    </td>
+                    <td>{b.openDealCount}</td>
+                    <td>{b.collaborationCount}</td>
+                    <td className="sm">{b.lastContactAt ? relDay(at(b.lastContactAt), ws.now) : '–'}</td>
+                    <td className="n">{paid.data ? (p ? money(p) : '–') : '…'}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+          {list.length ? null : term.trim() ? (
+            <Empty title="No brands match." sub="" />
+          ) : (
+            <Empty
+              title="No brands yet."
+              sub="Brands appear here when you log an enquiry or add a deal."
+              action={
+                <button className="btn" type="button" onClick={() => ws.openModal(<LogEnquiryModal />)}>
+                  Log an enquiry
+                </button>
+              }
+            />
+          )}
+        </section>
+      )}
     </>
   );
 }
 
+/* ---------------- Collaborations ---------------- */
+
+/** Progress steps for one collaboration, from the server's deliverable counts and money (legacy collabSteps). */
+export function CollabSteps({ c }: { c: Pick<Collaboration, 'deliverableCounts' | 'agreedFeePaise' | 'money'> }) {
+  const n = c.deliverableCounts;
+  const has = n.total > 0;
+  const free = c.agreedFeePaise === 0;
+  const invoiced = free || c.money.uninvoicedPaise === 0;
+  const steps: [string, boolean][] = [
+    ['Submitted', has && n.submitted + n.approved >= n.total],
+    ['Approved', has && n.approved >= n.total],
+    ['Published', has && n.published >= n.total],
+    ['Invoiced', invoiced],
+    ['Paid', free || (invoiced && c.money.balancePaise === 0)],
+  ];
+  let next = false;
+  return (
+    <div className="steps">
+      {steps.map((s) => {
+        let cls = '';
+        if (s[1]) cls = 'd';
+        else if (!next) {
+          next = true;
+          cls = 'n';
+        }
+        return (
+          <span className={cls} key={s[0]}>
+            {(s[1] ? '✓ ' : '') + s[0]}
+          </span>
+        );
+      })}
+    </div>
+  );
+}
+
+export const RIGHTS_STATUS: Record<NonNullable<Collaboration['usageRights']>['status'], [string, string]> = {
+  STARTS_LATER: ['Starts later', ''],
+  ACTIVE: ['Active', 'ok'],
+  ENDING_SOON: ['Ending soon', 'wn'],
+  EXPIRED: ['Expired', 'dash'],
+};
+
 export function CollabsView() {
   const ws = useWs();
-  const { S, M, ui, now } = ws;
+  const { ui } = ws;
   const f = ui.cf;
+  const filter = f === 'done' ? 'done' : f === 'rights' ? 'all' : 'active';
+  const q = useApi(keys.of('listCollaborations', filter), () =>
+    allPages((cursor) => client.listCollaborations({ query: { filter, limit: 100, ...(cursor ? { cursor } : {}) } }))
+  );
   const h = (
     <>
       <Head
@@ -129,8 +210,23 @@ export function CollabsView() {
       </div>
     </>
   );
+  if (q.isError)
+    return (
+      <>
+        {h}
+        <LoadError e={q.error} retry={() => void q.refetch()} />
+      </>
+    );
+  if (q.isPending)
+    return (
+      <>
+        {h}
+        <Loading />
+      </>
+    );
+  const all = q.data;
   if (f === 'rights') {
-    const rl = S.collabs.filter((c) => c.status !== 'Cancelled' && c.b);
+    const rl = all.filter((c) => c.status !== 'CANCELLED' && c.with.kind === 'BRAND' && c.usageRights);
     return (
       <>
         {h}
@@ -146,17 +242,17 @@ export function CollabsView() {
             </thead>
             <tbody>
               {rl.map((c) => {
-                const s = usageStatus(c.usage, now);
+                const u = c.usageRights!;
                 return (
                   <tr className="clk" key={c.id} onClick={() => ws.openDrawer({ kind: 'collab', id: c.id }, 'terms')}>
                     <td>
-                      <b>{M.collabName(c)}</b>
+                      <b>{c.with.name}</b>
                       <div className="xs mut">{c.title}</div>
                     </td>
-                    <td className="sm">{c.usage.scope || '–'}</td>
-                    <td>{fmtDayLong(usageEnd(c.usage))}</td>
+                    <td className="sm">{u.scopeText || '–'}</td>
+                    <td>{fmtDayLong(day(u.endsOn))}</td>
                     <td>
-                      <Badge text={s[0]} tone={s[1]} />
+                      <Badge text={RIGHTS_STATUS[u.status][0]} tone={RIGHTS_STATUS[u.status][1]} />
                     </td>
                   </tr>
                 );
@@ -168,15 +264,12 @@ export function CollabsView() {
       </>
     );
   }
-  const list = S.collabs.filter((c) =>
-    f === 'done' ? ['Completed', 'Cancelled'].includes(c.status) : !['Completed', 'Cancelled'].includes(c.status)
-  );
   return (
     <>
       {h}
-      {list.length ? (
+      {all.length ? (
         <section className="card" style={{ padding: '4px 18px' }}>
-          {list.map((c) => (
+          {all.map((c) => (
             <div
               className="vrow clk"
               key={c.id}
@@ -186,21 +279,22 @@ export function CollabsView() {
                 <div className="row btw">
                   <b>{c.title}</b>
                   <span className="row">
-                    {c.value ? (
+                    {c.agreedFeePaise ? (
                       <span className="sm">
-                        <b>{inr(M.collabPaid(c))}</b> <span className="mut">of {inr(c.value)}</span>
+                        <b>{money(c.money.receivedPaise)}</b>{' '}
+                        <span className="mut">of {money(c.agreedFeePaise)}</span>
                       </span>
                     ) : (
-                      <Badge text={c.p ? 'Creator collaboration' : 'Barter only'} tone="if" />
+                      <Badge text={c.with.kind === 'CREATOR' ? 'Creator collaboration' : 'Barter only'} tone="if" />
                     )}
-                    {c.barter ? <Badge text={'+ barter ' + inr(c.barter.value)} tone="lm" /> : null}
+                    {c.barter ? <Badge text={'+ barter ' + money(c.barter.valuePaise)} tone="lm" /> : null}
                   </span>
                 </div>
                 <div className="xs mut" style={{ marginBottom: 6 }}>
-                  {M.collabName(c)} ·{' '}
+                  {c.with.name} ·{' '}
                   <Badge
-                    text={c.status}
-                    tone={c.status === 'Waiting on brand' ? 'wn' : c.status === 'Completed' ? 'ok' : ''}
+                    text={COLLAB_STATUS.label(c.status)}
+                    tone={c.status === 'WAITING_ON_BRAND' ? 'wn' : c.status === 'COMPLETED' ? 'ok' : ''}
                   />
                 </div>
                 <CollabSteps c={c} />
@@ -225,9 +319,15 @@ export function CollabsView() {
   );
 }
 
+/* ---------------- Content planner ---------------- */
+
 export function PlannerView() {
   const ws = useWs();
-  const { S, M, ui, now } = ws;
+  const { ui, now } = ws;
+  const items = useApi(keys.of('listPlanItems'), () => client.listPlanItems({}));
+  const ahead = useApi(keys.of('getPlanCalendar', 'next'), () =>
+    client.getPlanCalendar({ query: { from: isoDate(now), to: isoDate(new Date(now.getTime() + 90 * 864e5)) } })
+  );
   const h = (
     <>
       <Head
@@ -259,18 +359,11 @@ export function PlannerView() {
         <PlannerCalendar />
       </>
     );
-  const pubs: { t: string; d: Date; s: string; c?: number; p?: number }[] = [];
-  S.collabs.forEach((c) =>
-    c.dels.forEach((x) => {
-      if (x.pub && dayDiff(x.pub, now) >= 0 && x.st !== 'Published')
-        pubs.push({ t: x.t, d: x.pub, s: M.collabName(c), c: c.id });
-    })
-  );
-  S.plan.forEach((p) => {
-    if (p.date && p.st === 'Scheduled' && dayDiff(p.date, now) >= 0)
-      pubs.push({ t: p.t, d: p.date, s: 'Your content · ' + p.pl, p: p.id });
-  });
-  pubs.sort((a, b) => a.d.getTime() - b.d.getTime());
+  const pubs = (ahead.data?.events ?? [])
+    .filter((e) => !e.done && (e.type === 'CONTENT' || e.type === 'DELIVERABLE_PUBLISH'))
+    .sort((a, b) => a.date.localeCompare(b.date))
+    .slice(0, 6);
+  const plan = items.data?.items ?? [];
   return (
     <>
       {h}
@@ -278,22 +371,24 @@ export function PlannerView() {
         <h2>Publishing next</h2>
         {pubs.length ? (
           <ul className="list">
-            {pubs.slice(0, 6).map((x, i) => (
+            {pubs.map((x, i) => (
               <li
                 className="sm"
                 key={i}
                 style={{ cursor: 'pointer' }}
                 onClick={() =>
-                  x.c ? ws.openDrawer({ kind: 'collab', id: x.c }, 'dels') : ws.openModal(<PlanModal id={x.p!} />)
+                  x.type !== 'CONTENT' && x.collaborationId
+                    ? ws.openDrawer({ kind: 'collab', id: x.collaborationId }, 'dels')
+                    : x.planItemId
+                      ? ws.openModal(<PlanModal id={x.planItemId} />)
+                      : undefined
                 }
               >
-                <span style={{ width: 84, fontWeight: 700, flex: 'none' }}>{relDay(x.d, now)}</span>
+                <span style={{ width: 84, fontWeight: 700, flex: 'none' }}>{relDay(day(x.date), now)}</span>
                 <span className="grow">
-                  <b>{x.t}</b>
-                  <br />
-                  <span className="xs mut">{x.s}</span>
+                  <b>{x.title}</b>
                 </span>
-                {x.c ? <Badge text="Brand" tone="if" /> : <Badge text="Yours" />}
+                {x.type === 'CONTENT' ? <Badge text="Yours" /> : <Badge text="Brand" tone="if" />}
               </li>
             ))}
           </ul>
@@ -301,42 +396,57 @@ export function PlannerView() {
           <Empty title="Nothing scheduled yet." sub="Schedule an idea or a brand deliverable and it shows up here." />
         )}
       </section>
-      <div className="kb">
-        {PLAN_STAGES.map((s) => {
-          const ps = S.plan.filter((p) => p.st === s);
-          return (
-            <section className="col" aria-label={s} key={s}>
-              <h3>
-                <span>
-                  {s} · {ps.length}
-                </span>
-              </h3>
-              {ps.map((p) => (
-                <button type="button" className="kc" key={p.id} onClick={() => ws.openModal(<PlanModal id={p.id} />)}>
-                  <b className="sm">{p.t}</b>
-                  <div className="row" style={{ marginTop: 6 }}>
-                    <Badge text={p.pl} />
-                    {p.c ? <Badge text="Brand" tone="if" /> : null}
-                    {p.inPortfolio ? <Badge text="In portfolio" tone="ok" /> : null}
-                    {p.date ? (
-                      <Badge
-                        text={relDay(p.date, now)}
-                        tone={dayDiff(p.date, now) < 0 && s !== 'Published' ? 'bd' : ''}
-                      />
-                    ) : null}
-                  </div>
-                </button>
-              ))}
-              {s === 'Ideas' ? <IdeaQuickAdd /> : null}
-              {ps.length || s === 'Ideas' ? null : (
-                <p className="xs mut" style={{ padding: 4 }}>
-                  Empty
-                </p>
-              )}
-            </section>
-          );
-        })}
-      </div>
+      {items.isError ? (
+        <LoadError e={items.error} retry={() => void items.refetch()} />
+      ) : items.isPending ? (
+        <Loading />
+      ) : (
+        <div className="kb">
+          {PLAN_STAGE.codes.map((s, i) => {
+            const label = PLAN_STAGES[i]!;
+            const ps = plan.filter((p) => p.stage === s);
+            return (
+              <section className="col" aria-label={label} key={s}>
+                <h3>
+                  <span>
+                    {label} · {ps.length}
+                  </span>
+                </h3>
+                {ps.map((p) => {
+                  const dd = daysUntil(p.plannedOn, now);
+                  return (
+                    <button
+                      type="button"
+                      className="kc"
+                      key={p.id}
+                      onClick={() => ws.openModal(<PlanModal id={p.id} />)}
+                    >
+                      <b className="sm">{p.title}</b>
+                      <div className="row" style={{ marginTop: 6 }}>
+                        <Badge text={CONTENT_PLATFORM.label(p.platform)} />
+                        {p.collaboration ? <Badge text="Brand" tone="if" /> : null}
+                        {p.portfolioItemId ? <Badge text="In portfolio" tone="ok" /> : null}
+                        {p.plannedOn ? (
+                          <Badge
+                            text={relDay(day(p.plannedOn), now)}
+                            tone={dd !== null && dd < 0 && s !== 'PUBLISHED' ? 'bd' : ''}
+                          />
+                        ) : null}
+                      </div>
+                    </button>
+                  );
+                })}
+                {s === 'IDEAS' ? <IdeaQuickAdd /> : null}
+                {ps.length || s === 'IDEAS' ? null : (
+                  <p className="xs mut" style={{ padding: 4 }}>
+                    Empty
+                  </p>
+                )}
+              </section>
+            );
+          })}
+        </div>
+      )}
     </>
   );
 }
@@ -344,10 +454,19 @@ export function PlannerView() {
 function IdeaQuickAdd() {
   const ws = useWs();
   const [v, setV] = useState('');
+  const [busy, setBusy] = useState(false);
   const add = async () => {
-    if (!v.trim()) return;
-    await ws.act({ type: 'plan.quickIdea', t: v });
-    setV('');
+    const t = v.trim();
+    if (!t || busy) return;
+    setBusy(true);
+    try {
+      await ws.run(() => client.createPlanItem({ body: { title: t, stage: 'IDEAS' } }));
+      setV('');
+    } catch {
+      /* the toast says why */
+    } finally {
+      setBusy(false);
+    }
   };
   return (
     <div className="qa">
@@ -364,36 +483,42 @@ function IdeaQuickAdd() {
           }
         }}
       />
-      <button className="btn sm" type="button" onClick={add}>
+      <button className="btn sm" type="button" disabled={busy} onClick={add}>
         Add
       </button>
     </div>
   );
 }
 
+const CAL_STYLE: Record<PlanCalendar['events'][number]['type'], [string, string]> = {
+  CONTENT: ['', 'p'],
+  DELIVERABLE_DUE: ['Due: ', ''],
+  DELIVERABLE_PUBLISH: ['Publish: ', 'g'],
+};
+
 function PlannerCalendar() {
   const ws = useWs();
-  const { S, now, ui } = ws;
+  const { now, ui } = ws;
   const base = new Date(now.getFullYear(), now.getMonth() + ui.calM, 1);
   const y = base.getFullYear();
   const mo = base.getMonth();
   const sd = (base.getDay() + 6) % 7;
   const days = new Date(y, mo + 1, 0).getDate();
+  const from = isoDate(base);
+  const to = isoDate(new Date(y, mo, days));
+  const cal = useApi(keys.of('getPlanCalendar', from), () => client.getPlanCalendar({ query: { from, to } }));
   const ev: Record<number, { t: string; open: () => void; cls: string }[]> = {};
-  const put = (d: Date | null, o: { t: string; open: () => void; cls: string }) => {
-    if (d && d.getFullYear() === y && d.getMonth() === mo) (ev[d.getDate()] = ev[d.getDate()] || []).push(o);
-  };
-  S.plan.forEach((p) => put(p.date, { t: p.t, open: () => ws.openModal(<PlanModal id={p.id} />), cls: 'p' }));
-  S.collabs.forEach((c) =>
-    c.dels.forEach((x) => {
-      put(x.due, { t: 'Due: ' + x.t, open: () => ws.openDrawer({ kind: 'collab', id: c.id }, 'overview'), cls: '' });
-      put(x.pub, {
-        t: 'Publish: ' + x.t,
-        open: () => ws.openDrawer({ kind: 'collab', id: c.id }, 'overview'),
-        cls: 'g',
-      });
-    })
-  );
+  (cal.data?.events ?? []).forEach((e) => {
+    const d = Number(e.date.slice(8, 10));
+    (ev[d] = ev[d] || []).push({
+      t: CAL_STYLE[e.type][0] + e.title,
+      cls: CAL_STYLE[e.type][1],
+      open: () => {
+        if (e.type === 'CONTENT' && e.planItemId) ws.openModal(<PlanModal id={e.planItemId} />);
+        else if (e.collaborationId) ws.openDrawer({ kind: 'collab', id: e.collaborationId }, 'dels');
+      },
+    });
+  });
   return (
     <section className="card">
       <div className="row btw" style={{ marginBottom: 10 }}>
@@ -420,6 +545,7 @@ function PlannerCalendar() {
           </button>
         </div>
       </div>
+      {cal.isError ? <p className="err">{errorMessage(cal.error)}</p> : null}
       <div className="tw">
         <div className="cal" style={{ minWidth: 560 }}>
           {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((x) => (
@@ -455,6 +581,8 @@ function PlannerCalendar() {
   );
 }
 
+/* ---------------- Coming soon: opportunities and automations ---------------- */
+
 const CLOCK = (
   <svg
     width="12"
@@ -473,14 +601,14 @@ const CLOCK = (
 );
 
 function SoonPanel({
-  k,
+  feature,
   icon,
   title,
   text,
   bullets,
   extra,
 }: {
-  k: 'opps' | 'automations';
+  feature: FeatureInterestRequest['feature'];
   icon: string;
   title: string;
   text: string;
@@ -488,7 +616,9 @@ function SoonPanel({
   extra?: ReactNode;
 }) {
   const ws = useWs();
-  const on = ws.S.notifyMe[k];
+  const interest = useApi(keys.of('listFeatureInterest'), () => client.listFeatureInterest({}));
+  // Interest is kept once registered: there is no "stop notifying me" endpoint, so the button does not pretend.
+  const on = !!interest.data?.items.some((i) => i.feature === feature);
   return (
     <section className="soon-panel">
       <span className="soon-pill">
@@ -519,10 +649,13 @@ function SoonPanel({
               className={'btn ' + (on ? '' : 'pri')}
               type="button"
               aria-pressed={on}
-              onClick={async () => {
-                const r = await ws.act({ type: 'interest.toggle', key: k });
-                ws.toast(r.saved ? "We'll notify you when it opens." : 'Notification turned off.');
-              }}
+              disabled={on || interest.isPending}
+              onClick={() =>
+                void ws
+                  .run(() => client.putFeatureInterest({ body: { feature } }))
+                  .then(() => ws.toast("We'll notify you when it opens."))
+                  .catch(() => undefined)
+              }
             >
               {on ? (
                 <>
@@ -545,11 +678,14 @@ function SoonPanel({
 }
 
 export function OppsView() {
+  const flags = useApi(keys.of('getMyFeatureFlags'), () => client.getMyFeatureFlags({}));
+  if (flags.isPending) return <Loading />;
+  if (flags.data?.flags.opportunities) return <OpportunityList />;
   return (
     <>
       <Head title="Opportunities" desc="Real brand opportunities, reviewed by the Grovyn team before they reach you." />
       <SoonPanel
-        k="opps"
+        feature="OPPORTUNITIES"
         icon="★"
         title="Opportunities are coming soon"
         text="Discover relevant brand opportunities matched to your category and location. Every opportunity will be reviewed by our team before it appears here."
@@ -566,6 +702,122 @@ export function OppsView() {
   );
 }
 
+const budgetText = (o: Opportunity): string | null =>
+  o.budget.text ??
+  ([o.budget.minPaise, o.budget.maxPaise]
+    .filter((p): p is number => p != null)
+    .map((p) => money(p))
+    .join(' to ') ||
+    null);
+
+/** Opportunities, when the flag is on (P7): reviewed by the Grovyn team; the creator applies with a short pitch. */
+function OpportunityList() {
+  const ws = useWs();
+  const q = useApi(keys.of('listOpportunities'), () =>
+    allPages((cursor) => client.listOpportunities({ query: { limit: 50, ...(cursor ? { cursor } : {}) } }))
+  );
+  return (
+    <>
+      <Head title="Opportunities" desc="Real brand opportunities, reviewed by the Grovyn team before they reach you." />
+      {q.isError ? (
+        <LoadError e={q.error} retry={() => void q.refetch()} />
+      ) : q.isPending ? (
+        <Loading />
+      ) : q.data.length ? (
+        <div className="stack">
+          {q.data.map((o) => {
+            const b = budgetText(o);
+            return (
+              <section className="card" key={o.id}>
+                <div className="row btw">
+                  <div>
+                    <b>{o.title}</b>
+                    <div className="xs mut">
+                      {o.brandDisplayName} · apply by {fmtDayLong(day(o.applyBy))}
+                    </div>
+                  </div>
+                  {o.myApplication ? <Badge text={o.myApplication.statusLabel} tone="if" /> : null}
+                </div>
+                <p className="sm" style={{ whiteSpace: 'pre-line' }}>
+                  {o.description}
+                </p>
+                <div className="row">
+                  {o.categories.map((c) => (
+                    <Badge key={c.slug} text={c.label} />
+                  ))}
+                  {o.cities.map((c) => (
+                    <Badge key={c} text={c} />
+                  ))}
+                  {b ? <Badge text={b} tone="lm" /> : null}
+                </div>
+                {!o.myApplication && o.applyOpen ? (
+                  <div className="row mt">
+                    <button className="btn pri" type="button" onClick={() => ws.openModal(<ApplyModal o={o} />)}>
+                      Apply
+                    </button>
+                  </div>
+                ) : null}
+              </section>
+            );
+          })}
+        </div>
+      ) : (
+        <Empty
+          title="No open opportunities right now."
+          sub="New ones appear here after the Grovyn team reviews them."
+        />
+      )}
+    </>
+  );
+}
+
+function ApplyModal({ o }: { o: Opportunity }) {
+  const ws = useWs();
+  const [pitch, setPitch] = useState('');
+  const [busy, setBusy] = useState(false);
+  return (
+    <form
+      noValidate
+      onSubmit={async (e) => {
+        e.preventDefault();
+        if (pitch.trim().length < 20) {
+          ws.toast('Write a couple of lines about why you are a good fit.', true);
+          return;
+        }
+        setBusy(true);
+        try {
+          await ws.run(() => client.applyToOpportunity({ id: o.id, body: { pitch: pitch.trim() } }));
+          ws.toast('Applied. The Grovyn team will let you know.');
+          ws.closeModal();
+        } catch {
+          setBusy(false);
+        }
+      }}
+    >
+      <div className="mh">
+        <h2>Apply: {o.title}</h2>
+        <button type="button" className="ib" aria-label="Close" onClick={ws.closeModal}>
+          <Icon name="x" />
+        </button>
+      </div>
+      <div className="mb">
+        <label className="lbl" htmlFor="op1">
+          Why you are a good fit
+        </label>
+        <textarea className="in" id="op1" maxLength={1000} value={pitch} onChange={(e) => setPitch(e.target.value)} />
+      </div>
+      <div className="mf">
+        <button className="btn" type="button" onClick={ws.closeModal}>
+          Cancel
+        </button>
+        <button className="btn pri" type="submit" disabled={busy}>
+          {busy ? 'Sending…' : 'Send application'}
+        </button>
+      </div>
+    </form>
+  );
+}
+
 export function AutomationsView() {
   const ws = useWs();
   const f = useLegacyForm(automationSurveySchema, { o: [], more: '' });
@@ -576,9 +828,21 @@ export function AutomationsView() {
       noValidate
       onSubmit={f.handleSubmit(
         async (v) => {
-          await ws.act({ type: 'interest.survey', options: v.o, more: v.more });
-          f.reset();
-          ws.toast('Thank you! Your answer helps us decide what to build first.');
+          try {
+            await ws.run(() =>
+              client.putFeatureInterest({
+                body: {
+                  feature: 'INSTAGRAM_AUTOMATIONS',
+                  options: v.o as FeatureInterestRequest['options'],
+                  note: v.more.trim() || null,
+                },
+              })
+            );
+            f.reset();
+            ws.toast('Thank you! Your answer helps us decide what to build first.');
+          } catch {
+            /* the toast says why */
+          }
         },
         (e) => ws.toast(String(Object.values(e)[0]?.message ?? ''), true)
       )}
@@ -607,7 +871,7 @@ export function AutomationsView() {
     <>
       <Head title="Instagram automations" desc="Built for creators who would rather create than repeat themselves." />
       <SoonPanel
-        k="automations"
+        feature="INSTAGRAM_AUTOMATIONS"
         icon="↻"
         title="Instagram Automations are coming soon"
         text="Spend less time on repetitive Instagram tasks. Automate parts of your creator workflow and manage interactions more efficiently."
@@ -616,4 +880,3 @@ export function AutomationsView() {
     </>
   );
 }
-

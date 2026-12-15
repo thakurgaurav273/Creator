@@ -116,6 +116,11 @@ describe('directory search', () => {
     expect(await cards('avail=LIMITED')).toEqual([lata.slug]);
     expect(await cards('city=RAIPUR')).toEqual([aarohi.slug]);
     expect(await cards('plat=instagram').then((s) => s.length)).toBe(2);
+    // Several values in one filter (joined with |) match any of them; filters still combine with AND.
+    expect((await cards('cat=food-and-culinary%7Cmusic')).sort()).toEqual([aarohi.slug, lata.slug].sort());
+    expect(await cards('cat=food-and-culinary%7Cmusic&district=bastar')).toEqual([lata.slug]);
+    expect((await cards('avail=LIMITED%7COPEN')).length).toBeGreaterThanOrEqual(2);
+    expect((await anon.get('/api/v1/public/creators?avail=OPEN%7CNOPE')).status).toBe(400);
     const f = DirectoryFacets.parse((await anon.get('/api/v1/public/facets?cat=music')).body);
     expect(f.total).toBe(1);
     expect(f.categories).toEqual(

@@ -13,8 +13,6 @@ COPY pnpm-lock.yaml pnpm-workspace.yaml ./
 RUN pnpm fetch
 COPY . .
 RUN pnpm install --offline --frozen-lockfile --filter "@grovyn/${APP}..."
-# The demo adapter can never be enabled in an image: the web build refuses VITE_DEMO_MODE=true.
-ENV VITE_DEMO_MODE=false
 RUN pnpm --filter "@grovyn/${APP}" build && cp -r "apps/${APP}/dist" /out
 
 FROM nginxinc/nginx-unprivileged:1.31.7-alpine AS runtime

@@ -1,102 +1,137 @@
+// Deal drawer (legacy openDeal, WS L1180–1260) on /me/deals/{id} and its activities. Every write sends the deal's
+// version, so a change made in another tab is never silently overwritten (409 → the toast says to reload).
 import { useState } from 'react';
+import type { Deal } from '@grovyn/api-client';
 import {
   ACTIVE_STAGES,
   ACTIVITY_TYPES,
+  addDays,
   conversationSchema,
   dealEditSchema,
   fmtDay,
   HTTP_OR_HTTPS,
-  inr,
   isoDate,
-  type Id,
 } from '@grovyn/contracts';
 import { Icon } from '@grovyn/ui';
+import { client, keys, useApi } from '../../api';
 import { useWs } from '../context';
 import { useLegacyForm } from '../Modal';
 import { Badge, DrawerHead, Options } from '../ui';
 import { ReportModal } from '../modals/common';
-import { LostModal, WonModal } from '../modals/deals';
+import { LostModal, useSettings, WonModal } from '../modals/deals';
 import { copyText } from '../clipboard';
+import { ACTIVITY, LOST_REASON, STAGE, USER_ACTIVITY } from '../data/labels';
+import { at, money, orNull, paiseOf, rupeesOf } from '../data/server';
 
-export function DealDrawer({ id }: { id: Id }) {
+const isClosed = (d: Deal) => d.stage === 'WON' || d.stage === 'LOST';
+
+export function DealDrawer({ id }: { id: string }) {
   const ws = useWs();
-  const { S, M } = ws;
-  const d = M.deal(id);
+  const q = useApi(keys.of('getDeal', id), () => client.getDeal({ id }));
+  const acts = useApi(keys.of('listDealActivities', id), () => client.listDealActivities({ id }));
+  const d = q.data;
+  const accepted = useApi(
+    keys.of('listInbox', 'ACCEPTED'),
+    () => client.listInbox({ query: { status: 'ACCEPTED' } }),
+    { enabled: !!d?.fromGrovynEnquiry }
+  );
   const [ln, setLn] = useState('');
   const [lu, setLu] = useState('');
-  if (!d) return null;
-  const b = M.brand(d.b)!;
-  const logs = S.logs.filter((l) => l.d === d.id).sort((x, y) => y.at.getTime() - x.at.getTime());
-  const closed = d.stage === 'Won' || d.stage === 'Lost';
-  const link = 'https://creator.grovyn.in/creators/' + S.me.slug;
+  if (!d)
+    return (
+      <DrawerHead kicker="DEAL" title={q.isError ? 'This deal is not available.' : 'Loading…'} onClose={ws.closeDrawer} />
+    );
+  const enquiry = accepted.data?.items.find((e) => e.dealId === d.id);
+  const closed = isClosed(d);
+  const link = ws.profile.publicUrl;
+  const me = ws.profile.displayName;
+  const city = ws.profile.location.city ?? ws.profile.location.district?.name ?? '';
+  const offer = d.servicesText || '';
   const TPL: [string, string][] = [
     [
       'Pitch',
       'Hi ' +
-        b.name +
+        d.brand.name +
         ' team, I am ' +
-        S.me.name +
-        ', a creator from ' +
-        S.me.city +
+        me +
+        (city ? ', a creator from ' + city : ', a creator') +
         '. I would love to create ' +
-        (d.services || 'content') +
+        (offer || 'content') +
         ' for you. My work: ' +
         link,
     ],
     [
       'Follow-up',
       'Hi ' +
-        b.name +
+        d.brand.name +
         ' team, following up on my message about ' +
-        (d.services || 'a collaboration') +
+        (offer || 'a collaboration') +
         '. Happy to adjust the plan to fit your goals.',
     ],
     [
       'Quote',
       'Thanks for your interest! For ' +
-        (d.services || 'this work') +
+        (offer || 'this work') +
         ' my fee is ' +
-        (d.value ? inr(d.value) : '[fee]') +
+        (d.valuePaise ? money(d.valuePaise) : '[fee]') +
         '. Payment: 50% advance, 50% on publishing.',
     ],
   ];
+  const logs = acts.data?.items ?? [];
   return (
     <>
       <DrawerHead
-        kicker={'DEAL · ' + b.name}
+        kicker={'DEAL · ' + d.brand.name}
         title={d.title}
-        sub={d.stage + (d.value ? ' · ' + inr(d.value) : '')}
+        sub={STAGE.label(d.stage) + (d.valuePaise ? ' · ' + money(d.valuePaise) : '')}
         right={
-          <button className="btn sm" type="button" onClick={() => ws.openDrawer({ kind: 'brand', id: b.id })}>
+          <button className="btn sm" type="button" onClick={() => ws.openDrawer({ kind: 'brand', id: d.brand.id })}>
             Brand
           </button>
         }
         onClose={ws.closeDrawer}
       />
-      {b.source === 'Grovyn enquiry' ? (
+      {d.fromGrovynEnquiry ? (
         <div className="phase mt" style={{ marginBottom: 0 }}>
           <Icon name="shield" />
           <span>
-            Routed to you by the Grovyn team. Something feels off?{' '}
-            <button
-              className="btn sm gh"
-              type="button"
-              onClick={() => ws.openModal(<ReportModal name={b.name} target="brand" id={b.id} />)}
-            >
-              Report it
-            </button>
+            Routed to you by the Grovyn team.
+            {enquiry ? (
+              <>
+                {' '}
+                Something feels off?{' '}
+                <button
+                  className="btn sm gh"
+                  type="button"
+                  onClick={() =>
+                    ws.openModal(<ReportModal name={d.brand.name} target={{ kind: 'enquiry', id: enquiry.id }} />)
+                  }
+                >
+                  Report it
+                </button>
+              </>
+            ) : null}
           </span>
         </div>
       ) : null}
-      {d.stage === 'Lost' ? (
+      {d.stage === 'LOST' ? (
         <div className="phase mt" style={{ marginBottom: 0 }}>
-          Lost: {d.lost || 'No reason recorded'}{' '}
-          <button className="btn sm" type="button" onClick={() => ws.act({ type: 'deal.reopen', id: d.id })}>
+          Lost: {d.lostReason ? LOST_REASON.label(d.lostReason) : 'No reason recorded'}{' '}
+          <button
+            className="btn sm"
+            type="button"
+            onClick={() =>
+              void ws
+                .run(() => client.reopenDeal({ id: d.id, body: { version: d.version } }))
+                .then(() => ws.toast('Reopened.'))
+                .catch(() => undefined)
+            }
+          >
             Reopen
           </button>
         </div>
       ) : null}
-      {d.collab ? (
+      {d.collaborationId ? (
         <div className="phase mt" style={{ marginBottom: 0 }}>
           <Icon name="check" />
           <span>
@@ -104,15 +139,15 @@ export function DealDrawer({ id }: { id: Id }) {
             <button
               className="btn sm"
               type="button"
-              onClick={() => ws.openDrawer({ kind: 'collab', id: d.collab! }, 'overview')}
+              onClick={() => ws.openDrawer({ kind: 'collab', id: d.collaborationId! }, 'overview')}
             >
               Open collaboration
             </button>
           </span>
         </div>
       ) : null}
-      <DealForm key={d.id + d.stage} id={d.id} closed={closed} />
-      {!closed ? <ConversationForm key={'c' + d.id + logs.length} id={d.id} /> : null}
+      <DealForm key={d.id + d.version} d={d} />
+      {!closed ? <ConversationForm key={'c' + d.id + logs.length} d={d} /> : null}
       <h4>Message templates</h4>
       {TPL.map((t) => (
         <div className="dl" key={t[0]}>
@@ -143,8 +178,8 @@ export function DealDrawer({ id }: { id: Id }) {
           {d.links.map((l, i) => (
             <li className="sm" key={i}>
               <Icon name="link" size={15} />
-              <a className="grow" href={l.u} target="_blank" rel="noopener noreferrer">
-                {l.n}
+              <a className="grow" href={l.url} target="_blank" rel="noopener noreferrer">
+                {l.name}
               </a>
             </li>
           ))}
@@ -177,9 +212,18 @@ export function DealDrawer({ id }: { id: Id }) {
               ws.toast('Add a name and a full link starting with https://', true);
               return;
             }
-            await ws.act({ type: 'deal.addLink', id: d.id, n: ln, u: lu });
-            setLn('');
-            setLu('');
+            try {
+              await ws.run(() =>
+                client.updateDeal({
+                  id: d.id,
+                  body: { version: d.version, links: [...d.links, { name: ln.trim(), url: lu.trim() }] },
+                })
+              );
+              setLn('');
+              setLu('');
+            } catch {
+              /* the toast says why */
+            }
           }}
         >
           Add
@@ -188,12 +232,16 @@ export function DealDrawer({ id }: { id: Id }) {
       <h4>History</h4>
       {logs.length ? (
         <ul className="list">
-          {logs.map((l, i) => (
-            <li className="sm" key={i}>
+          {logs.map((l) => (
+            <li className="sm" key={l.id}>
               <span className="grow">
-                <Badge text={l.type} /> {l.t}
+                <Badge text={ACTIVITY.label(l.kind)} />{' '}
+                {l.body ??
+                  (l.kind === 'STAGE_CHANGED' && l.toStage
+                    ? (l.fromStage ? STAGE.label(l.fromStage) + ' → ' : '') + STAGE.label(l.toStage)
+                    : '')}
               </span>
-              <span className="xs mut">{fmtDay(l.at)}</span>
+              <span className="xs mut">{fmtDay(at(l.at))}</span>
             </li>
           ))}
         </ul>
@@ -204,32 +252,43 @@ export function DealDrawer({ id }: { id: Id }) {
   );
 }
 
-function DealForm({ id, closed }: { id: Id; closed: boolean }) {
+function DealForm({ d }: { d: Deal }) {
   const ws = useWs();
-  const d = ws.M.deal(id)!;
+  const closed = isClosed(d);
   const f = useLegacyForm(dealEditSchema, {
-    stage: d.stage,
-    next: isoDate(d.next),
+    stage: STAGE.label(d.stage) as (typeof ACTIVE_STAGES)[number],
+    next: d.nextFollowUpOn ?? '',
     title: d.title,
-    value: d.value ? String(d.value) : '',
-    services: d.services,
-    notes: d.notes,
+    value: rupeesOf(d.valuePaise),
+    services: d.servicesText ?? '',
+    notes: d.notes ?? '',
   });
   return (
     <form
       noValidate
       onSubmit={f.handleSubmit(async (v) => {
-        await ws.act({
-          type: 'deal.update',
-          id,
-          stage: closed ? undefined : v.stage,
-          next: closed ? undefined : v.next,
-          title: v.title,
-          value: v.value,
-          services: v.services,
-          notes: v.notes,
-        });
-        ws.toast('Saved.');
+        try {
+          await ws.run(async () => {
+            let version = d.version;
+            const stage = STAGE.code(v.stage);
+            if (!closed && stage && stage !== d.stage && stage !== 'WON' && stage !== 'LOST')
+              version = (await client.moveDealStage({ id: d.id, body: { version, stage } })).version;
+            return client.updateDeal({
+              id: d.id,
+              body: {
+                version,
+                title: v.title.trim(),
+                valuePaise: paiseOf(v.value),
+                servicesText: orNull(v.services),
+                notes: orNull(v.notes),
+                ...(closed ? {} : { nextFollowUpOn: v.next || null }),
+              },
+            });
+          });
+          ws.toast('Saved.');
+        } catch {
+          /* the toast says why */
+        }
       })}
     >
       <div className="f2">
@@ -238,7 +297,7 @@ function DealForm({ id, closed }: { id: Id; closed: boolean }) {
             Stage
           </label>
           <select className="in" id="dd1" disabled={closed} {...f.register('stage')}>
-            <Options list={closed ? [d.stage] : ACTIVE_STAGES} />
+            <Options list={closed ? [STAGE.label(d.stage)] : ACTIVE_STAGES} />
           </select>
         </div>
         <div>
@@ -274,10 +333,14 @@ function DealForm({ id, closed }: { id: Id; closed: boolean }) {
         </button>
         {!closed ? (
           <>
-            <button className="btn acc" type="button" onClick={() => ws.openModal(<WonModal id={id} />)}>
+            <button className="btn acc" type="button" onClick={() => ws.openModal(<WonModal id={d.id} />)}>
               Mark as won
             </button>
-            <button className="btn dng" type="button" onClick={() => ws.openModal(<LostModal id={id} />)}>
+            <button
+              className="btn dng"
+              type="button"
+              onClick={() => ws.openModal(<LostModal id={d.id} version={d.version} />)}
+            >
               Mark as lost
             </button>
           </>
@@ -287,11 +350,17 @@ function DealForm({ id, closed }: { id: Id; closed: boolean }) {
   );
 }
 
-function ConversationForm({ id }: { id: Id }) {
+function ConversationForm({ d }: { d: Deal }) {
+  const settings = useSettings();
+  if (!settings.data) return null;
+  return <ConversationFields d={d} followDays={settings.data.followUpDays} />;
+}
+
+function ConversationFields({ d, followDays }: { d: Deal; followDays: number }) {
   const ws = useWs();
   const f = useLegacyForm(conversationSchema, {
     type: 'Message',
-    next: isoDate(ws.M.addDays(ws.S.set.followDays)),
+    next: isoDate(addDays(ws.now, followDays)),
     t: '',
   });
   return (
@@ -301,8 +370,17 @@ function ConversationForm({ id }: { id: Id }) {
         noValidate
         onSubmit={f.handleSubmit(
           async (v) => {
-            await ws.act({ type: 'deal.logActivity', id, activity: v.type, t: v.t, next: v.next });
-            ws.toast('Logged.');
+            try {
+              await ws.run(() =>
+                client.logDealActivity({
+                  id: d.id,
+                  body: { kind: USER_ACTIVITY.code(v.type), body: v.t.trim(), nextFollowUpOn: v.next || null },
+                })
+              );
+              ws.toast('Logged.');
+            } catch {
+              /* the toast says why */
+            }
           },
           (e) => ws.toast(String(Object.values(e)[0]?.message ?? ''), true)
         )}

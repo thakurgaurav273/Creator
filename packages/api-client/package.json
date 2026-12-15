@@ -9,7 +9,9 @@
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json",
-    "lint": "eslint ."
+    "lint": "eslint .",
+    "client:generate": "node scripts/generate.mjs",
+    "client:check": "node scripts/generate.mjs --check"
   },
   "devDependencies": {
     "@grovyn/config": "workspace:*",

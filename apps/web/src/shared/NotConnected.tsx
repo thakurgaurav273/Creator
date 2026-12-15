@@ -1,6 +1,6 @@
 import { CONTACT_EMAIL } from '@grovyn/contracts';
 
-/** Honest state shown while the API does not exist yet. Uses the workspace gate layout. */
+/** A full-page message in the workspace gate layout (the workspace could not load). */
 export function NotConnected({ title, body }: { title: string; body: string }) {
   return (
     <div className="gate" id="gate">

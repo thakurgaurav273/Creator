@@ -11,7 +11,7 @@
 | P5 Money | **Done** (2026-12-14) | **Passed:** scenario 2 complete (log enquiry → stages → win → collaboration with deliverables → advance invoice issued (double-clicked, one number) → partial payment (double-submitted, recorded once) → balance invoice → full payment → money summary, brand, collaboration and Today totals match). Also passed: lint 8/8, typecheck 8/8, OpenAPI drift check, 191 unit + 159 integration tests, migrate up → down → up with 8 migrations. | See P5 log. ADR-015. |
 | P6 Network and directory | **Done** (2026-12-14) | **Passed:** scenario 3 (search finds the two creators in English, Devanagari and Hinglish → discover → connection request → New for you → accept → collaboration request → decline → block removes the connection and hides both from each other). Also passed: lint 8/8, typecheck 8/8, OpenAPI drift check, 205 unit + 175 integration tests, migrate up → down → up with 9 migrations. | See P6 log. ADR-016. |
 | P7 Opportunities, enquiries, notifications, settings, privacy, admin APIs | **Done** (2026-12-15) | **Passed:** scenario 4 (brand enquiry with shortlist → idempotent replay, Q30 duplicate 409, thank-you email → lead manager takes it and marks it contacted → matches → route → creator notified in app and by email, inbox without contact, Today task → accept → deal source GROVYN_ENQUIRY, contact revealed → audited) and scenario 5 (export through the worker → owner-only zip download with JSON + CSV, decrypted, no secrets → deletion needs password, hides the profile, can be cancelled → staff hold stops the worker → after release the worker deletes the data and anonymises the account; login fails; consents and audit kept). Also passed: lint 8/8, typecheck 8/8, OpenAPI drift check, 588 unit + 190 integration tests, migrate up → down → up with 10 migrations. | See P7 log. ADR-017. |
-| P8a Wire web app | Not started | | |
+| P8a Wire web app | **Done** (2026-12-15) | **Passed:** every mock source removed (demo adapter, sample data, demo banner and controls, `dev:demo`, `VITE_DEMO_MODE`, the legacy client model; the production build contains none); Playwright scenarios 1–5 green against the compose stack (`pnpm test:e2e`, 5/5, 28 s); click-through checklist below, every screen passes. lint 9/9, typecheck 9/9, openapi:check and client:check up to date, 588 unit, 190 integration (forced), web build. | ADR-018. Two UI bugs found and fixed by the checks (directory count vs list when signed in; modal remount wiping input). Draft invoices gained an Issue button. |
 | P8b Wire admin panel | Not started | | |
 | P9 Hardening | Not started | | |
 | P10 Staging and alpha | Not started | | |
@@ -306,15 +306,59 @@ What is left:
 - Counsel to confirm retention, including whether invoices must survive account deletion (ADR-017.6).
 - P1's "CI green on GitHub" still needs a remote and push approval (Q38).
 
+## P8a log (2026-12-15)
+What was done (details in ADR-018):
+- **Typed client:** `packages/api-client/scripts/generate.mjs` → `src/generated.ts` (334 types, 359 operations) and `src/transport.ts` (CSRF double-submit with one retry, Idempotency-Key, `ApiError`/`NetworkError`). `pnpm client:generate` and `pnpm client:check`. The P0.5 placeholder transport is removed.
+- **Web data layer:** `apps/web/src/api.ts` (client, `useApi`, error messages), Vite `/api` proxy for development. Workspace helpers: `workspace/data/server.ts` (money in paise, DATE parsing, reference labels, paging) and `workspace/data/labels.ts` (API codes ↔ legacy labels).
+- **Public pages:** landing application and brand forms (server field errors shown on the fields); sign-in, claim, forgot/reset password, application status by emailed link with the information-request answer form, email confirmation, new `/confirm-email`; the directory (list, facets, suggestions, cursor paging, profile, shortlist, enquiry with chosen creators, connect, collaboration request, save, report).
+- **Workspace:** every view, drawer and modal on per-resource hooks: shell (badges, search, real sign-out), gate (waiting / setup and publish / review), Today, Deals and inbox, Brands, Collaborations (brief, deliverables, rights and terms, money and barter), Planner (board and calendar), Opportunities (behind the flag), Money (invoices with Issue for drafts, payments, reminders from the server, printable invoice, barter, expenses), Discover, My network, Collaboration requests, person card, Profile (with the server's preview), Portfolio, Media kit (the server's kit), Insights, Notifications, Settings (account, password, email change, payment details, notification preferences, export, correction, deletion and its cancellation).
+- **API changes:** directory filters take several values (`a|b`, tested); tasks carry `collaborationId`; collaborations carry `with.partnerSlug`; fixed links to non-existent routes in workspace search, task notifications and collaboration-request notifications.
+- **Removed:** `apps/web/src/demo/`, `workspace/DemoBanner.tsx`, `workspace/data/actions.ts`, `directory/types.ts`, `src/config.ts`, `packages/contracts/src/workspace.ts`, the `dev:demo` script, the demo build guard and Dockerfile setting. The parity harness keeps landing and admin screens only.
+- **End-to-end tests:** new package `tests/e2e` (scenarios 1–5; staff through the admin API with a TOTP-enrolled super admin; Mailpit for links). `pnpm test:e2e` needs `docker compose up -d --build --wait`.
+
+Commands run and results:
+- `pnpm lint` → 9/9. `pnpm typecheck` → 9/9. `pnpm openapi:check` and `pnpm client:check` → up to date.
+- `pnpm test:unit` → **588 passed**, 14 files. `pnpm test:integration --force` → **190 passed**, 21 files (the network test gained multi-value filter assertions).
+- `pnpm --filter @grovyn/web build` → OK; `grep` for demo names in `apps/web/dist` → none.
+- `pnpm test:parity` (landing and admin screens) → **84 passed**.
+- `docker compose up -d --build --wait` → 8 services healthy; `pnpm test:e2e` → **5 passed** (scenario 1 apply → publish → directory; 2 enquiry → won → advance issued → part payment → balance → paid, summary matches; 3 connect → collab request → decline → block; 4 brand enquiry → routed → notified → accepted, source GROVYN_ENQUIRY; 5 export download → deletion by the worker → sign-in refused).
+
+### P8a click-through checklist (2026-12-15, built-in browser against the compose stack, signed in as an e2e creator with a won deal, a collaboration and two paid invoices)
+| Screen | Result | What was checked |
+|---|---|---|
+| Landing `/` | Pass | Apply form (two steps) and brand form submit for real (scenarios 1, 4). The optional hero and preview images 404 by design until real ones are added (legacy behaviour: the labelled illustration stays). |
+| Sign in `/login` | Pass | Signs in to `/app/today`; `?signedOut=1` message; wrong password refused (scenario 5). |
+| Claim `/claim`, confirm `/apply/confirm` | Pass | From the real emails (scenario 1). |
+| Application status `/apply/status` | Pass | Email form; `?token=` view covered by the API scenario. |
+| Directory `/creators` | Pass | Search, facets with counts, chips; signed-in count and list agree (bug fixed). |
+| Creator profile `/creators/<slug>` | Pass | Server-rendered title; trust lines; own profile shows "Edit my profile"; unknown slug → HTTP 404 page. |
+| Shortlist `/creators/shortlist` | Pass | Empty state; enquiry for the shortlist covered by scenario 4's form. |
+| Gate (setup / review) | Pass | Checklist, Edit my profile, Add work, publish with consent, "with the Grovyn team" (scenario 1). |
+| Today | Pass | Greeting, server money strip (₹40,000 received), task buckets, setup checklist, network, active collaboration. No console errors. |
+| Deals | Pass | Board with pipeline counts, list, inbox Accept (scenario 4). |
+| Deal drawer | Pass | Won ₹40,000, link to the collaboration, templates, history. |
+| Brands, brand drawer | Pass | "Paid you ₹40,000" from the server; contact added and shown at once. |
+| Collaborations, drawer | Pass | Steps (Invoiced ✓, Paid ✓); tabs; Issue draft, record payments (scenario 2). |
+| Content planner | Pass | Board, "Publishing next", calendar. |
+| Opportunities, Instagram automations | Pass | Coming-soon panels with Notify me (flag off). |
+| Money | Pass | KPIs from the summary; two paid invoices; barter; expenses. |
+| Discover, person card | Pass | Server search and facets; card with Connect / Request / Save / Report / Block. |
+| My network, Collaboration requests | Pass | Tabs and counts; accept, decline, block (scenario 3). |
+| My profile | Pass | Real public address; edit and save; strength from the server; server preview. |
+| Portfolio | Pass | Item listed; add (scenario 1). |
+| Media kit | Pass | Server kit; wording fixed when only the about text is missing. |
+| Insights | Pass | Grovyn-tracked totals (0), won 1 of 1, ₹40,000 won, received by month. |
+| Notifications | Pass | List and "Brand enquiries" item (scenario 4). |
+| Settings | Pass | Account, sign out → `/login?signedOut=1`; protected page → `/login?next=`; Your data export and deletion (scenario 5). |
+
+What is left:
+- The admin console still runs on its own mock data (P8b).
+- Uploads (avatar, cover, portfolio images) are wired in the API but have no picker in the web yet; the profile shows initials and plain tiles until then (P8b/P9).
+- Optional landing images to be supplied by the founder.
+
 ## API ready, no UI yet
 See FRONTEND_CONTRACT.md §8.2 ("API ready, no UI yet"). Will be copied here as each endpoint is built.
-- `GET /api/v1/public/reference` (P1): the forms still use the lists in `@grovyn/contracts` until P8a wires this endpoint.
-- All P2 endpoints (applications, auth, `/me`, staff auth, review queue, waiting room): the web pages and the admin panel call them from P8a/P8b. Until then the landing and auth pages say "not connected".
-- All P3 endpoints (profile, presence, uploads, media kit, insights, public directory list and profile, staff profile review): wired in P8a/P8b. The public profile HTML page (`/creators/<slug>`) and the sitemap already work through nginx.
-- All P4 endpoints (Today, tasks, setup checklist and call, deals, enquiry inbox, brands, collaborations, planner): wired in P8a.
-- All P5 endpoints (invoices, payments, reminders, expenses, money summary, barter, CSV export, payment details, print view): wired in P8a.
-- All P6 endpoints (directory filters and search, facets, suggestions, reports, discover, connections, saved, blocks, collaboration requests; staff featured placements): wired in P8a/P8b.
-- All P7 endpoints (brand enquiry form; notifications and preferences; settings, sessions, consents, feedback, notify me, flags, nav counts, search; Your data; opportunities; the admin console APIs for brand enquiries, creators, profiles, safety, privacy, overview, insights, health, email, audit, team, settings, flags and inboxes): wired in P8a/P8b. Opportunities and the feedback, setup-call and notify-me inboxes have no screen yet (Q35).
+- Since P8a every creator, brand and public endpoint is called by the web app. Still without a screen: the admin console APIs (P8b), media uploads (`/me/uploads`, avatar and cover; P8b/P9), campaign metrics, reminders and sessions lists (API only), and the feedback, setup-call and notify-me inboxes (staff side, P8b).
 
 ## Out of scope (returns 501)
 public feed, messaging, AI features, payment settlement, e-signatures, team accounts, gamification, official social API integrations, Instagram automations, emails to brands on a creator's behalf.

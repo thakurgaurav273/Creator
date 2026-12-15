@@ -1,8 +1,8 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { createWorkspaceModel, type Id, type WorkspaceData, type WorkspaceModel } from '@grovyn/contracts';
-import type { ActionResult, WorkspaceAction, WorkspaceSource } from './data/actions';
+import { useQueryClient } from '@tanstack/react-query';
+import type { MeResponse, MyProfile } from '@grovyn/api-client';
+import { errorMessage } from '../api';
 
 /** UI-only state, same keys and defaults as the legacy `S.ui` (WS L409–410). */
 export interface WorkspaceUi {
@@ -61,19 +61,27 @@ export const DEFAULT_UI: WorkspaceUi = {
 };
 
 export type DrawerSpec =
-  { kind: 'deal'; id: Id } | { kind: 'brand'; id: Id } | { kind: 'collab'; id: Id } | { kind: 'person'; id: Id };
+  | { kind: 'deal'; id: string }
+  | { kind: 'brand'; id: string }
+  | { kind: 'collab'; id: string }
+  /** Another creator, by profile slug. */
+  | { kind: 'person'; slug: string };
 
 interface Ctx {
-  source: WorkspaceSource;
-  S: WorkspaceData;
-  M: WorkspaceModel;
+  /** The signed-in creator (GET /me) and their profile (GET /me/profile), loaded before the shell renders. */
+  me: MeResponse;
+  profile: MyProfile;
   now: Date;
   route: string;
   ui: WorkspaceUi;
   setUi: (patch: Partial<WorkspaceUi>) => void;
   resetUi: () => void;
-  /** Sends a command and refreshes the data. Resolves only after the write succeeded. */
-  act: (a: WorkspaceAction) => Promise<ActionResult>;
+  /**
+   * Runs one write. On success every active query refetches, so every number on screen comes from the server
+   * again; on failure the error is shown in a toast and the promise rejects (callers show success only after it
+   * resolves).
+   */
+  run: <T>(write: () => Promise<T>) => Promise<T>;
   toast: (msg: string, bad?: boolean) => void;
   openModal: (node: ReactNode) => void;
   closeModal: () => void;
@@ -92,19 +100,15 @@ export function useWs(): Ctx {
   return c;
 }
 
-export function useWorkspaceData(source: WorkspaceSource) {
-  return useQuery({ queryKey: ['workspace'], queryFn: () => source.load(), staleTime: Infinity });
-}
-
 export function WorkspaceProvider({
-  source,
-  data,
+  me,
+  profile,
   now,
   route,
   children,
 }: {
-  source: WorkspaceSource;
-  data: WorkspaceData;
+  me: MeResponse;
+  profile: MyProfile;
   now: Date;
   route: string;
   children: ReactNode;
@@ -116,10 +120,9 @@ export function WorkspaceProvider({
   const [drawer, setDrawer] = useState<DrawerSpec | null>(null);
   const toastTimer = useRef<number | undefined>(undefined);
 
-  const M = useMemo(() => createWorkspaceModel(data, now), [data, now]);
   const setUi = useCallback((patch: Partial<WorkspaceUi>) => setUiState((u) => ({ ...u, ...patch })), []);
   const resetUi = useCallback(() => setUiState(DEFAULT_UI), []);
-  const reload = useCallback(() => qc.invalidateQueries({ queryKey: ['workspace'] }), [qc]);
+  const reload = useCallback(() => qc.invalidateQueries(), [qc]);
 
   const toast = useCallback((msg: string, bad?: boolean) => {
     const t = document.getElementById('toast');
@@ -131,21 +134,18 @@ export function WorkspaceProvider({
     toastTimer.current = window.setTimeout(() => t.classList.remove('on'), 2800);
   }, []);
 
-  const mutation = useMutation({
-    mutationFn: (a: WorkspaceAction) => source.act(a),
-    onSettled: () => qc.invalidateQueries({ queryKey: ['workspace'] }),
-  });
-  const act = useCallback(
-    async (a: WorkspaceAction) => {
+  const run = useCallback(
+    async <T,>(write: () => Promise<T>): Promise<T> => {
       try {
-        const r = await mutation.mutateAsync(a);
+        const r = await write();
+        await qc.invalidateQueries();
         return r;
       } catch (e) {
-        toast(e instanceof Error && e.message ? e.message : 'Something went wrong. Please try again.', true);
+        toast(errorMessage(e), true);
         throw e;
       }
     },
-    [mutation, toast]
+    [qc, toast]
   );
 
   const go = useCallback(
@@ -171,15 +171,14 @@ export function WorkspaceProvider({
   }, [route]);
 
   const value: Ctx = {
-    source,
-    S: data,
-    M,
+    me,
+    profile,
     now,
     route,
     ui,
     setUi,
     resetUi,
-    act,
+    run,
     toast,
     openModal,
     closeModal,

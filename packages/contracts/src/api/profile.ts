@@ -498,7 +498,8 @@ export const CreatorCardPage = z
   .object({ items: z.array(CreatorCard), nextCursor: z.string().nullable() })
   .meta({ id: 'CreatorCardPage' });
 
-const filterSlug = z.string().trim().toLowerCase().max(80).optional();
+/** One value, or several joined with `|` (any of them matches: OR within a filter, AND across filters). */
+const filterSlug = z.string().trim().toLowerCase().max(400).optional();
 /** Whole rupees, as the directory shows them ("From ₹X"). */
 const rupeesFilter = z.coerce.number().int().min(0).max(1_000_000_000).optional();
 /**
@@ -511,16 +512,27 @@ export const DirectoryFilters = z.object({
   q: z.string().trim().max(100).optional(),
   cat: filterSlug,
   sub: filterSlug,
-  country: z.string().trim().toUpperCase().regex(/^[A-Z]{2}$/).optional(),
+  country: z
+    .string()
+    .trim()
+    .toUpperCase()
+    .regex(/^[A-Z]{2}(\|[A-Z]{2})*$/)
+    .optional(),
   /** GST state code, e.g. 22 for Chhattisgarh. */
-  state: z.string().regex(/^[0-9]{2}$/).optional(),
+  state: z
+    .string()
+    .regex(/^[0-9]{2}(\|[0-9]{2})*$/)
+    .optional(),
   district: filterSlug,
-  city: z.string().trim().max(80).optional(),
-  lang: z.string().trim().toLowerCase().max(10).optional(),
+  city: z.string().trim().max(400).optional(),
+  lang: z.string().trim().toLowerCase().max(100).optional(),
   plat: filterSlug,
   format: filterSlug,
   type: filterSlug,
-  avail: z.enum(AVAILABILITY_VALUES).optional(),
+  avail: z
+    .string()
+    .regex(new RegExp(`^(${AVAILABILITY_VALUES.join('|')})(\\|(${AVAILABILITY_VALUES.join('|')}))*$`))
+    .optional(),
   rmin: rupeesFilter,
   rmax: rupeesFilter,
   featured: z

@@ -80,6 +80,7 @@ const collabQuery = (q: Q, creatorId: string) =>
     .select([
       'b.name as brand_name',
       'p.display_name as partner_name',
+      'p.slug as partner_slug',
       'u.scope_text',
       'u.channels',
       'u.paid_usage',
@@ -125,6 +126,7 @@ export const collabDto = (c: CollabRow, today: string) => ({
     kind: (c.partner_creator_id ? 'CREATOR' : 'BRAND') as 'BRAND' | 'CREATOR',
     brandId: c.brand_id,
     partnerCreatorId: c.partner_creator_id,
+    partnerSlug: c.partner_slug ?? null,
     name: c.brand_name ?? c.partner_name ?? '',
   },
   dealId: c.deal_id,

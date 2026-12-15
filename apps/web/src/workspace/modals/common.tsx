@@ -1,10 +1,11 @@
+import { useQueryClient } from '@tanstack/react-query';
+import type { SetupChecklist } from '@grovyn/api-client';
 import {
   FEEDBACK_KINDS,
   IN_APP_REPORT_REASONS,
   isoDate,
   SETUP_CALL_MODES,
   SETUP_CALL_TIMES,
-  SOURCES,
   feedbackSchema,
   logEnquirySchema,
   reportSchema,
@@ -12,20 +13,31 @@ import {
   taskSchema,
 } from '@grovyn/contracts';
 import { Icon } from '@grovyn/ui';
+import { client, keys } from '../../api';
 import { useWs } from '../context';
 import { CancelButton, FormError, Modal, useLegacyForm } from '../Modal';
 import { confetti, Options } from '../ui';
 import { copyText } from '../clipboard';
 import { routeMeta } from '../routes';
-import type { ActionResult } from '../data/actions';
+import { CREATOR_SOURCE_LABELS, FEEDBACK_KIND, REPORT_REASON, SETUP_CALL_MODE, SETUP_CALL_TIME, SOURCE } from '../data/labels';
+import { orNull, paiseOf } from '../data/server';
 import { InvoiceNewModal } from './money';
 import { PlanModal } from './planner';
 
-/** Shows the legacy "all set up" celebration once, after a write that completed the checklist. */
+/**
+ * The legacy "all set up" celebration: shown once, when a write completes the setup checklist. It compares the
+ * server's checklist before and after the write (GET /me/setup-checklist).
+ */
 export function useSetupCelebration() {
   const ws = useWs();
-  return (r: ActionResult | undefined) => {
-    if (r?.setupCompleted) {
+  const qc = useQueryClient();
+  const key = keys.of('getSetupChecklist');
+  return async () => {
+    const before = qc.getQueryData<SetupChecklist>(key);
+    const after = await qc
+      .fetchQuery({ queryKey: key, queryFn: () => client.getSetupChecklist({}), staleTime: 0 })
+      .catch(() => null);
+    if (before && !before.allDone && after?.allDone) {
       confetti();
       ws.toast("You're all set up. Welcome to the founding batch!");
     }
@@ -39,7 +51,7 @@ export function TaskNewModal() {
     <Modal
       title="Add a task"
       onSubmit={f.handleSubmit(async (v) => {
-        await ws.act({ type: 'task.create', t: v.t, due: v.due });
+        await ws.run(() => client.createTask({ body: { title: v.t.trim(), dueOn: v.due || null } }));
         ws.toast('Task added.');
         ws.closeModal();
       })}
@@ -73,16 +85,19 @@ export function LogEnquiryModal() {
     <Modal
       title="Log an enquiry"
       onSubmit={f.handleSubmit(async (v) => {
-        const r = await ws.act({
-          type: 'deal.quick',
-          brand: v.brand,
-          src: v.src,
-          value: v.value,
-          what: v.what,
-          msg: v.msg,
-        });
-        ws.toast('Saved. "Reply to ' + (r.brandName ?? v.brand) + '" is on today\'s list.');
-        celebrate(r);
+        const r = await ws.run(() =>
+          client.logEnquiry({
+            body: {
+              brandName: v.brand.trim(),
+              source: SOURCE.code(v.src) as never,
+              budgetPaise: paiseOf(v.value),
+              ask: orNull(v.what),
+              message: orNull(v.msg),
+            },
+          })
+        );
+        ws.toast('Saved. "Reply to ' + r.brand.name + '" is on today\'s list.');
+        await celebrate();
         ws.closeModal();
       })}
       footer={
@@ -108,7 +123,7 @@ export function LogEnquiryModal() {
             Where it came from
           </label>
           <select className="in" id="le2" {...f.register('src')}>
-            <Options list={SOURCES.filter((s) => s !== 'My pitch' && s !== 'Grovyn enquiry')} />
+            <Options list={CREATOR_SOURCE_LABELS.filter((s) => s !== 'My pitch')} />
           </select>
         </div>
         <div>
@@ -139,9 +154,18 @@ export function SetupCallModal() {
     <Modal
       title="Book your free setup call"
       onSubmit={f.handleSubmit(async (v) => {
-        const r = await ws.act({ type: 'setupCall.request', mode: v.mode, time: v.time, phone: v.phone, note: v.note });
+        await ws.run(() =>
+          client.requestSetupCall({
+            body: {
+              mode: SETUP_CALL_MODE.code(v.mode),
+              time: SETUP_CALL_TIME.code(v.time),
+              phone: v.phone.trim(),
+              note: orNull(v.note),
+            },
+          })
+        );
         ws.toast('Request sent. The Grovyn team will reach out to schedule.');
-        celebrate(r);
+        await celebrate();
         ws.closeModal();
       })}
       footer={
@@ -187,13 +211,23 @@ export function SetupCallModal() {
 
 export function FeedbackModal() {
   const ws = useWs();
-  const page = ws.S.acct === 'live' ? (routeMeta(ws.route)?.t ?? 'Today') : 'Application status';
+  const page = routeMeta(ws.route)?.t ?? 'Today';
   const f = useLegacyForm(feedbackSchema, { k: 'An idea', m: '', ok: true });
   return (
     <Modal
       title="Send feedback"
       onSubmit={f.handleSubmit(async (v) => {
-        await ws.act({ type: 'feedback.send', k: v.k, m: v.m, ok: v.ok, page });
+        await ws.run(() =>
+          client.sendFeedback({
+            body: {
+              kind: FEEDBACK_KIND.code(v.k),
+              message: v.m.trim(),
+              contactOk: !!v.ok,
+              route: '/app/' + ws.route,
+              userAgent: navigator.userAgent.slice(0, 300),
+            },
+          })
+        );
         ws.toast('Thank you! Your feedback reached the Grovyn team.');
         ws.closeModal();
       })}
@@ -231,9 +265,9 @@ export function FeedbackModal() {
 
 export function ShareModal() {
   const ws = useWs();
-  const link = 'https://creator.grovyn.in/creators/' + ws.S.me.slug;
+  const link = ws.profile.publicUrl;
   const markShared = async () => {
-    await ws.act({ type: 'setup.shared' });
+    await ws.run(() => client.markProfileShared({})).catch(() => undefined);
   };
   return (
     <Modal
@@ -277,7 +311,7 @@ export function ShareModal() {
             type="button"
             onClick={() =>
               navigator
-                .share({ title: ws.S.me.display, url: link })
+                .share({ title: ws.profile.displayName, url: link })
                 .then(markShared)
                 .catch(() => undefined)
             }
@@ -316,16 +350,17 @@ export function QuickAddModal() {
   );
 }
 
+/** What a report is about: an enquiry in the inbox, or another creator (by profile slug). */
+export type ReportTarget = { kind: 'enquiry'; id: string } | { kind: 'person'; slug: string };
+
 /** Legacy reportModal (WS L1545). The report is stored and reviewed by the Grovyn team (P6). */
 export function ReportModal({
   name,
   target,
-  id,
   onDone,
 }: {
   name: string;
-  target: 'enquiry' | 'brand' | 'person';
-  id: number;
+  target: ReportTarget;
   onDone?: (blocked: boolean) => void;
 }) {
   const ws = useWs();
@@ -334,10 +369,18 @@ export function ReportModal({
     <Modal
       title={'Report ' + name}
       onSubmit={f.handleSubmit(async (v) => {
-        await ws.act({ type: 'report.create', target, id, reason: v.r, details: v.d, block: v.block });
-        ws.toast('Report sent. Thank you.');
+        const reason = REPORT_REASON.code(v.r) ?? 'OTHER';
+        const details = orNull(v.d);
+        await ws.run(async () => {
+          if (target.kind === 'enquiry') await client.reportEnquiry({ id: target.id, body: { reason, details } });
+          else {
+            await client.createReport({ body: { target: { type: 'CREATOR', slug: target.slug }, reason, details } });
+            if (v.block) await client.blockCreator({ body: { slug: target.slug } });
+          }
+        });
+        ws.toast(v.block && target.kind === 'person' ? 'Report sent and ' + name + ' blocked.' : 'Report sent. Thank you.');
         ws.closeModal();
-        onDone?.(v.block);
+        onDone?.(target.kind === 'person' && !!v.block);
       })}
       footer={
         <>
@@ -359,9 +402,11 @@ export function ReportModal({
         Details (optional)
       </label>
       <textarea className="in" id="rr2" {...f.register('d')} />
-      <label className="row sm mt">
-        <input type="checkbox" {...f.register('block')} /> Also block them
-      </label>
+      {target.kind === 'person' ? (
+        <label className="row sm mt">
+          <input type="checkbox" {...f.register('block')} /> Also block them
+        </label>
+      ) : null}
     </Modal>
   );
 }

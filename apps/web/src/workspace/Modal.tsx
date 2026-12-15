@@ -9,14 +9,19 @@ import { useWs } from './context';
 export function ModalHost() {
   const { modal, closeModal } = useWs();
   const ref = useRef<HTMLDialogElement>(null);
+  // A new modal gets a fresh key during render (not in an effect), so it mounts once: an effect would remount it
+  // after it appeared and wipe anything typed in the first moments.
+  const [shown, setShown] = useState<ReactNode>(modal);
   const [key, setKey] = useState(0);
+  if (modal !== shown) {
+    setShown(modal);
+    if (modal) setKey((k) => k + 1);
+  }
   useEffect(() => {
     const d = ref.current;
     if (!d) return;
-    if (modal) {
-      setKey((k) => k + 1);
-      if (!d.open) d.showModal();
-    } else if (d.open) d.close();
+    if (modal && !d.open) d.showModal();
+    else if (!modal && d.open) d.close();
   }, [modal]);
   return (
     <dialog id="modal" ref={ref} onClose={closeModal}>

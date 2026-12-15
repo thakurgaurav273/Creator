@@ -1,58 +1,92 @@
-import { CONTENT_PLATFORMS, isoDate, PLAN_STAGES, planSchema, type Id } from '@grovyn/contracts';
+// Content idea editor (legacy planModal, WS L1478) on /me/content-plan. Saves send the item's version.
+import type { PlanItem } from '@grovyn/api-client';
+import { CONTENT_PLATFORMS, PLAN_STAGES, planSchema } from '@grovyn/contracts';
 import { Icon } from '@grovyn/ui';
+import { client, keys, useApi } from '../../api';
 import { useWs } from '../context';
 import { CancelButton, FormError, Modal, useLegacyForm } from '../Modal';
 import { Options } from '../ui';
+import { CONTENT_PLATFORM, PLAN_STAGE } from '../data/labels';
+import { allPages, orNull } from '../data/server';
 
-export function PlanModal({ id }: { id: Id | null }) {
+export function PlanModal({ id }: { id: string | null }) {
+  const items = useApi(keys.of('listPlanItems'), () => client.listPlanItems({}));
+  const collabs = useApi(keys.of('listCollaborations', 'active'), () =>
+    allPages((cursor) =>
+      client.listCollaborations({ query: { filter: 'active', limit: 100, ...(cursor ? { cursor } : {}) } })
+    )
+  );
+  if (!items.data || !collabs.data) return null;
+  const existing = id ? items.data.items.find((x) => x.id === id) : undefined;
+  if (id && !existing) return null;
+  return (
+    <PlanForm
+      it={existing ?? null}
+      collabs={collabs.data.filter((c) => c.status !== 'CANCELLED').map((c) => ({ id: c.id, title: c.title }))}
+    />
+  );
+}
+
+function PlanForm({ it, collabs }: { it: PlanItem | null; collabs: { id: string; title: string }[] }) {
   const ws = useWs();
-  const { S } = ws;
-  const existing = id ? S.plan.find((x) => x.id === id) : undefined;
-  const isNew = !existing;
-  const it = existing ?? {
-    id: 0,
-    t: '',
-    st: 'Ideas',
-    pl: 'Instagram',
-    date: null,
-    cap: '',
-    ref: '',
-    c: null,
-    inPortfolio: false,
-  };
-  const cs = S.collabs.filter((c) => c.status !== 'Cancelled');
   const f = useLegacyForm(planSchema, {
-    t: it.t,
-    st: it.st,
-    pl: it.pl,
-    date: isoDate(it.date),
-    c: it.c ? String(it.c) : '',
-    cap: it.cap,
-    ref: it.ref,
+    t: it?.title ?? '',
+    st: (it ? PLAN_STAGE.label(it.stage) : 'Ideas') as (typeof PLAN_STAGES)[number],
+    pl: (it ? CONTENT_PLATFORM.label(it.platform) : 'Instagram') as (typeof CONTENT_PLATFORMS)[number],
+    date: it?.plannedOn ?? '',
+    c: it?.collaboration?.id ?? '',
+    cap: it?.caption ?? '',
+    ref: it?.referenceUrl ?? '',
   });
+  // A linked collaboration that is no longer active still shows, so saving does not silently unlink it.
+  const options =
+    it?.collaboration && !collabs.some((c) => c.id === it.collaboration!.id) ? [...collabs, it.collaboration] : collabs;
   return (
     <Modal
-      title={isNew ? 'New idea' : 'Edit content'}
+      title={it ? 'Edit content' : 'New idea'}
       onSubmit={f.handleSubmit(async (v) => {
-        const r = await ws.act({ type: 'plan.save', id: existing ? existing.id : null, ...v });
-        ws.toast(r.publishedNow ? 'Published! Open it to add it to your portfolio.' : 'Saved.');
-        ws.closeModal();
+        const body = {
+          title: v.t.trim(),
+          stage: PLAN_STAGE.code(v.st),
+          platform: CONTENT_PLATFORM.code(v.pl),
+          plannedOn: v.date || null,
+          caption: orNull(v.cap),
+          referenceUrl: orNull(v.ref),
+          collaborationId: v.c || null,
+        };
+        try {
+          const r = await ws.run(() =>
+            it
+              ? client.updatePlanItem({ id: it.id, body: { version: it.version, ...body } })
+              : client.createPlanItem({ body })
+          );
+          const publishedNow = r.stage === 'PUBLISHED' && it?.stage !== 'PUBLISHED';
+          ws.toast(publishedNow ? 'Published! Open it to add it to your portfolio.' : 'Saved.');
+          ws.closeModal();
+        } catch {
+          /* the toast says why */
+        }
       })}
       footer={
         <>
-          {isNew ? null : (
+          {it ? (
             <button
               className="btn dng"
               type="button"
               style={{ marginRight: 'auto' }}
               onClick={async () => {
-                await ws.act({ type: 'plan.delete', id: it.id });
-                ws.closeModal();
+                try {
+                  await ws.run(() => client.deletePlanItem({ id: it.id }));
+                  ws.toast('Deleted.');
+                  ws.closeModal();
+                } catch {
+                  /* the toast says why */
+                }
               }}
             >
               Delete
             </button>
-          )}
+          ) : null}
           <CancelButton />
           <button className="btn pri" type="submit">
             Save
@@ -93,8 +127,8 @@ export function PlanModal({ id }: { id: Id | null }) {
           </label>
           <select className="in" id="pl5" {...f.register('c')}>
             <option value="">None</option>
-            {cs.map((c) => (
-              <option key={c.id} value={String(c.id)}>
+            {options.map((c) => (
+              <option key={c.id} value={c.id}>
                 {c.title}
               </option>
             ))}
@@ -109,7 +143,7 @@ export function PlanModal({ id }: { id: Id | null }) {
         Reference link
       </label>
       <input className="in" id="pl7" placeholder="Inspiration, script, drive folder" {...f.register('ref')} />
-      {!isNew && it.st === 'Published' && !it.inPortfolio ? (
+      {it && it.stage === 'PUBLISHED' && !it.portfolioItemId ? (
         <div className="phase mt" style={{ marginBottom: 0 }}>
           <Icon name="star" />
           <span className="grow">Published. Show it off on your profile.</span>
@@ -117,9 +151,13 @@ export function PlanModal({ id }: { id: Id | null }) {
             className="btn sm acc"
             type="button"
             onClick={async () => {
-              await ws.act({ type: 'plan.toPortfolio', id: it.id });
-              ws.closeModal();
-              ws.toast('Added to your portfolio. Feature it to show it first.');
+              try {
+                await ws.run(() => client.planItemToPortfolio({ id: it.id, body: {} }));
+                ws.closeModal();
+                ws.toast('Added to your portfolio. Feature it to show it first.');
+              } catch {
+                /* the toast says why */
+              }
             }}
           >
             Add to portfolio

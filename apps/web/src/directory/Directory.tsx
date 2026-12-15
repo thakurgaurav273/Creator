@@ -1,15 +1,27 @@
-// Public creator directory, profile and shortlist, ported from legacy/directory.html (P0.5).
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+// Public creator directory, profile and shortlist (legacy/directory.html markup and CSS), on the Grovyn API (P8a).
+// Everything shown comes from the server: lists, counts, facets and profiles. Nothing is invented on this page.
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
-import { NotConnectedError } from '@grovyn/api-client';
+import { useInfiniteQuery } from '@tanstack/react-query';
+import type {
+  BrandEnquirySubmitRequest,
+  CreatorCard,
+  DirectoryFacets,
+  Location,
+  PublicProfile,
+  ReferenceResponse,
+} from '@grovyn/api-client';
 import {
   BUDGET_RANGES,
   CATEGORIES,
-  COLLAB_REQUEST_BUDGETS,
-  COLLAB_REQUEST_TYPES,
+  COLLAB_BUDGET_LABELS,
+  COLLAB_BUDGETS,
+  COLLAB_REQUEST_FOOTER,
+  COLLAB_REQUEST_KIND_LABELS,
+  COLLAB_REQUEST_KINDS,
   collabRequestSchema,
   CONSENT_VERSION,
   CREATOR_CATEGORY_NOT_SURE,
@@ -17,71 +29,204 @@ import {
   fmtDayLong,
   INDUSTRIES,
   num,
-  PUBLIC_PROFILE_BASE,
-  PUBLIC_REPORT_REASONS,
+  PUBLIC_REPORT_REASON_CODES,
+  REPORT_REASON_LABELS,
   stripPhone,
   TIMELINES,
 } from '@grovyn/contracts';
 import { Badge, Icon, useStyleSheet } from '@grovyn/ui';
 import css from '../styles/directory.css?inline';
-import { api, BOOT_TIME, DEMO_MODE } from '../config';
-import type { DirectorySource, PublicCreator } from './types';
+import { ApiError, client, errorMessage, keys, newKey, useApi } from '../api';
 
 const inr = (n: number | string) => '₹' + Math.round(Number(n)).toLocaleString('en-IN');
-const uniq = <T,>(a: T[]) => Array.from(new Set(a)).sort();
-const FIELDS: [string, string, (c: PublicCreator) => string[]][] = [
-  ['cat', 'Category', (c) => [c.cat]],
-  ['sub', 'Subcategory', (c) => c.sub],
-  ['country', 'Country', (c) => [c.country]],
-  ['state', 'State', (c) => [c.state]],
-  ['district', 'District', (c) => [c.district]],
-  ['city', 'City', (c) => [c.city]],
-  ['lang', 'Language', (c) => c.langs],
-  ['plat', 'Platform', (c) => c.plat],
-  ['format', 'Content format', (c) => c.formats],
-  ['type', 'Collaboration type', (c) => c.types],
-  ['avail', 'Availability', (c) => [c.avail]],
-];
+const rupees = (paise: number | null) => (paise == null ? null : Math.round(paise / 100));
+const initials = (name: string) =>
+  name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((w) => w[0]!.toUpperCase())
+    .join('');
+const AVAIL_LABEL = { OPEN: 'Open to work', LIMITED: 'Limited availability', NOT_AVAILABLE: 'Not available right now' };
+const KIND_LABEL = { REEL: 'Reel', YOUTUBE: 'YouTube', PHOTO: 'Photo', LINK: 'Link' } as const;
+const PLAIN_BG = { backgroundColor: 'var(--sf2, #efe9dc)' };
+const imageBg = (url: string) => ({ backgroundImage: `url(${url})`, backgroundSize: 'cover', backgroundPosition: 'center' });
+/** "Raipur" for Chhattisgarh, "Pune, Maharashtra" elsewhere in India, "Dubai, United Arab Emirates" abroad. */
+function place(l: Location): string {
+  const town = l.city ?? l.district?.name ?? '';
+  const region =
+    l.country && l.country.code !== 'IN'
+      ? l.country.name
+      : l.state && l.state.gstStateCode !== '22'
+        ? l.state.name
+        : '';
+  return [town, region].filter(Boolean).join(', ');
+}
+const describe = (c: { category: { label: string } | null; location: Location }) => {
+  const where = place(c.location);
+  return c.category ? c.category.label + ' creator' + (where ? ' in ' + where : '') : where;
+};
+
+/** URL filter keys (legacy names), the facet list for each, and the label shown above it. */
+const FIELDS = [
+  ['cat', 'categories', 'Category'],
+  ['sub', 'subcategories', 'Subcategory'],
+  ['country', 'countries', 'Country'],
+  ['state', 'states', 'State'],
+  ['district', 'districts', 'District'],
+  ['city', 'cities', 'City'],
+  ['lang', 'languages', 'Language'],
+  ['plat', 'platforms', 'Platform'],
+  ['format', 'formats', 'Content format'],
+  ['type', 'collabTypes', 'Collaboration type'],
+  ['avail', 'availability', 'Availability'],
+] as const;
+type FilterKey = (typeof FIELDS)[number][0];
 const PAGE = 9;
 const SHORTLIST_KEY = 'grovyn_shortlist';
-const NOT_SENT = "This needs the Grovyn API, which isn't connected yet. Nothing was sent.";
+const COLLAB_TYPE_FOR_CREATORS = 'creator-collaborations';
 
 function readShortlist(): string[] {
   try {
     const v = JSON.parse(localStorage.getItem(SHORTLIST_KEY) || '[]');
-    return Array.isArray(v) ? v.filter((x) => typeof x === 'string') : [];
+    return Array.isArray(v) ? v.filter((x) => typeof x === 'string' && /^[a-z0-9-]+$/.test(x)) : [];
   } catch {
     return [];
   }
 }
 
-function useDirectorySource(): DirectorySource | null | undefined {
-  const [s, setS] = useState<DirectorySource | null | undefined>(undefined);
+/* ---------------- Legacy URL values → API values ---------------- */
+// Old links carry labels ("?cat=Food and Culinary|Music", "?state=Chhattisgarh"). The API takes slugs and codes.
+const slugOf = (label: string) =>
+  label
+    .toLowerCase()
+    .replace(/&/g, ' and ')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+const AVAIL_BY_LABEL: Record<string, string> = { open: 'OPEN', limited: 'LIMITED', 'not available': 'NOT_AVAILABLE' };
+function needsReference(k: FilterKey, v: string): boolean {
+  if (k === 'country') return !/^[A-Za-z]{2}$/.test(v);
+  if (k === 'state') return !/^[0-9]{2}$/.test(v);
+  if (k === 'lang') return !/^[a-z]{2,3}$/.test(v);
+  return false;
+}
+function toApiValue(k: FilterKey, v: string, ref: ReferenceResponse | null): string | null {
+  const t = v.trim();
+  if (!t) return null;
+  switch (k) {
+    case 'city':
+      return t;
+    case 'avail':
+      return AVAIL_BY_LABEL[t.toLowerCase()] ?? t.toUpperCase();
+    case 'country':
+      if (/^[A-Za-z]{2}$/.test(t)) return t.toUpperCase();
+      return ref?.countries.find((c) => c.name.toLowerCase() === t.toLowerCase())?.code ?? null;
+    case 'state':
+      if (/^[0-9]{2}$/.test(t)) return t;
+      return ref?.states.find((s) => s.name.toLowerCase() === t.toLowerCase())?.gstStateCode ?? null;
+    case 'lang':
+      if (/^[a-z]{2,3}$/.test(t)) return t;
+      return ref?.languages.find((l) => l.label.toLowerCase() === t.toLowerCase())?.code ?? null;
+    default:
+      return slugOf(t);
+  }
+}
+
+interface FilterState {
+  q: string;
+  f: Partial<Record<FilterKey, string[]>>;
+  rmin: string;
+  rmax: string;
+  sort: string;
+}
+function useFilters() {
+  const [sp, setSp] = useSearchParams();
+  const st: FilterState = {
+    q: sp.get('q') || '',
+    f: {},
+    rmin: sp.get('rmin') || '',
+    rmax: sp.get('rmax') || '',
+    sort: sp.get('sort') || '',
+  };
+  FIELDS.forEach(([k]) => {
+    const v = sp.get(k);
+    if (v) st.f[k] = v.split('|').filter(Boolean);
+  });
+  const write = (n: FilterState) => {
+    const p = new URLSearchParams();
+    if (n.q) p.set('q', n.q);
+    FIELDS.forEach(([k]) => {
+      const vals = n.f[k];
+      if (vals && vals.length) p.set(k, vals.join('|'));
+    });
+    if (n.rmin) p.set('rmin', n.rmin);
+    if (n.rmax) p.set('rmax', n.rmax);
+    if (n.sort) p.set('sort', n.sort);
+    setSp(p, { replace: true });
+  };
+  const ready = !FIELDS.some(([k]) => (st.f[k] ?? []).some((v) => toApiValue(k, v, null) !== v));
+  // Rewrite label values from old links into API values once, so filters, chips and counts line up.
+  const raw = sp.toString();
   useEffect(() => {
+    if (ready) return;
     let alive = true;
-    // import.meta.env.DEV is inlined here (not only in config.ts) so the bundler drops the demo chunk in builds.
-    if (import.meta.env.DEV && DEMO_MODE)
-      void import('../demo/directorySample').then((m) => {
-        if (alive) setS({ demo: true, list: () => Promise.resolve(m.makeDirectorySample(BOOT_TIME)) });
+    const needRef = FIELDS.some(([k]) => (st.f[k] ?? []).some((v) => needsReference(k, v)));
+    void (needRef ? client.getPublicReference({}).catch(() => null) : Promise.resolve(null)).then((ref) => {
+      if (!alive) return;
+      const f: FilterState['f'] = {};
+      FIELDS.forEach(([k]) => {
+        const vals = (st.f[k] ?? []).map((v) => toApiValue(k, v, ref)).filter((v): v is string => !!v);
+        if (vals.length) f[k] = Array.from(new Set(vals));
       });
-    else setS(null);
+      write({ ...st, f });
+    });
     return () => {
       alive = false;
     };
-  }, []);
-  return s;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [raw]);
+  return { st, write, ready };
+}
+function toQuery(st: FilterState) {
+  const q: Record<string, string | number> = {};
+  if (st.q.trim()) q.q = st.q.trim();
+  FIELDS.forEach(([k]) => {
+    const vals = st.f[k];
+    if (vals && vals.length) q[k] = vals.join('|');
+  });
+  if (st.rmin !== '' && Number.isFinite(Number(st.rmin))) q.rmin = Math.max(0, Math.round(Number(st.rmin)));
+  if (st.rmax !== '' && Number.isFinite(Number(st.rmax))) q.rmax = Math.max(0, Math.round(Number(st.rmax)));
+  return q;
 }
 
-type Viewer = 'visitor' | 'creator';
+/* ---------------- Viewer ---------------- */
+interface Viewer {
+  signedIn: boolean;
+  ownSlug: string | null;
+}
+function useViewer(): Viewer | undefined {
+  const session = useApi(keys.session, () => client.getSession({}), { retry: false, staleTime: 60_000 });
+  const signedIn = !!session.data?.authenticated;
+  const me = useApi(keys.me, () => client.getMe({}), { enabled: signedIn, retry: false, staleTime: 60_000 });
+  if (session.isPending) return undefined;
+  if (!signedIn) return { signedIn: false, ownSlug: null };
+  if (me.isPending) return undefined;
+  return { signedIn: true, ownSlug: me.data?.profile?.slug ?? null };
+}
+
+/** One card as the list shows it: the public card, the same for every viewer. */
+type CardData = CreatorCard;
+
 interface Dir {
-  creators: PublicCreator[];
-  as: Viewer;
+  viewer: Viewer;
   shortlist: string[];
   toggleShortlist: (slug: string) => void;
   clearShortlist: () => void;
-  saved: string[];
-  toggleSaved: (slug: string) => void;
-  requested: string[];
+  /** Saved state the viewer changed on this page, by slug (the server list is the starting point). */
+  savedNow: Record<string, { saved: boolean; id: string | null }>;
+  /** A signed-in creator's saved creators (slug → creator id), from GET /me/saved. */
+  savedIds: Map<string, string>;
+  toggleSaved: (slug: string, id: string | null, saved: boolean) => void;
   toast: (m: string) => void;
   openModal: (n: ReactNode) => void;
   closeModal: () => void;
@@ -89,93 +234,111 @@ interface Dir {
 
 export function DirectoryApp({ page }: { page: 'list' | 'profile' | 'shortlist' }) {
   useStyleSheet('directory', css);
-  const source = useDirectorySource();
-  const [creators, setCreators] = useState<PublicCreator[] | null>(null);
-  const [as, setAs] = useState<Viewer>('visitor');
+  const viewer = useViewer();
+  const savedList = useApi(
+    keys.of('listSavedCreators', 'directory'),
+    async () => {
+      const ids = new Map<string, string>();
+      let cursor: string | undefined;
+      for (let i = 0; i < 20; i++) {
+        const p = await client.listSavedCreators({ query: { limit: 50, ...(cursor ? { cursor } : {}) } });
+        p.items.forEach((x) => ids.set(x.person.slug, x.person.id));
+        if (!p.nextCursor) break;
+        cursor = p.nextCursor;
+      }
+      return ids;
+    },
+    { enabled: !!viewer?.signedIn, retry: false }
+  );
   const [shortlist, setShortlist] = useState<string[]>(readShortlist);
-  const [saved, setSaved] = useState<string[]>([]);
+  const [savedNow, setSavedNow] = useState<Dir['savedNow']>({});
   const [modal, setModal] = useState<ReactNode>(null);
   const dlg = useRef<HTMLDialogElement>(null);
   const toastTimer = useRef<number | undefined>(undefined);
-  useEffect(() => {
-    if (source) void source.list().then(setCreators);
-  }, [source]);
+  const busySave = useRef(new Set<string>());
   useEffect(() => {
     const d = dlg.current;
     if (!d) return;
     if (modal && !d.open) d.showModal();
     if (!modal && d.open) d.close();
   }, [modal]);
-  const toast = useCallback((m: string) => {
+  const toast = (m: string) => {
     const t = document.getElementById('toast');
     if (!t) return;
     t.textContent = m;
     t.classList.add('on');
     window.clearTimeout(toastTimer.current);
     toastTimer.current = window.setTimeout(() => t.classList.remove('on'), 2800);
-  }, []);
+  };
   const persist = (l: string[]) => {
     try {
       localStorage.setItem(SHORTLIST_KEY, JSON.stringify(l));
     } catch {
-      /* storage unavailable */
+      /* storage unavailable: the shortlist lasts for this visit */
     }
   };
-  const ctx: Dir = {
-    creators: creators ?? [],
-    as,
-    shortlist,
-    toggleShortlist: (s) => {
-      const had = shortlist.includes(s);
-      const l = had ? shortlist.filter((x) => x !== s) : [...shortlist, s];
-      setShortlist(l);
-      persist(l);
-      toast(had ? 'Removed from shortlist.' : 'Added to your shortlist.');
-    },
-    clearShortlist: () => {
-      setShortlist([]);
-      persist([]);
-    },
-    saved,
-    toggleSaved: (s) => {
-      // Saving to My network needs the API; in the demo this list lives in memory on this page only.
-      const had = saved.includes(s);
-      setSaved(had ? saved.filter((x) => x !== s) : [...saved, s]);
-      toast(had ? 'Removed from saved.' : 'Saved to My network in your workspace.');
-    },
-    requested: [],
-    toast,
-    openModal: setModal,
-    closeModal: () => setModal(null),
-  };
-  let body: ReactNode = null;
-  if (source === null)
-    body = (
-      <div className="empty">
-        <b>The creator directory isn&apos;t connected yet.</b>
-        <p className="sm mut">Profiles appear here once the Grovyn API is live and creators publish their profiles.</p>
-      </div>
-    );
-  else if (creators)
-    body =
-      page === 'profile' ? (
-        <ProfilePage d={ctx} />
-      ) : page === 'shortlist' ? (
-        <ShortlistPage d={ctx} />
-      ) : (
-        <ListPage d={ctx} />
-      );
+  const ctx: Dir | null = viewer
+    ? {
+        viewer,
+        shortlist,
+        toggleShortlist: (s) => {
+          const had = shortlist.includes(s);
+          const l = had ? shortlist.filter((x) => x !== s) : [...shortlist, s];
+          setShortlist(l);
+          persist(l);
+          toast(had ? 'Removed from shortlist.' : 'Added to your shortlist.');
+        },
+        clearShortlist: () => {
+          setShortlist([]);
+          persist([]);
+        },
+        savedNow,
+        savedIds: savedList.data ?? new Map(),
+        toggleSaved: (slug, id, saved) => {
+          if (busySave.current.has(slug)) return;
+          busySave.current.add(slug);
+          const done = () => {
+            busySave.current.delete(slug);
+          };
+          if (saved && id)
+            void client
+              .unsaveCreator({ id })
+              .then(
+                () => {
+                  setSavedNow((m) => ({ ...m, [slug]: { saved: false, id } }));
+                  toast('Removed from saved.');
+                },
+                (e: unknown) => toast(errorMessage(e))
+              )
+              .finally(done);
+          else
+            void client
+              .saveCreator({ body: { slug } })
+              .then(
+                (r) => {
+                  setSavedNow((m) => ({ ...m, [slug]: { saved: true, id: r.person.id } }));
+                  toast('Saved to My network in your workspace.');
+                },
+                (e: unknown) => toast(errorMessage(e))
+              )
+              .finally(done);
+        },
+        toast,
+        openModal: setModal,
+        closeModal: () => setModal(null),
+      }
+    : null;
+  const body = !ctx ? (
+    <p className="sm mut">Loading…</p>
+  ) : page === 'profile' ? (
+    <ProfilePage d={ctx} />
+  ) : page === 'shortlist' ? (
+    <ShortlistPage d={ctx} />
+  ) : (
+    <ListPage d={ctx} />
+  );
   return (
     <>
-      {source?.demo ? (
-        <div className="proto" role="note">
-          <b>Design prototype.</b> These creators are sample profiles, not real people. Enquiries and requests are not
-          sent. ·{' '}
-          <Link to="/app" style={{ color: 'var(--lime)', fontWeight: 700, textDecoration: 'underline' }}>
-            ← Back to creator workspace
-          </Link>
-        </div>
-      ) : null}
       <header className="hdr">
         <div className="in-w">
           <Link className="logo" to="/creators">
@@ -183,32 +346,15 @@ export function DirectoryApp({ page }: { page: 'list' | 'profile' | 'shortlist' 
             <small>Creators</small>
           </Link>
           <span className="grow" />
-          {source?.demo ? (
-            <>
-              <label className="xs mut only-d" htmlFor="as">
-                Viewing as
-              </label>
-              <select
-                className="in"
-                id="as"
-                style={{ width: 'auto', padding: '6px 10px', fontSize: '.84rem' }}
-                aria-label="Prototype: view as"
-                value={as}
-                onChange={(e) => {
-                  setAs(e.target.value as Viewer);
-                  toast(
-                    e.target.value === 'creator' ? 'Viewing as a signed-in creator.' : 'Viewing as a brand or visitor.'
-                  );
-                }}
-              >
-                <option value="visitor">A brand or visitor</option>
-                <option value="creator">A signed-in creator</option>
-              </select>
-            </>
-          ) : null}
-          <a className="btn pri only-d" href="/?apply=1">
-            Join as a creator
-          </a>
+          {viewer?.signedIn ? (
+            <Link className="btn only-d" to="/app/today">
+              My workspace
+            </Link>
+          ) : (
+            <a className="btn pri only-d" href="/?apply=1">
+              Join as a creator
+            </a>
+          )}
         </div>
       </header>
       <main className="wrap" id="app" tabIndex={-1}>
@@ -223,7 +369,7 @@ export function DirectoryApp({ page }: { page: 'list' | 'profile' | 'shortlist' 
         <a href="/guidelines/brands">Brand guidelines</a>
       </footer>
       <div className="tray" id="tray">
-        {as === 'visitor' && shortlist.length ? (
+        {viewer && !viewer.signedIn && shortlist.length ? (
           <Link className="btn pri" to="/creators/shortlist">
             ★ Shortlist ({shortlist.length})
           </Link>
@@ -237,58 +383,71 @@ export function DirectoryApp({ page }: { page: 'list' | 'profile' | 'shortlist' 
   );
 }
 
-function Card({ c, d }: { c: PublicCreator; d: Dir }) {
-  const top = c.work[0];
-  const saved = d.shortlist.includes(c.slug) || d.saved.includes(c.slug);
+function Avatar({ name, avatar }: { name: string; avatar: CreatorCard['avatar'] }) {
+  return (
+    <div className="av" style={avatar ? imageBg(avatar.urls.small) : undefined}>
+      {avatar ? null : initials(name)}
+    </div>
+  );
+}
+
+function Card({ c, d }: { c: CardData; d: Dir }) {
+  const creator = d.viewer.signedIn;
+  const local = d.savedNow[c.slug];
+  const saved = creator ? (local ? local.saved : d.savedIds.has(c.slug)) : d.shortlist.includes(c.slug);
+  const savedId = local?.id ?? d.savedIds.get(c.slug) ?? null;
+  const rate = rupees(c.publicRateFromPaise);
+  const own = c.slug === d.viewer.ownSlug;
   return (
     <article className="cc">
       <Link
         to={'/creators/' + c.slug}
         style={{ textDecoration: 'none', color: 'inherit', display: 'flex', flexDirection: 'column', flex: 1 }}
-        aria-label={c.name + ', ' + c.cat + ', ' + c.city}
+        aria-label={[c.displayName, c.category?.label, place(c.location)].filter(Boolean).join(', ')}
       >
-        <div className="th" style={{ backgroundColor: c.c }}>
+        <div className="th" style={c.cover ? imageBg(c.cover.urls.small) : PLAIN_BG}>
           {c.featured ? (
             <span className="feat">
               <Badge text="Featured by Grovyn" tone="lm" />
             </span>
           ) : null}
-          {top ? <span className="t">{top.t}</span> : null}
+          {c.firstWorkTitle ? <span className="t">{c.firstWorkTitle}</span> : null}
         </div>
         <div className="b">
-          <div className="av">{c.ini}</div>
-          <h3>{c.name}</h3>
+          <Avatar name={c.displayName} avatar={c.avatar} />
+          <h3>{c.displayName}</h3>
           <p className="xs mut" style={{ margin: 0 }}>
-            {c.cat} · {c.city}
-            {c.country !== 'India' ? ', ' + c.country : c.state !== 'Chhattisgarh' ? ', ' + c.state : ''}
+            {[c.category?.label, place(c.location)].filter(Boolean).join(' · ')}
           </p>
-          <p className="sm" style={{ margin: 0 }}>
-            {c.headline}
-          </p>
+          {c.headline ? (
+            <p className="sm" style={{ margin: 0 }}>
+              {c.headline}
+            </p>
+          ) : null}
           <div className="row">
-            {c.plat.map((p) => (
+            {c.platforms.map((p) => (
               <Badge key={p} text={p} />
             ))}
-            {c.avail === 'Open' ? (
+            {c.availability === 'OPEN' ? (
               <Badge text="Open to work" tone="ok" />
-            ) : c.avail === 'Limited' ? (
+            ) : c.availability === 'LIMITED' ? (
               <Badge text="Limited availability" />
             ) : null}
-            {c.rate ? <Badge text={'From ' + inr(c.rate)} /> : null}
+            {rate ? <Badge text={'From ' + inr(rate)} /> : null}
           </div>
         </div>
       </Link>
       <div className="row" style={{ padding: '0 14px 14px' }}>
-        <button
-          className="btn sm"
-          type="button"
-          aria-pressed={saved}
-          onClick={() => (d.as === 'creator' ? d.toggleSaved(c.slug) : d.toggleShortlist(c.slug))}
-        >
-          {saved
-            ? '★ ' + (d.as === 'creator' ? 'Saved' : 'Shortlisted')
-            : '☆ ' + (d.as === 'creator' ? 'Save' : 'Shortlist')}
-        </button>
+        {own ? null : (
+          <button
+            className="btn sm"
+            type="button"
+            aria-pressed={saved}
+            onClick={() => (creator ? d.toggleSaved(c.slug, savedId, saved) : d.toggleShortlist(c.slug))}
+          >
+            {saved ? '★ ' + (creator ? 'Saved' : 'Shortlisted') : '☆ ' + (creator ? 'Save' : 'Shortlist')}
+          </button>
+        )}
         <Link className="btn sm gh" to={'/creators/' + c.slug}>
           View profile
         </Link>
@@ -297,42 +456,47 @@ function Card({ c, d }: { c: PublicCreator; d: Dir }) {
   );
 }
 
-function useFilters() {
-  const [sp, setSp] = useSearchParams();
-  const f: Record<string, string[]> = {};
-  FIELDS.forEach(([k]) => {
-    const v = sp.get(k);
-    if (v) f[k] = v.split('|');
-  });
-  const st = {
-    q: sp.get('q') || '',
-    f,
-    rmin: sp.get('rmin') || '',
-    rmax: sp.get('rmax') || '',
-    sort: sp.get('sort') || 'new',
-  };
-  const write = (n: typeof st) => {
-    const p = new URLSearchParams();
-    if (n.q) p.set('q', n.q);
-    Object.keys(n.f).forEach((k) => {
-      if (n.f[k] && n.f[k]!.length) p.set(k, n.f[k]!.join('|'));
-    });
-    if (n.rmin) p.set('rmin', n.rmin);
-    if (n.rmax) p.set('rmax', n.rmax);
-    if (n.sort !== 'new') p.set('sort', n.sort);
-    setSp(p, { replace: true });
-  };
-  return { st, write };
+/**
+ * One page of cards. The public directory shows every viewer the same list (a signed-in creator sees themselves
+ * too, as visitors do), so the count from the facets and the list always agree.
+ */
+async function fetchCards(query: Record<string, string | number>, cursor?: string) {
+  const p = await client.listCreators({ query: { ...query, ...(cursor ? { cursor } : {}) } as never });
+  return { items: p.items, nextCursor: p.nextCursor };
 }
 
+function CardRow({ title, d, query }: { title: string; d: Dir; query: Record<string, string | number> }) {
+  const r = useApi(keys.of('listCreators', 'row', query), () => fetchCards({ ...query, limit: 6 }));
+  const items = r.data?.items ?? [];
+  if (!items.length) return null;
+  return (
+    <>
+      <h4>{title}</h4>
+      <div className="row-h">
+        {items.map((c) => (
+          <Card key={c.slug} c={c} d={d} />
+        ))}
+      </div>
+    </>
+  );
+}
+
+const SUG_KIND = {
+  CATEGORY: ['Category', 'cat'],
+  DISTRICT: ['District', 'district'],
+  CITY: ['City', 'city'],
+  CREATOR: ['Creator', null],
+} as const;
+
 function ListPage({ d }: { d: Dir }) {
-  const { st, write } = useFilters();
-  const [shown, setShown] = useState(PAGE);
+  const { st, write, ready } = useFilters();
   const [qInput, setQInput] = useState(st.q);
   const [sugOpen, setSugOpen] = useState(false);
+  const [sq, setSq] = useState('');
   const [filtersOpen, setFiltersOpen] = useState(false);
-  const all = d.creators;
   const debounce = useRef<number | undefined>(undefined);
+  const sugDebounce = useRef<number | undefined>(undefined);
+  const navigate = useNavigate();
   useEffect(() => {
     document.title = 'Find creators · Grovyn Creator Network';
   }, []);
@@ -343,72 +507,51 @@ function ListPage({ d }: { d: Dir }) {
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
   }, []);
-  const set = (patch: Partial<typeof st>) => {
-    write({ ...st, ...patch });
-    setShown(PAGE);
-  };
-  const toggleIn = (k: string, v: string) => {
+  const query = toQuery(st);
+  const qKey = JSON.stringify(query);
+  const sort = st.sort || (st.q ? 'relevance' : 'new');
+  const list = useInfiniteQuery({
+    queryKey: ['listCreators', qKey, st.sort],
+    enabled: ready,
+    initialPageParam: undefined as string | undefined,
+    queryFn: ({ pageParam }) =>
+      fetchCards({ ...query, ...(st.sort ? { sort: st.sort } : {}), limit: PAGE }, pageParam),
+    getNextPageParam: (p) => p.nextCursor ?? undefined,
+  });
+  const facets = useApi(
+    keys.of('getDirectoryFacets', qKey),
+    () => client.getDirectoryFacets({ query: query as never }),
+    { enabled: ready, placeholderData: (prev) => prev }
+  );
+  const sugg = useApi(keys.of('suggestSearch', sq), () => client.suggestSearch({ query: { q: sq } }), {
+    enabled: sq.length >= 2,
+    staleTime: 60_000,
+  });
+  const set = (patch: Partial<FilterState>) => write({ ...st, ...patch });
+  const toggleIn = (k: FilterKey, v: string) => {
     const arr = st.f[k] || [];
     set({ f: { ...st.f, [k]: arr.includes(v) ? arr.filter((x) => x !== v) : [...arr, v] } });
   };
-  const results = useMemo(() => {
-    const q = st.q.trim().toLowerCase();
-    let l = all.slice();
-    if (q)
-      l = l.filter((c) =>
-        (c.name + ' ' + c.handle + ' ' + c.headline + ' ' + c.cat + ' ' + c.sub.join(' ') + ' ' + c.city)
-          .toLowerCase()
-          .includes(q)
-      );
-    FIELDS.forEach(([k, , get]) => {
-      const sel = st.f[k];
-      if (sel && sel.length) l = l.filter((c) => get(c).some((v) => sel.includes(v)));
-    });
-    if (st.rmin || st.rmax)
-      l = l.filter(
-        (c) => c.rate != null && (!st.rmin || c.rate >= Number(st.rmin)) && (!st.rmax || c.rate <= Number(st.rmax))
-      );
-    if (st.sort === 'name') l.sort((a, b) => a.name.localeCompare(b.name));
-    else if (st.sort === 'updated') l.sort((a, b) => b.updated.getTime() - a.updated.getTime());
-    else l.sort((a, b) => b.joined.getTime() - a.joined.getTime());
-    return l;
-  }, [all, st.q, st.f, st.rmin, st.rmax, st.sort]);
+  const F: DirectoryFacets | undefined = facets.data;
+  const labelOf = (k: FilterKey, v: string) => {
+    const fk = FIELDS.find((x) => x[0] === k)![1];
+    return F?.[fk].find((o) => o.value === v)?.label ?? v;
+  };
+  const results = useMemo(() => list.data?.pages.flatMap((p) => p.items) ?? [], [list.data]);
+  const total = F?.total;
   const activeCount =
-    Object.keys(st.f).reduce((a, k) => a + (st.f[k] ? st.f[k]!.length : 0), 0) +
-    (st.rmin || st.rmax ? 1 : 0) +
-    (st.q ? 1 : 0);
-  const catCounts = uniq(all.map((c) => c.cat))
-    .map((cat) => [cat, all.filter((c) => c.cat === cat).length] as const)
-    .sort((a, b) => b[1] - a[1]);
-  const cities = uniq(all.filter((c) => c.state === 'Chhattisgarh').map((c) => c.city));
+    FIELDS.reduce((a, [k]) => a + (st.f[k]?.length ?? 0), 0) + (st.rmin || st.rmax ? 1 : 0) + (st.q ? 1 : 0);
   const pristine = activeCount === 0;
-  const visible = results.slice(0, shown);
-  const sq = qInput.trim().toLowerCase();
-  const sugg: [string, string, string, string?][] =
-    sq.length >= 2
-      ? [
-          ...uniq(all.map((c) => c.cat))
-            .filter((c) => c.toLowerCase().includes(sq))
-            .map((c) => ['Category', c, 'cat'] as [string, string, string]),
-          ...uniq(all.map((c) => c.city))
-            .filter((c) => c.toLowerCase().includes(sq))
-            .map((c) => ['City', c, 'city'] as [string, string, string]),
-          ...all
-            .filter((c) => (c.name + ' ' + c.handle).toLowerCase().includes(sq))
-            .slice(0, 5)
-            .map((c) => ['Creator', c.name + ' · ' + c.handle, 'slug', c.slug] as [string, string, string, string]),
-        ].slice(0, 8)
-      : [];
-  const navigate = useNavigate();
   const chips: [string, string | null, string][] = [];
   if (st.q) chips.push(['q', null, '"' + st.q + '"']);
-  Object.keys(st.f).forEach((k) => (st.f[k] || []).forEach((v) => chips.push([k, v, v])));
+  FIELDS.forEach(([k]) => (st.f[k] || []).forEach((v) => chips.push([k, v, labelOf(k, v)])));
   if (st.rmin || st.rmax)
     chips.push(['rate', null, 'Rate ' + (st.rmin ? inr(st.rmin) : '₹0') + ' to ' + (st.rmax ? inr(st.rmax) : 'any')]);
   const reset = () => {
     setQInput('');
-    set({ q: '', f: {}, rmin: '', rmax: '' });
+    write({ q: '', f: {}, rmin: '', rmax: '', sort: '' });
   };
+  const suggestions = sq.length >= 2 ? (sugg.data?.items ?? []) : [];
   return (
     <>
       <section className="hero">
@@ -437,39 +580,44 @@ function ListPage({ d }: { d: Dir }) {
               setQInput(v);
               setSugOpen(true);
               window.clearTimeout(debounce.current);
-              debounce.current = window.setTimeout(() => set({ q: v }), 300);
+              window.clearTimeout(sugDebounce.current);
+              sugDebounce.current = window.setTimeout(() => setSq(v.trim()), 150);
+              debounce.current = window.setTimeout(() => set({ q: v.trim() }), 300);
             }}
             onKeyDown={(e) => {
               if (e.key === 'Enter') {
                 e.preventDefault();
                 window.clearTimeout(debounce.current);
                 setSugOpen(false);
-                set({ q: qInput });
+                set({ q: qInput.trim() });
               }
             }}
             onBlur={() => window.setTimeout(() => setSugOpen(false), 150)}
           />
-          <div className="sugg" id="sugg" role="listbox" hidden={!sugOpen || sq.length < 2}>
-            {sugg.length ? (
-              sugg.map((x, i) => (
+          <div className="sugg" id="sugg" role="listbox" hidden={!sugOpen || qInput.trim().length < 2}>
+            {suggestions.length ? (
+              suggestions.map((x, i) => (
                 <button
                   key={i}
                   type="button"
                   role="option"
+                  aria-selected={false}
                   onMouseDown={(e) => {
                     e.preventDefault();
                     setSugOpen(false);
-                    if (x[2] === 'slug') navigate('/creators/' + x[3]);
+                    window.clearTimeout(debounce.current);
+                    const field = SUG_KIND[x.kind][1];
+                    if (!field) navigate('/creators/' + x.value);
                     else {
                       setQInput('');
-                      set({ q: '', f: { ...st.f, [x[2]]: [x[1]] } });
+                      set({ q: '', f: { ...st.f, [field]: [x.value] } });
                     }
                   }}
                 >
                   <span className="xs mut" style={{ width: 70 }}>
-                    {x[0]}
+                    {SUG_KIND[x.kind][0]}
                   </span>
-                  <span className="sm">{x[1]}</span>
+                  <span className="sm">{x.label}</span>
                 </button>
               ))
             ) : (
@@ -480,64 +628,42 @@ function ListPage({ d }: { d: Dir }) {
           </div>
         </div>
         <div className="cats" role="group" aria-label="Categories">
-          {catCounts.map(([cat, n]) => (
+          {(F?.categories ?? []).map((cat) => (
             <button
               className="cat"
               type="button"
-              key={cat}
-              aria-pressed={(st.f.cat || []).includes(cat)}
-              onClick={() => toggleIn('cat', cat)}
+              key={cat.value}
+              aria-pressed={(st.f.cat || []).includes(cat.value)}
+              onClick={() => toggleIn('cat', cat.value)}
             >
-              {cat}
-              <b>{n}</b>
+              {cat.label}
+              <b>{cat.count}</b>
             </button>
           ))}
         </div>
-        <div className="row" style={{ marginTop: 4 }}>
-          <span className="xs mut">
-            <Icon name="pin" size={13} />
-          </span>
-          {cities.map((c) => (
-            <button
-              className={'btn sm' + ((st.f.city || []).includes(c) ? ' pri' : '')}
-              type="button"
-              key={c}
-              onClick={() => toggleIn('city', c)}
-            >
-              {c}
-            </button>
-          ))}
-        </div>
+        {F && F.cities.length ? (
+          <div className="row" style={{ marginTop: 4 }}>
+            <span className="xs mut">
+              <Icon name="pin" size={13} />
+            </span>
+            {F.cities.slice(0, 8).map((c) => (
+              <button
+                className={'btn sm' + ((st.f.city || []).includes(c.value) ? ' pri' : '')}
+                type="button"
+                key={c.value}
+                onClick={() => toggleIn('city', c.value)}
+              >
+                {c.label}
+              </button>
+            ))}
+          </div>
+        ) : null}
       </section>
       {pristine ? (
         <>
-          <h4>Featured by the Grovyn team</h4>
-          <div className="row-h">
-            {all
-              .filter((c) => c.featured)
-              .map((c) => (
-                <Card key={c.slug} c={c} d={d} />
-              ))}
-          </div>
-          <h4>Open to collaborations</h4>
-          <div className="row-h">
-            {all
-              .filter((c) => c.avail === 'Open' && c.types.includes('Creator collaborations'))
-              .slice(0, 6)
-              .map((c) => (
-                <Card key={c.slug} c={c} d={d} />
-              ))}
-          </div>
-          <h4>Recently joined</h4>
-          <div className="row-h">
-            {all
-              .slice()
-              .sort((a, b) => b.joined.getTime() - a.joined.getTime())
-              .slice(0, 6)
-              .map((c) => (
-                <Card key={c.slug} c={c} d={d} />
-              ))}
-          </div>
+          <CardRow title="Featured by the Grovyn team" d={d} query={{ featured: 'true' }} />
+          <CardRow title="Open to collaborations" d={d} query={{ avail: 'OPEN', type: COLLAB_TYPE_FOR_CREATORS }} />
+          <CardRow title="Recently joined" d={d} query={{ sort: 'new' }} />
         </>
       ) : null}
       <div className="layout">
@@ -553,22 +679,33 @@ function ListPage({ d }: { d: Dir }) {
               <Icon name="x" />
             </button>
           </div>
-          {FIELDS.map(([k, label, get]) => (
-            <div className="fg" key={k}>
-              <span className="t">{label}</span>
-              {uniq(all.flatMap(get)).map((v) => (
-                <label className="o" key={v}>
-                  <input
-                    type="checkbox"
-                    value={v}
-                    checked={(st.f[k] || []).includes(v)}
-                    onChange={() => toggleIn(k, v)}
-                  />
-                  {v} <span className="xs mut">{all.filter((c) => get(c).includes(v)).length}</span>
-                </label>
-              ))}
-            </div>
-          ))}
+          {FIELDS.map(([k, fk, label]) => {
+            const opts = F?.[fk] ?? [];
+            const selected = st.f[k] ?? [];
+            const shown = [
+              ...opts,
+              ...selected
+                .filter((v) => !opts.some((o) => o.value === v))
+                .map((v) => ({ value: v, label: v, count: 0 })),
+            ];
+            if (!shown.length) return null;
+            return (
+              <div className="fg" key={k}>
+                <span className="t">{label}</span>
+                {shown.map((o) => (
+                  <label className="o" key={o.value}>
+                    <input
+                      type="checkbox"
+                      value={o.value}
+                      checked={selected.includes(o.value)}
+                      onChange={() => toggleIn(k, o.value)}
+                    />
+                    {o.label} <span className="xs mut">{o.count}</span>
+                  </label>
+                ))}
+              </div>
+            );
+          })}
           <RateFilter
             key={st.rmin + '|' + st.rmax}
             rmin={st.rmin}
@@ -591,18 +728,21 @@ function ListPage({ d }: { d: Dir }) {
                 <Icon name="filter" size={14} />
                 Filters{activeCount ? ' (' + activeCount + ')' : ''}
               </button>
-              <span className="sm">
-                <b>{results.length}</b> creator{results.length === 1 ? '' : 's'}
-              </span>
+              {total !== undefined ? (
+                <span className="sm">
+                  <b>{total}</b> creator{total === 1 ? '' : 's'}
+                </span>
+              ) : null}
             </div>
             <select
               className="in"
               id="sort"
               style={{ width: 'auto', padding: '6px 10px', fontSize: '.84rem' }}
               aria-label="Sort"
-              value={st.sort}
-              onChange={(e) => write({ ...st, sort: e.target.value })}
+              value={sort}
+              onChange={(e) => set({ sort: e.target.value === (st.q ? 'relevance' : 'new') ? '' : e.target.value })}
             >
+              {st.q ? <option value="relevance">Best match</option> : null}
               <option value="new">Recently joined</option>
               <option value="updated">Recently updated</option>
               <option value="name">Name A to Z</option>
@@ -621,7 +761,10 @@ function ListPage({ d }: { d: Dir }) {
                         setQInput('');
                         set({ q: '' });
                       } else if (x[0] === 'rate') set({ rmin: '', rmax: '' });
-                      else set({ f: { ...st.f, [x[0]]: (st.f[x[0]] || []).filter((v) => v !== x[1]) } });
+                      else {
+                        const k = x[0] as FilterKey;
+                        set({ f: { ...st.f, [k]: (st.f[k] || []).filter((v) => v !== x[1]) } });
+                      }
                     }}
                   >
                     <Icon name="x" size={11} />
@@ -633,17 +776,37 @@ function ListPage({ d }: { d: Dir }) {
               </button>
             </div>
           ) : null}
-          {visible.length ? (
+          {list.isError ? (
+            <div className="empty mt" role="alert">
+              <b>We couldn&apos;t load creators.</b>
+              <p className="sm mut">{errorMessage(list.error)}</p>
+              <button className="btn" type="button" onClick={() => void list.refetch()}>
+                Try again
+              </button>
+            </div>
+          ) : list.isPending ? (
+            <p className="sm mut mt">Loading creators…</p>
+          ) : results.length ? (
             <>
               <div className="grid mt">
-                {visible.map((c) => (
+                {results.map((c) => (
                   <Card key={c.slug} c={c} d={d} />
                 ))}
               </div>
-              {results.length > visible.length ? (
+              {list.hasNextPage ? (
                 <div className="row mt" style={{ justifyContent: 'center' }}>
-                  <button className="btn" type="button" onClick={() => setShown(shown + PAGE)}>
-                    Show more ({results.length - visible.length} more)
+                  <button
+                    className="btn"
+                    type="button"
+                    disabled={list.isFetchingNextPage}
+                    onClick={() => void list.fetchNextPage()}
+                  >
+                    {list.isFetchingNextPage
+                      ? 'Loading…'
+                      : 'Show more' +
+                        (total !== undefined && total > results.length
+                          ? ' (' + (total - results.length) + ' more)'
+                          : '')}
                   </button>
                 </div>
               ) : (
@@ -654,12 +817,18 @@ function ListPage({ d }: { d: Dir }) {
             </>
           ) : (
             <div className="empty mt">
-              <b>No creators match these filters yet.</b>
-              <p className="sm mut">Try removing a filter. Grovyn is growing city by city, so check back soon.</p>
+              <b>{pristine ? 'No creator profiles are published yet.' : 'No creators match these filters yet.'}</b>
+              <p className="sm mut">
+                {pristine
+                  ? 'Creators appear here once the Grovyn team approves their profile and they publish it.'
+                  : 'Try removing a filter. Grovyn is growing city by city, so check back soon.'}
+              </p>
               <div className="row" style={{ justifyContent: 'center' }}>
-                <button className="btn" type="button" onClick={reset}>
-                  Clear filters
-                </button>
+                {pristine ? null : (
+                  <button className="btn" type="button" onClick={reset}>
+                    Clear filters
+                  </button>
+                )}
                 <a className="btn gh" href="/?apply=1">
                   Know a creator who should be here? Invite them
                 </a>
@@ -722,18 +891,44 @@ function RateFilter({
   );
 }
 
+/** Whether the signed-in creator saved this creator: reads their saved list (paged, 50 at a time). */
+function useSavedId(slug: string, enabled: boolean) {
+  return useApi(
+    keys.of('listSavedCreators', 'find', slug),
+    async () => {
+      let cursor: string | undefined;
+      for (let i = 0; i < 20; i++) {
+        const p = await client.listSavedCreators({ query: { limit: 50, ...(cursor ? { cursor } : {}) } });
+        const hit = p.items.find((s) => s.person.slug === slug);
+        if (hit) return hit.person.id;
+        if (!p.nextCursor) return null;
+        cursor = p.nextCursor;
+      }
+      return null;
+    },
+    { enabled, retry: false }
+  );
+}
+
+const forEnquiry = (p: PublicProfile) => ({ slug: p.slug, name: p.displayName, category: p.category?.label ?? null });
+
 function ProfilePage({ d }: { d: Dir }) {
   const { slug = '' } = useParams();
-  const c = d.creators.find((x) => x.slug === slug);
+  const r = useApi(keys.of('getCreator', slug), () => client.getCreator({ slug }), { retry: false });
+  const c = r.data;
+  const creator = d.viewer.signedIn;
+  const own = creator && d.viewer.ownSlug === slug;
+  const savedQ = useSavedId(slug, creator && !own && !!c);
   useEffect(() => {
     if (!c) return;
-    document.title = c.name + ' · ' + c.cat + ' creator in ' + c.city + ' · Grovyn';
+    document.title = [c.displayName, describe(c)].filter(Boolean).join(' · ') + ' · Grovyn';
     document
       .querySelector('meta[name=description]')
-      ?.setAttribute('content', c.headline + '. ' + c.cat + ' creator in ' + c.city + '.');
+      ?.setAttribute('content', [c.headline, describe(c)].filter(Boolean).join('. '));
   }, [c]);
+  if (r.isPending) return <p className="sm mut">Loading profile…</p>;
   if (!c)
-    return (
+    return r.error instanceof ApiError && r.error.status === 404 ? (
       <div className="empty">
         <b>This profile is not available.</b>
         <p className="sm mut">It may have been unpublished or the link is wrong.</p>
@@ -741,37 +936,56 @@ function ProfilePage({ d }: { d: Dir }) {
           Browse creators
         </Link>
       </div>
+    ) : (
+      <div className="empty" role="alert">
+        <b>We couldn&apos;t load this profile.</b>
+        <p className="sm mut">{errorMessage(r.error)}</p>
+        <button className="btn" type="button" onClick={() => void r.refetch()}>
+          Try again
+        </button>
+      </div>
     );
-  const isCreator = d.as === 'creator';
-  const own = isCreator && c.slug === 'aarohi-cooks';
-  const notConnected = () => d.toast(NOT_SENT);
+  const firstName = c.displayName.split(' ')[0];
+  const local = d.savedNow[c.slug];
+  const savedId = local ? (local.saved ? local.id : null) : (savedQ.data ?? null);
+  const isSaved = local ? local.saved : !!savedQ.data;
+  const rate = rupees(c.publicRateFromPaise);
+  const platforms = Array.from(new Set(c.socials.map((s) => s.platform)));
+  const where = place(c.location);
+  const enquire = () => d.openModal(<EnquiryModal people={[forEnquiry(c)]} d={d} />);
   const actions = own ? (
     <Link className="btn pri" to="/app/profile">
       Edit my profile
     </Link>
-  ) : isCreator ? (
+  ) : creator ? (
     <>
-      <button
-        className="btn pri"
-        type="button"
-        onClick={() => d.openModal(<ConnectModal c={c} d={d} onSent={notConnected} />)}
-      >
-        Connect
-      </button>
-      {c.types.includes('Creator collaborations') ? (
+      {c.allows.connections ? (
+        <button className="btn pri" type="button" onClick={() => d.openModal(<ConnectModal c={c} d={d} />)}>
+          Connect
+        </button>
+      ) : null}
+      {c.allows.collabRequests ? (
         <button className="btn" type="button" onClick={() => d.openModal(<CollabRequestModal c={c} d={d} />)}>
           Request a collaboration
         </button>
       ) : null}
-      <button className="btn" type="button" onClick={() => d.toggleSaved(c.slug)}>
-        {d.saved.includes(c.slug) ? '★ Saved' : '☆ Save'}
+      <button
+        className="btn"
+        type="button"
+        disabled={savedQ.isPending}
+        aria-pressed={isSaved}
+        onClick={() => d.toggleSaved(c.slug, savedId, isSaved)}
+      >
+        {isSaved ? '★ Saved' : '☆ Save'}
       </button>
     </>
   ) : (
     <>
-      <button className="btn pri" type="button" onClick={() => d.openModal(<EnquiryModal slugs={[c.slug]} d={d} />)}>
-        Send an enquiry
-      </button>
+      {c.allows.enquiries ? (
+        <button className="btn pri" type="button" onClick={enquire}>
+          Send an enquiry
+        </button>
+      ) : null}
       <button className="btn" type="button" onClick={() => d.toggleShortlist(c.slug)}>
         {d.shortlist.includes(c.slug) ? '★ Shortlisted' : '☆ Add to shortlist'}
       </button>
@@ -785,14 +999,13 @@ function ProfilePage({ d }: { d: Dir }) {
           All creators
         </Link>
       </p>
-      <div className="prof-cv" style={{ backgroundColor: c.c }} />
+      <div className="prof-cv" style={c.cover ? imageBg(c.cover.urls.large) : PLAIN_BG} />
       <div className="prof-h">
-        <div className="av">{c.ini}</div>
+        <Avatar name={c.displayName} avatar={c.avatar} />
         <div className="grow" style={{ paddingBottom: 6 }}>
-          <h1 className="prof-n">{c.name}</h1>
+          <h1 className="prof-n">{c.displayName}</h1>
           <p className="mut" style={{ margin: '2px 0 0' }}>
-            {c.handle} · {c.cat}
-            {c.sub.length ? ' · ' + c.sub.join(', ') : ''}
+            {[c.category?.label, c.subcategories.map((s) => s.label).join(', ')].filter(Boolean).join(' · ')}
           </p>
         </div>
       </div>
@@ -805,94 +1018,161 @@ function ProfilePage({ d }: { d: Dir }) {
       </div>
       <div className="pgrid mt">
         <div>
-          <p style={{ fontSize: '1.1rem' }}>
-            <b>{c.headline}</b>
-          </p>
+          {c.headline ? (
+            <p style={{ fontSize: '1.1rem' }}>
+              <b>{c.headline}</b>
+            </p>
+          ) : null}
           <div className="row">
-            <Badge text={c.city + ', ' + c.state + (c.country !== 'India' ? ', ' + c.country : '')} />
-            {c.langs.map((x) => (
-              <Badge key={x} text={x} />
+            {where ? <Badge text={where} /> : null}
+            {c.languages.map((x) => (
+              <Badge key={x.code} text={x.label} />
             ))}
-            {c.avail === 'Open' ? (
-              <Badge text="Open to work" tone="ok" />
+            {c.availability === 'OPEN' ? (
+              <Badge text={AVAIL_LABEL.OPEN} tone="ok" />
             ) : (
-              <Badge text={c.avail === 'Limited' ? 'Limited availability' : 'Not available right now'} tone="dash" />
+              <Badge text={AVAIL_LABEL[c.availability]} tone="dash" />
             )}
+            {c.foundingBadge ? <Badge text="Founding creator" tone="lm" /> : null}
           </div>
           <h4>Best work</h4>
           {c.work.length ? (
-            <>
-              <div className="work">
-                {c.work.map((w) => (
-                  <div className="wk" key={w.t}>
-                    <div className="tile" style={{ backgroundColor: c.c }}>
-                      <span className="k">
-                        <Badge text={w.k} />
-                      </span>
-                    </div>
-                    <div className="b">
-                      <b className="sm">{w.t}</b>
-                      {w.v ? (
-                        <p className="xs mut" style={{ margin: '4px 0 0' }}>
-                          {num(w.v)} views · self-reported, {fmtDayLong(w.at!)}
-                        </p>
-                      ) : (
-                        <p className="xs mut" style={{ margin: '4px 0 0' }}>
-                          No figures shared
-                        </p>
-                      )}
-                      <a className="xs" href="https://instagram.com" target="_blank" rel="noopener noreferrer">
-                        Open on {w.k === 'YouTube' ? 'YouTube' : 'Instagram'}{' '}
-                        <Icon name="ext" size={11} style={{ display: 'inline' }} />
-                      </a>
-                    </div>
+            <div className="work">
+              {c.work.map((w) => (
+                <div className="wk" key={w.id}>
+                  <div className="tile" style={w.media ? imageBg(w.media.urls.small) : PLAIN_BG}>
+                    <span className="k">
+                      <Badge text={KIND_LABEL[w.kind]} />
+                    </span>
                   </div>
-                ))}
-              </div>
-              <p className="xs mut mt">
-                Where a platform allows embeds, the post plays here. Otherwise you see a preview and a link.
-              </p>
-            </>
+                  <div className="b">
+                    <b className="sm">{w.title}</b>
+                    {w.brandName ? (
+                      <p className="xs mut" style={{ margin: '4px 0 0' }}>
+                        For {w.brandName}
+                      </p>
+                    ) : null}
+                    <p className="xs mut" style={{ margin: '4px 0 0' }}>
+                      {w.views
+                        ? num(w.views.count) + ' views · self-reported, ' + fmtDayLong(new Date(w.views.recordedOn))
+                        : 'No figures shared'}
+                    </p>
+                    {w.url ? (
+                      <a className="xs" href={w.url} target="_blank" rel="noopener noreferrer nofollow">
+                        Open the post <Icon name="ext" size={11} style={{ display: 'inline' }} />
+                      </a>
+                    ) : null}
+                  </div>
+                </div>
+              ))}
+            </div>
           ) : (
             <p className="sm mut">This creator has not added work yet.</p>
           )}
-          {c.past.length && c.showPast ? (
+          {c.pastCollaborations.length ? (
             <>
               <h4>Previous collaborations</h4>
               <ul className="trust">
-                {c.past.map((p) => (
-                  <li key={p.b}>
-                    <b>{p.b}</b> · {p.w}
+                {c.pastCollaborations.map((p, i) => (
+                  <li key={i}>
+                    <b>{p.brandName}</b> · {p.title}
                   </li>
                 ))}
               </ul>
-              <p className="xs mut">Listed by the creator with their permission.</p>
+              <p className="xs mut">Listed by the creator.</p>
             </>
           ) : null}
-          <h4>About</h4>
-          <p>{c.about}</p>
+          {c.services.length ? (
+            <>
+              <h4>Services</h4>
+              <ul className="trust">
+                {c.services.map((s, i) => (
+                  <li key={i}>
+                    <span>
+                      <b>{s.name}</b>
+                      {s.description ? ' · ' + s.description : ''}
+                      {s.includes.length ? ' · Includes ' + s.includes.join(', ') : ''}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </>
+          ) : null}
+          {c.audience ? (
+            <>
+              <h4>Audience</h4>
+              <dl className="kv">
+                {c.audience.rows.map((row, i) => (
+                  <div key={i} style={{ display: 'contents' }}>
+                    <dt>{row.label}</dt>
+                    <dd>{row.value}</dd>
+                  </div>
+                ))}
+              </dl>
+              <p className="xs mut">
+                Self-reported by the creator as of {fmtDayLong(new Date(c.audience.asOf))}
+                {c.audience.sourceNote ? ' · ' + c.audience.sourceNote : ''}.
+              </p>
+            </>
+          ) : null}
+          {c.about ? (
+            <>
+              <h4>About</h4>
+              <p style={{ whiteSpace: 'pre-line' }}>{c.about}</p>
+            </>
+          ) : null}
+          {c.links.length ? (
+            <>
+              <h4>Links</h4>
+              <ul className="trust">
+                {c.links.map((l, i) => (
+                  <li key={i}>
+                    <a href={l.url} target="_blank" rel="noopener noreferrer nofollow">
+                      {l.title}
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </>
+          ) : null}
         </div>
         <aside className="stack" style={{ display: 'grid', gap: 16, alignContent: 'start' }}>
           <div className="box">
-            <h2>Working with {c.name.split(' ')[0]}</h2>
+            <h2>Working with {firstName}</h2>
             <dl className="kv">
-              <dt>Formats</dt>
-              <dd>{c.formats.join(', ')}</dd>
-              <dt>Open to</dt>
-              <dd>{c.types.join(', ')}</dd>
-              <dt>Platforms</dt>
-              <dd>{c.plat.join(', ')}</dd>
+              {c.formats.length ? (
+                <>
+                  <dt>Formats</dt>
+                  <dd>{c.formats.map((x) => x.label).join(', ')}</dd>
+                </>
+              ) : null}
+              {c.openTo.length ? (
+                <>
+                  <dt>Open to</dt>
+                  <dd>{c.openTo.map((x) => x.label).join(', ')}</dd>
+                </>
+              ) : null}
+              {c.socials.length ? (
+                <>
+                  <dt>Platforms</dt>
+                  <dd>
+                    {c.socials.map((s, i) => (
+                      <span key={i}>
+                        {i ? ', ' : ''}
+                        <a href={s.url} target="_blank" rel="noopener noreferrer nofollow">
+                          {s.handle ? s.platform + ' ' + s.handle : s.platform}
+                        </a>
+                      </span>
+                    ))}
+                  </dd>
+                </>
+              ) : null}
               <dt>Starting rate</dt>
-              <dd>{c.rate ? 'From ' + inr(c.rate) : 'On request'}</dd>
+              <dd>{rate ? 'From ' + inr(rate) : 'On request'}</dd>
             </dl>
-            {!isCreator ? (
+            {!creator && c.allows.enquiries ? (
               <>
-                <button
-                  className="btn pri mt"
-                  type="button"
-                  style={{ width: '100%' }}
-                  onClick={() => d.openModal(<EnquiryModal slugs={[c.slug]} d={d} />)}
-                >
+                <button className="btn pri mt" type="button" style={{ width: '100%' }} onClick={enquire}>
                   Send an enquiry
                 </button>
                 <p className="xs mut mt">
@@ -904,18 +1184,27 @@ function ProfilePage({ d }: { d: Dir }) {
           <div className="box">
             <h2>About this profile</h2>
             <ul className="trust">
-              <li>
-                <Icon name="check" size={15} />
-                {/* Q19: legacy said "This is not an endorsement or a verified badge." */}
-                <span>
-                  Profile reviewed by the Grovyn team on {fmtDayLong(c.reviewed)}. A review is not an endorsement.
-                </span>
-              </li>
-              <li>
-                <Icon name="info" size={15} />
-                {/* Q19: legacy said "Grovyn has not verified account ownership." */}
-                <span>Social links ({c.plat.join(', ')}) were added by the creator. Ownership not checked.</span>
-              </li>
+              {c.reviewedAt ? (
+                <li>
+                  <Icon name="check" size={15} />
+                  <span>
+                    Profile reviewed by the Grovyn team on {fmtDayLong(new Date(c.reviewedAt))}. A review is not an
+                    endorsement.
+                  </span>
+                </li>
+              ) : null}
+              {platforms.length ? (
+                <li>
+                  <Icon name="info" size={15} />
+                  <span>
+                    {c.socials.every((s) => s.ownership === 'OWNERSHIP_CHECKED')
+                      ? 'The Grovyn team checked that the creator controls these social links (' +
+                        platforms.join(', ') +
+                        ').'
+                      : 'Social links (' + platforms.join(', ') + ') were added by the creator. Ownership not checked.'}
+                  </span>
+                </li>
+              ) : null}
               <li>
                 <Icon name="info" size={15} />
                 <span>Views and other figures are self-reported by the creator, with the date they were recorded.</span>
@@ -923,14 +1212,20 @@ function ProfilePage({ d }: { d: Dir }) {
               <li>
                 <Icon name="info" size={15} />
                 <span>
-                  On Grovyn since {fmtDayLong(c.joined)} · last updated {fmtDayLong(c.updated)}.
+                  On Grovyn since {fmtDayLong(new Date(c.joinedAt))} · last updated {fmtDayLong(new Date(c.updatedAt))}.
                 </span>
               </li>
             </ul>
-            <button className="btn sm gh mt" type="button" onClick={() => d.openModal(<ReportModal d={d} />)}>
-              <Icon name="flag" size={13} />
-              Report this profile
-            </button>
+            {own ? null : (
+              <button
+                className="btn sm gh mt"
+                type="button"
+                onClick={() => d.openModal(<ReportModal slug={c.slug} d={d} />)}
+              >
+                <Icon name="flag" size={13} />
+                Report this profile
+              </button>
+            )}
           </div>
         </aside>
       </div>
@@ -939,10 +1234,38 @@ function ProfilePage({ d }: { d: Dir }) {
 }
 
 function ShortlistPage({ d }: { d: Dir }) {
-  const l = d.shortlist.map((s) => d.creators.find((c) => c.slug === s)).filter((c): c is PublicCreator => !!c);
   useEffect(() => {
     document.title = 'Your shortlist · Grovyn';
   }, []);
+  const r = useApi(keys.of('getCreator', 'shortlist', d.shortlist), async () => {
+    const got = await Promise.all(
+      d.shortlist.map((slug) =>
+        client.getCreator({ slug }).catch((e: unknown) => {
+          if (e instanceof ApiError && e.status === 404) return null;
+          throw e;
+        })
+      )
+    );
+    return got.filter((p): p is PublicProfile => !!p);
+  });
+  const l = r.data ?? [];
+  const cards: CardData[] = l.map((p) => ({
+    slug: p.slug,
+    displayName: p.displayName,
+    headline: p.headline,
+    category: p.category,
+    location: p.location,
+    platforms: Array.from(new Set(p.socials.map((s) => s.platform))),
+    availability: p.availability,
+    avatar: p.avatar,
+    cover: p.cover,
+    firstWorkTitle: p.work[0]?.title ?? null,
+    publicRateFromPaise: p.publicRateFromPaise,
+    featured: false,
+    joinedAt: p.joinedAt,
+    updatedAt: p.updatedAt,
+  }));
+  const enquirable = l.filter((p) => p.allows.enquiries);
   return (
     <>
       <p>
@@ -955,21 +1278,36 @@ function ShortlistPage({ d }: { d: Dir }) {
       <p className="mut mt">
         Saved on this device. Send one enquiry for everyone here, and the Grovyn team will help you reach them.
       </p>
-      {l.length ? (
+      {r.isError ? (
+        <div className="empty mt" role="alert">
+          <b>We couldn&apos;t load your shortlist.</b>
+          <p className="sm mut">{errorMessage(r.error)}</p>
+          <button className="btn" type="button" onClick={() => void r.refetch()}>
+            Try again
+          </button>
+        </div>
+      ) : r.isPending ? (
+        <p className="sm mut mt">Loading…</p>
+      ) : cards.length ? (
         <>
           <div className="grid mt">
-            {l.map((c) => (
+            {cards.map((c) => (
               <Card key={c.slug} c={c} d={d} />
             ))}
           </div>
+          {l.length < d.shortlist.length ? (
+            <p className="xs mut mt">Some creators on your shortlist are no longer listed, so they are not shown.</p>
+          ) : null}
           <div className="row mt">
-            <button
-              className="btn pri"
-              type="button"
-              onClick={() => d.openModal(<EnquiryModal slugs={l.map((c) => c.slug)} d={d} />)}
-            >
-              Send an enquiry for {l.length} creator{l.length > 1 ? 's' : ''}
-            </button>
+            {enquirable.length ? (
+              <button
+                className="btn pri"
+                type="button"
+                onClick={() => d.openModal(<EnquiryModal people={enquirable.map(forEnquiry)} d={d} />)}
+              >
+                Send an enquiry for {enquirable.length} creator{enquirable.length > 1 ? 's' : ''}
+              </button>
+            ) : null}
             <button className="btn gh" type="button" onClick={d.clearShortlist}>
               Clear shortlist
             </button>
@@ -1028,17 +1366,26 @@ const Cancel = ({ d }: { d: Dir }) => (
     Cancel
   </button>
 );
-const newId = () =>
-  typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : String(Date.now());
+const Submit = ({ busy, label }: { busy: boolean; label: string }) => (
+  <button className="btn pri" type="submit" disabled={busy}>
+    {busy ? 'Sending…' : label}
+  </button>
+);
+const ErrLine = ({ text }: { text: string }) => (
+  <div id="merr" className="err" role="alert">
+    {text}
+  </div>
+);
 
 type EnquiryValues = z.input<typeof directoryEnquirySchema>;
-function EnquiryModal({ slugs, d }: { slugs: string[]; d: Dir }) {
-  const names = slugs
-    .map((s) => d.creators.find((c) => c.slug === s))
-    .filter(Boolean)
-    .map((c) => c!.name);
-  const cats = uniq(slugs.map((s) => d.creators.find((c) => c.slug === s)?.cat).filter((x): x is string => !!x));
-  const sid = useRef(newId());
+interface EnquiryPerson {
+  slug: string;
+  name: string;
+  category: string | null;
+}
+function EnquiryModal({ people, d }: { people: EnquiryPerson[]; d: Dir }) {
+  const cats = Array.from(new Set(people.map((p) => p.category).filter((x): x is string => !!x)));
+  const sid = useRef(newKey());
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
   const f = useForm<EnquiryValues>({
@@ -1065,10 +1412,9 @@ function EnquiryModal({ slugs, d }: { slugs: string[]; d: Dir }) {
     setBusy(true);
     setErr('');
     try {
-      const { status } = await api.request(
-        'POST',
-        '/public/brand-enquiries',
-        {
+      await client.submitBrandEnquiry({
+        idempotencyKey: sid.current,
+        body: {
           submissionId: sid.current,
           name: v.name.trim(),
           company: v.company.trim(),
@@ -1076,33 +1422,28 @@ function EnquiryModal({ slugs, d }: { slugs: string[]; d: Dir }) {
           phone: stripPhone(v.phone ?? '') || null,
           website: (v.website ?? '').trim() || null,
           city: v.city.trim(),
-          industry: v.industry,
-          creatorCategory: v.creatorCategory,
-          budget: v.budget,
-          timeline: v.timeline,
+          industry: v.industry as BrandEnquirySubmitRequest['industry'],
+          creatorCategory: v.creatorCategory as BrandEnquirySubmitRequest['creatorCategory'],
+          budget: v.budget as BrandEnquirySubmitRequest['budget'],
+          timeline: v.timeline as BrandEnquirySubmitRequest['timeline'],
           message: v.message.trim(),
-          creatorSlugs: slugs,
+          creatorSlugs: people.map((p) => p.slug),
           consentVersion: CONSENT_VERSION,
           website_hp: '',
           source: 'directory',
         },
-        { idempotencyKey: sid.current }
-      );
-      if (status === 200 || status === 201) {
-        d.closeModal();
-        d.toast('Enquiry received. The Grovyn team will reply to ' + v.email.trim() + '.');
-      } else
-        setErr(
-          status === 429
-            ? 'Too many attempts. Please wait a few minutes and try again.'
-            : 'Something went wrong on our side. Your details are still here. Please try again.'
-        );
+      });
+      d.closeModal();
+      d.toast('Enquiry received. The Grovyn team will reply to ' + v.email.trim() + '.');
     } catch (e) {
-      setErr(
-        e instanceof NotConnectedError
-          ? "This form isn't connected yet, so nothing was sent. Please email contact@grovyn.in instead."
-          : "We couldn't reach Grovyn. Check your connection and try again."
-      );
+      if (e instanceof ApiError && e.code === 'VALIDATION_FAILED') {
+        Object.entries(e.fields).forEach(([k, m]) => {
+          if (k in f.getValues()) f.setError(k as keyof EnquiryValues, { message: m });
+        });
+        setErr('Please check the highlighted fields.');
+      } else if (e instanceof ApiError && e.code === 'DUPLICATE_ENQUIRY')
+        setErr('We already received a similar enquiry from this email in the last day. We will be in touch soon.');
+      else setErr(errorMessage(e) + ' Your details are still here.');
     } finally {
       setBusy(false);
     }
@@ -1124,18 +1465,16 @@ function EnquiryModal({ slugs, d }: { slugs: string[]; d: Dir }) {
     <DModal
       d={d}
       title="Send an enquiry"
-      onSubmit={submit}
+      onSubmit={() => void submit()}
       foot={
         <>
           <Cancel d={d} />
-          <button className="btn pri" type="submit" disabled={busy}>
-            {busy ? 'Sending…' : 'Send enquiry'}
-          </button>
+          <Submit busy={busy} label="Send enquiry" />
         </>
       }
     >
       <p className="sm">
-        About: <b>{names.join(', ')}</b>
+        About: <b>{people.map((p) => p.name).join(', ')}</b>
       </p>
       <p className="xs mut">
         The Grovyn team reviews every enquiry and introduces you to the creators. No account needed.
@@ -1199,65 +1538,100 @@ function EnquiryModal({ slugs, d }: { slugs: string[]; d: Dir }) {
         <input type="checkbox" style={{ marginTop: 3 }} {...f.register('consent')} />
         <span>I agree that Grovyn may contact me about this enquiry and share it with the creators named above.</span>
       </label>
-      <div id="merr" className="err" role="alert">
-        {err || first || ''}
-      </div>
+      <ErrLine text={err || first || ''} />
     </DModal>
   );
 }
 
-function ConnectModal({ c, d, onSent }: { c: PublicCreator; d: Dir; onSent: () => void }) {
+function ConnectModal({ c, d }: { c: PublicProfile; d: Dir }) {
+  const [note, setNote] = useState('');
+  const [err, setErr] = useState('');
+  const [busy, setBusy] = useState(false);
   return (
     <DModal
       d={d}
-      title={'Connect with ' + c.name}
+      title={'Connect with ' + c.displayName}
       onSubmit={() => {
-        d.closeModal();
-        onSent();
+        if (busy) return;
+        setBusy(true);
+        setErr('');
+        client.sendConnectionRequest({ body: { slug: c.slug, note: note.trim() || null } }).then(
+          () => {
+            d.closeModal();
+            d.toast('Request sent to ' + c.displayName + '.');
+          },
+          (e: unknown) => {
+            setErr(errorMessage(e));
+            setBusy(false);
+          }
+        );
       }}
       foot={
         <>
           <Cancel d={d} />
-          <button className="btn pri" type="submit">
-            Send request
-          </button>
+          <Submit busy={busy} label="Send request" />
         </>
       }
     >
       <label className="lbl" htmlFor="cn1">
         Add a note (optional)
       </label>
-      <textarea className="in" id="cn1" maxLength={200} />
-      <p className="xs mut">They can accept or decline. You can send up to 20 requests a day.</p>
+      <textarea className="in" id="cn1" maxLength={200} value={note} onChange={(e) => setNote(e.target.value)} />
+      <p className="xs mut">They can accept or decline. You can follow it in My network.</p>
+      <ErrLine text={err} />
     </DModal>
   );
 }
 
-function CollabRequestModal({ c, d }: { c: PublicCreator; d: Dir }) {
-  const f = useForm({
+interface CollabValues {
+  type: string;
+  idea: string;
+  when: string;
+  budget: string;
+}
+function CollabRequestModal({ c, d }: { c: PublicProfile; d: Dir }) {
+  const [err, setErr] = useState('');
+  const [busy, setBusy] = useState(false);
+  const f = useForm<CollabValues>({
     resolver: zodResolver(collabRequestSchema) as never,
     defaultValues: {
-      type: COLLAB_REQUEST_TYPES[0] as string,
+      type: COLLAB_REQUEST_KIND_LABELS[COLLAB_REQUEST_KINDS[0]],
       idea: '',
       when: '',
-      budget: COLLAB_REQUEST_BUDGETS[0] as string,
+      budget: COLLAB_BUDGET_LABELS[COLLAB_BUDGETS[0]],
     },
   });
-  const first = (Object.values(f.formState.errors)[0] as { message?: string } | undefined)?.message;
+  const first = Object.values(f.formState.errors)[0]?.message;
+  const submit = f.handleSubmit(async (v) => {
+    if (busy) return;
+    setBusy(true);
+    setErr('');
+    try {
+      await client.sendCollabRequest({
+        body: {
+          slug: c.slug,
+          kind: COLLAB_REQUEST_KINDS.find((k) => COLLAB_REQUEST_KIND_LABELS[k] === v.type),
+          idea: v.idea.trim(),
+          timing: v.when.trim() || null,
+          budget: COLLAB_BUDGETS.find((k) => COLLAB_BUDGET_LABELS[k] === v.budget),
+        },
+      });
+      d.closeModal();
+      d.toast('Collaboration request sent to ' + c.displayName + '.');
+    } catch (e) {
+      setErr(errorMessage(e));
+      setBusy(false);
+    }
+  });
   return (
     <DModal
       d={d}
-      title={'Collaboration request to ' + c.name}
-      onSubmit={f.handleSubmit(() => {
-        d.closeModal();
-        d.toast(NOT_SENT);
-      })}
+      title={'Collaboration request to ' + c.displayName}
+      onSubmit={() => void submit()}
       foot={
         <>
           <Cancel d={d} />
-          <button className="btn pri" type="submit">
-            Send request
-          </button>
+          <Submit busy={busy} label="Send request" />
         </>
       }
     >
@@ -1265,8 +1639,8 @@ function CollabRequestModal({ c, d }: { c: PublicCreator; d: Dir }) {
         What kind of collaboration?
       </label>
       <select className="in" id="cr0" {...f.register('type')}>
-        {COLLAB_REQUEST_TYPES.map((x) => (
-          <option key={x}>{x}</option>
+        {COLLAB_REQUEST_KINDS.map((k) => (
+          <option key={k}>{COLLAB_REQUEST_KIND_LABELS[k]}</option>
         ))}
       </select>
       <label className="lbl" htmlFor="cr1">
@@ -1276,63 +1650,109 @@ function CollabRequestModal({ c, d }: { c: PublicCreator; d: Dir }) {
       <label className="lbl" htmlFor="cr2">
         When
       </label>
-      <input className="in" id="cr2" {...f.register('when')} />
+      <input className="in" id="cr2" placeholder="Flexible" {...f.register('when')} />
       <label className="lbl" htmlFor="cr3">
         Budget
       </label>
       <select className="in" id="cr3" {...f.register('budget')}>
-        {COLLAB_REQUEST_BUDGETS.map((x) => (
-          <option key={x}>{x}</option>
+        {COLLAB_BUDGETS.map((k) => (
+          <option key={k}>{COLLAB_BUDGET_LABELS[k]}</option>
         ))}
       </select>
-      <div id="merr" className="err" role="alert">
-        {first || ''}
-      </div>
+      <p className="xs mut">{COLLAB_REQUEST_FOOTER}</p>
+      <ErrLine text={err || first || ''} />
     </DModal>
   );
 }
 
-function ReportModal({ d }: { d: Dir }) {
+function ReportModal({ slug, d }: { slug: string; d: Dir }) {
+  const [reason, setReason] = useState<(typeof PUBLIC_REPORT_REASON_CODES)[number]>(PUBLIC_REPORT_REASON_CODES[0]);
+  const [details, setDetails] = useState('');
+  const [email, setEmail] = useState('');
+  const [err, setErr] = useState('');
+  const [busy, setBusy] = useState(false);
   return (
     <DModal
       d={d}
       title="Report this profile"
       onSubmit={() => {
-        d.closeModal();
-        d.toast(NOT_SENT);
+        if (busy) return;
+        setBusy(true);
+        setErr('');
+        client
+          .createReport({
+            body: {
+              target: { type: 'CREATOR', slug },
+              reason,
+              details: details.trim() || null,
+              ...(!d.viewer.signedIn && email.trim() ? { email: email.trim().toLowerCase() } : {}),
+            },
+          })
+          .then(
+            () => {
+              d.closeModal();
+              d.toast('Report sent. The Grovyn team will review it.');
+            },
+            (e: unknown) => {
+              setErr(errorMessage(e));
+              setBusy(false);
+            }
+          );
       }}
       foot={
         <>
           <Cancel d={d} />
-          <button className="btn pri" type="submit">
-            Send report
-          </button>
+          <Submit busy={busy} label="Send report" />
         </>
       }
     >
       <label className="lbl" htmlFor="rp1">
         Reason
       </label>
-      <select className="in" id="rp1">
-        {PUBLIC_REPORT_REASONS.map((x) => (
-          <option key={x}>{x}</option>
+      <select className="in" id="rp1" value={reason} onChange={(e) => setReason(e.target.value as typeof reason)}>
+        {PUBLIC_REPORT_REASON_CODES.map((x) => (
+          <option key={x} value={x}>
+            {REPORT_REASON_LABELS[x]}
+          </option>
         ))}
       </select>
       <label className="lbl" htmlFor="rp2">
         Details (optional)
       </label>
-      <textarea className="in" id="rp2" maxLength={2000} />
+      <textarea
+        className="in"
+        id="rp2"
+        maxLength={2000}
+        value={details}
+        onChange={(e) => setDetails(e.target.value)}
+      />
+      {d.viewer.signedIn ? null : (
+        <>
+          <label className="lbl" htmlFor="rp3">
+            Your email, if you want a reply (optional)
+          </label>
+          <input
+            className="in"
+            id="rp3"
+            type="email"
+            autoComplete="email"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+          />
+        </>
+      )}
       <p className="xs mut">The Grovyn team reviews every report.</p>
+      <ErrLine text={err} />
     </DModal>
   );
 }
 
-function ShareModal({ c, d }: { c: PublicCreator; d: Dir }) {
-  const url = PUBLIC_PROFILE_BASE + c.slug;
+function ShareModal({ c, d }: { c: PublicProfile; d: Dir }) {
+  const url = c.url;
   return (
     <DModal
       d={d}
-      title={'Share ' + c.name + "'s profile"}
+      title={'Share ' + c.displayName + "'s profile"}
       foot={
         <button className="btn" type="button" onClick={d.closeModal}>
           Done
@@ -1360,7 +1780,7 @@ function ShareModal({ c, d }: { c: PublicCreator; d: Dir }) {
         </button>
         <a
           className="btn"
-          href={'https://wa.me/?text=' + encodeURIComponent(c.name + ' on Grovyn: ' + url)}
+          href={'https://wa.me/?text=' + encodeURIComponent(c.displayName + ' on Grovyn: ' + url)}
           target="_blank"
           rel="noopener"
         >
@@ -1371,7 +1791,7 @@ function ShareModal({ c, d }: { c: PublicCreator; d: Dir }) {
           <button
             className="btn"
             type="button"
-            onClick={() => navigator.share({ title: c.name, url }).catch(() => undefined)}
+            onClick={() => navigator.share({ title: c.displayName, url }).catch(() => undefined)}
           >
             More
           </button>
@@ -1379,15 +1799,13 @@ function ShareModal({ c, d }: { c: PublicCreator; d: Dir }) {
       </div>
       <h4>How the link looks when shared</h4>
       <div className="ogp">
-        <div className="im" style={{ backgroundColor: c.c }}>
-          <b>{c.name}</b>
+        <div className="im" style={c.cover ? imageBg(c.cover.urls.small) : PLAIN_BG}>
+          <b>{c.displayName}</b>
         </div>
         <div className="tx">
-          <b>
-            {c.name} · {c.cat} creator in {c.city}
-          </b>
+          <b>{[c.displayName, describe(c)].filter(Boolean).join(' · ')}</b>
           <br />
-          <span className="mut">{c.headline} · creator.grovyn.in</span>
+          <span className="mut">{[c.headline, 'creator.grovyn.in'].filter(Boolean).join(' · ')}</span>
         </div>
       </div>
     </DModal>

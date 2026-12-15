@@ -1,53 +1,82 @@
+// Discover creators, My network and Collaboration requests (legacy WS L1112–1240) on /me/network/discover,
+// /me/connections, /me/connection-requests, /me/saved, /me/blocks and /me/collab-requests. Search and filters run
+// on the server and only show approved, published profiles.
 import { Link } from 'react-router';
-import { relDay, uniqSorted, type Person } from '@grovyn/contracts';
+import { useInfiniteQuery } from '@tanstack/react-query';
+import type { DiscoverCard, NetworkPerson } from '@grovyn/api-client';
+import { relDay } from '@grovyn/contracts';
 import { Icon } from '@grovyn/ui';
+import { client, errorMessage, keys, useApi } from '../../api';
 import { useWs, type WorkspaceUi } from '../context';
 import { ConfirmModal } from '../Modal';
 import { Badge, Empty, Head, Seg } from '../ui';
-import { ConnectButton } from '../drawers/PersonDrawer';
+import { Avatar, ConnectButton, placeOf, useNetwork, type Relationship } from '../drawers/PersonDrawer';
 import { AcceptCollabRequestModal, CollabRequestModal } from '../modals/network';
+import { allPages, at } from '../data/server';
 
-function PersonCard({ p }: { p: Person }) {
+const PAGE = 12;
+const OPEN_TYPE = 'creator-collaborations';
+
+/** A creator card: from Discover (with relationship) or from a network list (relationship given by the list). */
+function PersonCard({
+  p,
+  rel,
+  incomingId,
+  saved,
+}: {
+  p: Pick<DiscoverCard, 'slug' | 'displayName' | 'headline' | 'category' | 'location' | 'avatar' | 'availability'> & {
+    id: string;
+    platforms?: string[];
+    allows: { connections: boolean; collabRequests: boolean };
+  };
+  rel: Relationship;
+  incomingId: string | null;
+  saved: boolean;
+}) {
   const ws = useWs();
-  const saved = ws.M.isSaved(p.id);
+  const ref = { slug: p.slug, displayName: p.displayName };
   return (
     <article className="card pc">
-      <div className="cv" style={{ background: p.c }} />
+      <div className="cv" style={{ background: 'var(--sf2, #efe9dc)' }} />
       <div className="b">
         <div className="row btw" style={{ alignItems: 'flex-end' }}>
-          <div className="av" style={{ background: 'var(--ink)' }}>
-            {p.ini}
-          </div>
+          <Avatar name={p.displayName} avatar={p.avatar} />
           <button
             className="btn sm gh"
             type="button"
             aria-pressed={saved}
-            aria-label={(saved ? 'Unsave ' : 'Save ') + p.name}
-            onClick={async () => {
-              const r = await ws.act({ type: 'saved.toggle', person: p.id });
-              ws.toast(r.saved ? 'Saved.' : 'Removed from saved.');
-            }}
+            aria-label={(saved ? 'Unsave ' : 'Save ') + p.displayName}
+            onClick={() =>
+              void ws
+                .run(async () => {
+                  if (saved) await client.unsaveCreator({ id: p.id });
+                  else await client.saveCreator({ body: { slug: p.slug } });
+                })
+                .then(() => ws.toast(saved ? 'Removed from saved.' : 'Saved.'))
+                .catch(() => undefined)
+            }
           >
             {saved ? '★ Saved' : '☆ Save'}
           </button>
         </div>
-        <h3 style={{ marginTop: 4 }}>{p.name}</h3>
+        <h3 style={{ marginTop: 4 }}>{p.displayName}</h3>
         <p className="xs mut" style={{ margin: 0 }}>
-          {p.cat} · {p.city}
-          {p.state !== 'Chhattisgarh' ? ', ' + p.state : ''}
+          {[p.category?.label, placeOf(p.location)].filter(Boolean).join(' · ')}
         </p>
-        <p className="sm" style={{ margin: 0 }}>
-          {p.headline}
-        </p>
+        {p.headline ? (
+          <p className="sm" style={{ margin: 0 }}>
+            {p.headline}
+          </p>
+        ) : null}
         <div className="row">
-          {p.plat.map((x) => (
+          {(p.platforms ?? []).map((x) => (
             <Badge key={x} text={x} />
           ))}
-          {p.open ? <Badge text="Open to collaborations" tone="ok" /> : null}
+          {p.allows.collabRequests ? <Badge text="Open to collaborations" tone="ok" /> : null}
         </div>
         <div className="row" style={{ marginTop: 'auto', paddingTop: 8 }}>
-          <ConnectButton p={p} />
-          <button className="btn sm" type="button" onClick={() => ws.openDrawer({ kind: 'person', id: p.id })}>
+          <ConnectButton p={ref} rel={rel} incomingId={incomingId} canConnect={p.allows.connections} />
+          <button className="btn sm" type="button" onClick={() => ws.openDrawer({ kind: 'person', slug: p.slug })}>
             View
           </button>
         </div>
@@ -58,39 +87,45 @@ function PersonCard({ p }: { p: Person }) {
 
 export function DiscoverView() {
   const ws = useWs();
-  const { S, ui } = ws;
-  const all = S.people;
-  const q = ui.dq.trim().toLowerCase();
-  let l = S.people.filter((p) => !S.conn.blocked.includes(p.id));
-  if (q)
-    l = l.filter((p) =>
-      (p.name + ' ' + p.slug + ' ' + p.cat + ' ' + p.headline + ' ' + p.city).toLowerCase().includes(q)
-    );
-  if (ui.dcat) l = l.filter((p) => p.cat === ui.dcat);
-  if (ui.dcity) l = l.filter((p) => p.city === ui.dcity);
-  if (ui.dlang) l = l.filter((p) => p.langs.includes(ui.dlang));
-  if (ui.dplat) l = l.filter((p) => p.plat.includes(ui.dplat));
-  if (ui.dopen) l = l.filter((p) => p.open);
-  l = l
-    .slice()
-    .sort((a, b) => (ui.dsort === 'name' ? a.name.localeCompare(b.name) : b.joined.getTime() - a.joined.getTime()));
-  const shown = l.slice(0, ui.dshow);
-  const sel = (key: 'dcat' | 'dcity' | 'dlang' | 'dplat', label: string, list: string[]) => (
-    <select
-      className="in sm"
-      aria-label={label}
-      value={ui[key]}
-      onChange={(e) => ws.setUi({ [key]: e.target.value, dshow: 6 })}
-    >
+  const { ui } = ws;
+  const query: Record<string, string> = {};
+  if (ui.dq.trim()) query.q = ui.dq.trim();
+  if (ui.dcat) query.cat = ui.dcat;
+  if (ui.dcity) query.city = ui.dcity;
+  if (ui.dlang) query.lang = ui.dlang;
+  if (ui.dplat) query.plat = ui.dplat;
+  if (ui.dopen) query.type = OPEN_TYPE;
+  const sort = ui.dsort === 'name' ? 'name' : query.q ? 'relevance' : 'new';
+  const qKey = JSON.stringify(query) + sort;
+  const list = useInfiniteQuery({
+    queryKey: ['discoverCreators', qKey],
+    initialPageParam: undefined as string | undefined,
+    queryFn: ({ pageParam }) =>
+      client.discoverCreators({ query: { ...query, sort, limit: PAGE, ...(pageParam ? { cursor: pageParam } : {}) } as never }),
+    getNextPageParam: (p) => p.nextCursor ?? undefined,
+  });
+  const facets = useApi(keys.of('getDirectoryFacets', 'workspace'), () => client.getDirectoryFacets({}), {
+    staleTime: 300_000,
+  });
+  const F = facets.data;
+  const items = list.data?.pages.flatMap((p) => p.items) ?? [];
+  const labelOf = (key: 'dcat' | 'dcity' | 'dlang' | 'dplat', v: string) => {
+    const opts =
+      key === 'dcat' ? F?.categories : key === 'dcity' ? F?.cities : key === 'dlang' ? F?.languages : F?.platforms;
+    return opts?.find((o) => o.value === v)?.label ?? v;
+  };
+  const sel = (key: 'dcat' | 'dcity' | 'dlang' | 'dplat', label: string, opts: { value: string; label: string }[]) => (
+    <select className="in sm" aria-label={label} value={ui[key]} onChange={(e) => ws.setUi({ [key]: e.target.value })}>
       <option value="">{label}</option>
-      {list.map((x) => (
-        <option key={x} value={x}>
-          {x}
+      {opts.map((x) => (
+        <option key={x.value} value={x.value}>
+          {x.label}
         </option>
       ))}
     </select>
   );
   const chips = (['dcat', 'dcity', 'dlang', 'dplat'] as const).filter((k) => ui[k]);
+  const clear = () => ws.setUi({ dq: '', dcat: '', dcity: '', dlang: '', dplat: '', dopen: false });
   return (
     <>
       <Head
@@ -111,19 +146,19 @@ export function DiscoverView() {
             placeholder="Search by name, niche, city or handle"
             value={ui.dq}
             aria-label="Search creators"
-            onChange={(e) => ws.setUi({ dq: e.target.value, dshow: 6 })}
+            onChange={(e) => ws.setUi({ dq: e.target.value })}
           />
         </div>
         <div className="row mt">
-          {sel('dcat', 'Any category', uniqSorted(all.map((p) => p.cat)))}
-          {sel('dcity', 'Any city', uniqSorted(all.map((p) => p.city)))}
-          {sel('dlang', 'Any language', uniqSorted(all.flatMap((p) => p.langs)))}
-          {sel('dplat', 'Any platform', uniqSorted(all.flatMap((p) => p.plat)))}
+          {sel('dcat', 'Any category', F?.categories ?? [])}
+          {sel('dcity', 'Any city', F?.cities ?? [])}
+          {sel('dlang', 'Any language', F?.languages ?? [])}
+          {sel('dplat', 'Any platform', F?.platforms ?? [])}
           <label className="row sm" style={{ gap: 6 }}>
             <input
               type="checkbox"
               checked={ui.dopen}
-              onChange={(e) => ws.setUi({ dopen: e.target.checked, dshow: 6 })}
+              onChange={(e) => ws.setUi({ dopen: e.target.checked })}
               style={{ accentColor: 'var(--ink)' }}
             />{' '}
             Open to collaborations
@@ -133,12 +168,8 @@ export function DiscoverView() {
           <div className="chips">
             {chips.map((k) => (
               <span className="chip" key={k}>
-                {ui[k]}
-                <button
-                  type="button"
-                  aria-label={'Remove filter ' + ui[k]}
-                  onClick={() => ws.setUi({ [k]: '', dshow: 6 })}
-                >
+                {labelOf(k, ui[k])}
+                <button type="button" aria-label={'Remove filter ' + labelOf(k, ui[k])} onClick={() => ws.setUi({ [k]: '' })}>
                   <Icon name="x" size={11} />
                 </button>
               </span>
@@ -146,16 +177,12 @@ export function DiscoverView() {
             {ui.dopen ? (
               <span className="chip">
                 Open to collaborations
-                <button type="button" aria-label="Remove filter" onClick={() => ws.setUi({ dopen: false, dshow: 6 })}>
+                <button type="button" aria-label="Remove filter" onClick={() => ws.setUi({ dopen: false })}>
                   <Icon name="x" size={11} />
                 </button>
               </span>
             ) : null}
-            <button
-              className="btn sm gh"
-              type="button"
-              onClick={() => ws.setUi({ dq: '', dcat: '', dcity: '', dlang: '', dplat: '', dopen: false, dshow: 6 })}
-            >
+            <button className="btn sm gh" type="button" onClick={clear}>
               Clear all
             </button>
           </div>
@@ -163,29 +190,52 @@ export function DiscoverView() {
       </section>
       <div className="row btw" style={{ marginBottom: 10 }}>
         <span className="sm">
-          <b>{l.length}</b> creator{l.length === 1 ? '' : 's'}
+          {list.hasNextPage ? (
+            <>Showing {items.length}</>
+          ) : (
+            <>
+              <b>{items.length}</b> creator{items.length === 1 ? '' : 's'}
+            </>
+          )}
         </span>
         <select
           className="in sm"
           aria-label="Sort"
           value={ui.dsort}
-          onChange={(e) => ws.setUi({ dsort: e.target.value as WorkspaceUi['dsort'], dshow: 6 })}
+          onChange={(e) => ws.setUi({ dsort: e.target.value as WorkspaceUi['dsort'] })}
         >
-          <option value="new">Recently joined</option>
+          <option value="new">{query.q ? 'Best match' : 'Recently joined'}</option>
           <option value="name">Name A to Z</option>
         </select>
       </div>
-      {shown.length ? (
+      {list.isError ? (
+        <div className="card">
+          <Empty title="We couldn't load creators." sub={errorMessage(list.error)} />
+        </div>
+      ) : list.isPending ? (
+        <p className="sm mut">Loading…</p>
+      ) : items.length ? (
         <>
           <div className="gc">
-            {shown.map((p) => (
-              <PersonCard key={p.id} p={p} />
+            {items.map((p) => (
+              <PersonCard
+                key={p.slug}
+                p={p}
+                rel={p.relationship}
+                incomingId={p.relationship === 'INCOMING' ? p.connectionRequestId : null}
+                saved={p.saved}
+              />
             ))}
           </div>
-          {l.length > shown.length ? (
+          {list.hasNextPage ? (
             <div className="row mt" style={{ justifyContent: 'center' }}>
-              <button className="btn" type="button" onClick={() => ws.setUi({ dshow: ui.dshow + 6 })}>
-                Show more ({l.length - shown.length} more)
+              <button
+                className="btn"
+                type="button"
+                disabled={list.isFetchingNextPage}
+                onClick={() => void list.fetchNextPage()}
+              >
+                {list.isFetchingNextPage ? 'Loading…' : 'Show more'}
               </button>
             </div>
           ) : null}
@@ -196,69 +246,72 @@ export function DiscoverView() {
             title="No creators match these filters."
             sub="Try fewer filters, or invite a creator you know."
             action={
-              <button
-                className="btn"
-                type="button"
-                onClick={() => ws.setUi({ dq: '', dcat: '', dcity: '', dlang: '', dplat: '', dopen: false, dshow: 6 })}
-              >
+              <button className="btn" type="button" onClick={clear}>
                 Clear filters
               </button>
             }
           />
         </div>
       )}
-      <p className="xs mut mt">
-        In the live product, search and filters run on the server and only show approved, published profiles.
-      </p>
+      <p className="xs mut mt">Only approved, published profiles appear here. Blocked creators never do.</p>
     </>
   );
 }
 
+/** A network list row's person as a card. */
+const asCard = (p: NetworkPerson) => ({ ...p, platforms: [] as string[] });
+
 export function NetworkView() {
   const ws = useWs();
-  const { S, M, ui, now } = ws;
+  const { ui, now } = ws;
+  const net = useNetwork();
   const t = ui.ntab;
-  const people = (ids: number[]) => ids.map((id) => M.person(id)).filter((p): p is Person => !!p);
   let body;
-  if (t === 'conn') {
-    const l = people(S.conn.connected);
-    body = l.length ? (
+  if (!net.ready) body = <p className="sm mut">Loading…</p>;
+  else if (t === 'conn') {
+    body = net.connections.length ? (
       <ul className="list">
-        {l.map((p) => (
-          <li key={p.id}>
-            <div className="av" style={{ background: 'var(--ink)' }}>
-              {p.ini}
-            </div>
-            <div className="grow">
-              <b className="sm">{p.name}</b>
-              <div className="xs mut">
-                {p.cat} · {p.city}
+        {net.connections.map((c) => {
+          const p = c.person;
+          return (
+            <li key={c.id}>
+              <Avatar name={p.displayName} avatar={p.avatar} />
+              <div className="grow">
+                <b className="sm">{p.displayName}</b>
+                <div className="xs mut">{[p.category?.label, placeOf(p.location)].filter(Boolean).join(' · ')}</div>
               </div>
-            </div>
-            <button className="btn sm" type="button" onClick={() => ws.openDrawer({ kind: 'person', id: p.id })}>
-              View
-            </button>
-            {p.open ? (
-              <button className="btn sm" type="button" onClick={() => ws.openModal(<CollabRequestModal id={p.id} />)}>
-                Collaborate
+              <button className="btn sm" type="button" onClick={() => ws.openDrawer({ kind: 'person', slug: p.slug })}>
+                View
               </button>
-            ) : null}
-            <button
-              className="btn sm gh"
-              type="button"
-              onClick={() =>
-                ws.openModal(
-                  <ConfirmModal
-                    message="Remove this connection?"
-                    onConfirm={() => ws.act({ type: 'connection.remove', person: p.id }).then(() => undefined)}
-                  />
-                )
-              }
-            >
-              Remove
-            </button>
-          </li>
-        ))}
+              {p.allows.collabRequests ? (
+                <button
+                  className="btn sm"
+                  type="button"
+                  onClick={() => ws.openModal(<CollabRequestModal p={{ slug: p.slug, displayName: p.displayName }} />)}
+                >
+                  Collaborate
+                </button>
+              ) : null}
+              <button
+                className="btn sm gh"
+                type="button"
+                onClick={() =>
+                  ws.openModal(
+                    <ConfirmModal
+                      message="Remove this connection?"
+                      onConfirm={async () => {
+                        await ws.run(() => client.removeConnection({ id: c.id }));
+                        ws.toast('Connection removed.');
+                      }}
+                    />
+                  )
+                }
+              >
+                Remove
+              </button>
+            </li>
+          );
+        })}
       </ul>
     ) : (
       <Empty
@@ -275,76 +328,72 @@ export function NetworkView() {
     body = (
       <>
         <h4 style={{ marginTop: 0 }}>Received</h4>
-        {S.conn.incoming.length ? (
+        {net.incoming.length ? (
           <ul className="list">
-            {S.conn.incoming.map((r) => {
-              const p = M.person(r.from)!;
-              return (
-                <li key={r.id}>
-                  <div className="av" style={{ background: 'var(--ink)' }}>
-                    {p.ini}
+            {net.incoming.map((r) => (
+              <li key={r.id}>
+                <Avatar name={r.person.displayName} avatar={r.person.avatar} />
+                <div className="grow">
+                  <b className="sm">{r.person.displayName}</b>
+                  <div className="xs mut">
+                    {[r.person.category?.label, relDay(at(r.createdAt), now)].filter(Boolean).join(' · ')}
                   </div>
-                  <div className="grow">
-                    <b className="sm">{p.name}</b>
-                    <div className="xs mut">
-                      {p.cat} · {relDay(r.at, now)}
-                    </div>
-                    {r.note ? <div className="sm">&quot;{r.note}&quot;</div> : null}
-                  </div>
-                  <button
-                    className="btn sm acc"
-                    type="button"
-                    onClick={async () => {
-                      const res = await ws.act({ type: 'connection.accept', id: r.id });
-                      ws.toast('Connected with ' + (res.personName ?? p.name) + '.');
-                    }}
-                  >
-                    Accept
-                  </button>
-                  <button
-                    className="btn sm"
-                    type="button"
-                    onClick={async () => {
-                      await ws.act({ type: 'connection.decline', id: r.id });
-                      ws.toast('Declined. They are not told.');
-                    }}
-                  >
-                    Decline
-                  </button>
-                </li>
-              );
-            })}
+                  {r.note ? <div className="sm">&quot;{r.note}&quot;</div> : null}
+                </div>
+                <button
+                  className="btn sm acc"
+                  type="button"
+                  onClick={() =>
+                    void ws
+                      .run(() => client.acceptConnectionRequest({ id: r.id }))
+                      .then(() => ws.toast('Connected with ' + r.person.displayName + '.'))
+                      .catch(() => undefined)
+                  }
+                >
+                  Accept
+                </button>
+                <button
+                  className="btn sm"
+                  type="button"
+                  onClick={() =>
+                    void ws
+                      .run(() => client.declineConnectionRequest({ id: r.id }))
+                      .then(() => ws.toast('Declined. They are not told.'))
+                      .catch(() => undefined)
+                  }
+                >
+                  Decline
+                </button>
+              </li>
+            ))}
           </ul>
         ) : (
           <p className="sm mut">No requests waiting.</p>
         )}
         <h4>Sent</h4>
-        {S.conn.outgoing.length ? (
+        {net.outgoing.length ? (
           <ul className="list">
-            {S.conn.outgoing.map((r) => {
-              const p = M.person(r.to)!;
-              return (
-                <li key={r.id}>
-                  <div className="av" style={{ background: 'var(--ink)' }}>
-                    {p.ini}
-                  </div>
-                  <div className="grow">
-                    <b className="sm">{p.name}</b>
-                    <div className="xs mut">Sent {relDay(r.at, now).toLowerCase()}</div>
-                  </div>
-                  <button
-                    className="btn sm"
-                    type="button"
-                    onClick={async () => {
-                      await ws.act({ type: 'connection.withdraw', id: r.id });
-                      ws.toast('Request cancelled.');
-                    }}
-                  >
-                    Cancel
-                  </button>
-                </li>
-              );
-            })}
+            {net.outgoing.map((r) => (
+              <li key={r.id}>
+                <Avatar name={r.person.displayName} avatar={r.person.avatar} />
+                <div className="grow">
+                  <b className="sm">{r.person.displayName}</b>
+                  <div className="xs mut">Sent {relDay(at(r.createdAt), now).toLowerCase()}</div>
+                </div>
+                <button
+                  className="btn sm"
+                  type="button"
+                  onClick={() =>
+                    void ws
+                      .run(() => client.withdrawConnectionRequest({ id: r.id }))
+                      .then(() => ws.toast('Request cancelled.'))
+                      .catch(() => undefined)
+                  }
+                >
+                  Cancel
+                </button>
+              </li>
+            ))}
           </ul>
         ) : (
           <p className="sm mut">Nothing sent.</p>
@@ -352,26 +401,49 @@ export function NetworkView() {
       </>
     );
   } else if (t === 'saved') {
-    const l = people(S.conn.saved);
-    body = l.length ? (
+    body = net.saved.length ? (
       <div className="gc">
-        {l.map((p) => (
-          <PersonCard key={p.id} p={p} />
-        ))}
+        {net.saved.map((s) => {
+          const st = net.of(s.person.slug);
+          const rel: Relationship = st.connection
+            ? 'CONNECTED'
+            : st.outgoing
+              ? 'REQUESTED'
+              : st.incoming
+                ? 'INCOMING'
+                : 'NONE';
+          return (
+            <PersonCard
+              key={s.person.id}
+              p={asCard(s.person)}
+              rel={rel}
+              incomingId={st.incoming?.id ?? null}
+              saved
+            />
+          );
+        })}
       </div>
     ) : (
       <Empty title="No saved creators." sub="Save creators you might want to work with later." />
     );
   } else {
-    const l = people(S.conn.blocked);
-    body = l.length ? (
+    body = net.blocked.length ? (
       <ul className="list">
-        {l.map((p) => (
-          <li key={p.id}>
+        {net.blocked.map((b) => (
+          <li key={b.person.id}>
             <span className="grow sm">
-              <b>{p.name}</b>
+              <b>{b.person.displayName}</b>
             </span>
-            <button className="btn sm" type="button" onClick={() => ws.act({ type: 'block.remove', person: p.id })}>
+            <button
+              className="btn sm"
+              type="button"
+              onClick={() =>
+                void ws
+                  .run(() => client.unblockCreator({ id: b.person.id }))
+                  .then(() => ws.toast('Unblocked.'))
+                  .catch(() => undefined)
+              }
+            >
               Unblock
             </button>
           </li>
@@ -390,9 +462,9 @@ export function NetworkView() {
         <Seg<WorkspaceUi['ntab']>
           value={t}
           options={[
-            ['conn', 'Connections ' + S.conn.connected.length],
-            ['req', 'Requests ' + S.conn.incoming.length],
-            ['saved', 'Saved ' + S.conn.saved.length],
+            ['conn', 'Connections ' + net.connections.length],
+            ['req', 'Requests ' + net.incoming.length],
+            ['saved', 'Saved ' + net.saved.length],
             ['blocked', 'Blocked'],
           ]}
           onChange={(v) => ws.setUi({ ntab: v })}
@@ -405,9 +477,18 @@ export function NetworkView() {
 
 export function RequestsView() {
   const ws = useWs();
-  const { S, M, ui, now } = ws;
+  const { ui, now } = ws;
   const t = ui.rtab;
-  const l = S.creq.filter((r) => r.dir === t);
+  const direction = t === 'in' ? 'incoming' : 'outgoing';
+  const q = useApi(keys.of('listCollabRequests', direction), () =>
+    allPages((cursor) =>
+      client.listCollabRequests({ query: { direction, status: 'all', limit: 100, ...(cursor ? { cursor } : {}) } })
+    )
+  );
+  const pendingIn = useApi(keys.of('listCollabRequests', 'incoming', 'pending'), () =>
+    client.listCollabRequests({ query: { direction: 'incoming', status: 'pending', limit: 100 } })
+  );
+  const l = q.data ?? [];
   return (
     <>
       <Head
@@ -418,107 +499,120 @@ export function RequestsView() {
         <Seg<WorkspaceUi['rtab']>
           value={t}
           options={[
-            ['in', 'Received ' + S.creq.filter((r) => r.dir === 'in' && r.status === 'Pending').length],
+            ['in', 'Received ' + (pendingIn.data?.items.length ?? 0)],
             ['out', 'Sent'],
           ]}
           onChange={(v) => ws.setUi({ rtab: v })}
         />
       </div>
-      {l.length ? (
+      {q.isPending ? (
+        <p className="sm mut">Loading…</p>
+      ) : l.length ? (
         <div className="stack">
           {l.map((r) => {
-            const p = M.person(r.who)!;
+            const p = r.person;
             return (
               <section className="card" key={r.id}>
                 <div className="row btw">
                   <div className="row">
-                    <div className="av" style={{ background: 'var(--ink)' }}>
-                      {p.ini}
-                    </div>
+                    <Avatar name={p.displayName} avatar={p.avatar} />
                     <div>
-                      <b>{p.name}</b>
+                      <b>{p.displayName}</b>
                       <div className="xs mut">
-                        {p.cat} · {p.city} · {relDay(r.at, now)}
+                        {[p.category?.label, placeOf(p.location), relDay(at(r.createdAt), now)]
+                          .filter(Boolean)
+                          .join(' · ')}
                       </div>
                     </div>
                   </div>
                   <Badge
-                    text={r.status}
-                    tone={r.status === 'Accepted' ? 'ok' : r.status === 'Pending' ? 'if' : 'dash'}
+                    text={r.statusLabel}
+                    tone={r.status === 'ACCEPTED' ? 'ok' : r.status === 'PENDING' ? 'if' : 'dash'}
                   />
                 </div>
                 <dl className="kv mt">
                   <dt>Type</dt>
-                  <dd>{r.type}</dd>
+                  <dd>{r.kindLabel}</dd>
                   <dt>Idea</dt>
                   <dd>{r.idea}</dd>
                   <dt>When</dt>
-                  <dd>{r.when}</dd>
+                  <dd>{r.timing}</dd>
                   <dt>Budget</dt>
-                  <dd>{r.budget}</dd>
+                  <dd>{r.budgetLabel}</dd>
                 </dl>
                 <div className="row mt">
-                  {r.dir === 'in' && r.status === 'Pending' ? (
+                  {r.direction === 'INCOMING' && r.status === 'PENDING' ? (
                     <>
                       <button
                         className="btn acc"
                         type="button"
-                        onClick={() => ws.openModal(<AcceptCollabRequestModal id={r.id} />)}
+                        onClick={() => ws.openModal(<AcceptCollabRequestModal r={r} />)}
                       >
                         Accept
                       </button>
                       <button
                         className="btn"
                         type="button"
-                        onClick={async () => {
-                          await ws.act({ type: 'collabRequest.decline', id: r.id });
-                          ws.toast('Declined.');
-                        }}
+                        onClick={() =>
+                          void ws
+                            .run(() => client.declineCollabRequest({ id: r.id }))
+                            .then(() => ws.toast('Declined.'))
+                            .catch(() => undefined)
+                        }
                       >
                         Decline
                       </button>
                     </>
                   ) : null}
-                  {r.dir === 'out' && r.status === 'Pending' ? (
+                  {r.direction === 'OUTGOING' && r.status === 'PENDING' ? (
                     <button
                       className="btn"
                       type="button"
-                      onClick={async () => {
-                        await ws.act({ type: 'collabRequest.withdraw', id: r.id });
-                        ws.toast('Request cancelled.');
-                      }}
+                      onClick={() =>
+                        void ws
+                          .run(() => client.withdrawCollabRequest({ id: r.id }))
+                          .then(() => ws.toast('Request cancelled.'))
+                          .catch(() => undefined)
+                      }
                     >
                       Cancel request
                     </button>
                   ) : null}
-                  {r.status === 'Accepted' && !r.collab ? (
+                  {r.status === 'ACCEPTED' && !r.collaborationId ? (
                     <button
                       className="btn"
                       type="button"
-                      onClick={async () => {
-                        const res = await ws.act({ type: 'collabRequest.track', id: r.id });
-                        if (res.collabId) ws.openDrawer({ kind: 'collab', id: res.collabId }, 'dels');
-                      }}
+                      onClick={() =>
+                        void ws
+                          .run(() => client.trackCollabRequest({ id: r.id }))
+                          .then((res) => {
+                            if (res.collaborationId)
+                              ws.openDrawer({ kind: 'collab', id: res.collaborationId }, 'dels');
+                          })
+                          .catch(() => undefined)
+                      }
                     >
                       Track as a collaboration
                     </button>
                   ) : null}
-                  {r.collab ? (
+                  {r.collaborationId ? (
                     <button
                       className="btn"
                       type="button"
-                      onClick={() => ws.openDrawer({ kind: 'collab', id: r.collab! }, 'overview')}
+                      onClick={() => ws.openDrawer({ kind: 'collab', id: r.collaborationId! }, 'overview')}
                     >
                       Open collaboration
                     </button>
                   ) : null}
-                  <button className="btn gh" type="button" onClick={() => ws.openDrawer({ kind: 'person', id: p.id })}>
+                  <button
+                    className="btn gh"
+                    type="button"
+                    onClick={() => ws.openDrawer({ kind: 'person', slug: p.slug })}
+                  >
                     View profile
                   </button>
                 </div>
-                <p className="xs mut mt">
-                  Exchange contact details only when you are comfortable. Grovyn never shares your phone or email.
-                </p>
+                <p className="xs mut mt">{r.footer}</p>
               </section>
             );
           })}

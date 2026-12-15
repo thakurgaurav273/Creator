@@ -1,0 +1,20 @@
+{
+  "name": "@grovyn/e2e",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "playwright test",
+    "typecheck": "tsc -p tsconfig.json",
+    "lint": "eslint ."
+  },
+  "devDependencies": {
+    "@grovyn/config": "workspace:*",
+    "@grovyn/contracts": "workspace:*",
+    "@playwright/test": "^1.66.0",
+    "@types/node": "^26.6.12",
+    "eslint": "^10.16.0",
+    "otplib": "^13.6.0",
+    "typescript": "6.0.3"
+  }
+}

@@ -2,7 +2,6 @@
 import { useEffect, useImperativeHandle, useRef, useState, type ReactNode, type Ref } from 'react';
 import { useForm, type FieldErrors, type FieldValues, type Path, type UseFormRegister } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { isApiError, NotConnectedError } from '@grovyn/api-client';
 import {
   applyStep1Schema,
   applyStep2Schema,
@@ -10,7 +9,6 @@ import {
   CATEGORIES,
   CG_DISTRICTS_UI,
   CONSENT_VERSION,
-  CONTACT_EMAIL,
   CREATOR_CATEGORY_NOT_SURE,
   brandRequirementSchema,
   INDUSTRIES,
@@ -19,7 +17,8 @@ import {
   stripPhone,
   TIMELINES,
 } from '@grovyn/contracts';
-import { api } from '../config';
+import type { BrandEnquirySubmitRequest } from '@grovyn/api-client';
+import { ApiError, client } from '../api';
 
 export interface DialogHandle {
   open: () => void;
@@ -29,14 +28,6 @@ const newId = () =>
     ? crypto.randomUUID()
     : 'id-' + Date.now() + '-' + Math.random().toString(16).slice(2);
 
-function NotConnectedMessage() {
-  return (
-    <>
-      This form isn&apos;t connected yet, so nothing was sent. Please email{' '}
-      <a href={'mailto:' + CONTACT_EMAIL}>{CONTACT_EMAIL}</a> instead.
-    </>
-  );
-}
 function Alert({ type, children }: { type: 'good' | 'bad'; children: ReactNode }) {
   return <div className={'alert ' + type}>{children}</div>;
 }
@@ -188,61 +179,58 @@ export function ApplyDialog({ ref }: { ref?: Ref<DialogHandle> }) {
       };
       setBusy(true);
       try {
-        const { status, data } = await api.request<{ reference?: string }>('POST', '/public/applications', payload, {
-          idempotencyKey: submissionId.current,
-        });
-        if (status === 200 || status === 201) {
-          setDone({ ref: (data as { reference?: string }).reference ?? '', email: payload.email });
-          submissionId.current = newId();
-          return;
-        }
-        if (status === 409)
-          return setAlert(
-            <Alert type="bad">
-              You already have an application with this email. Check your inbox for the reference, or{' '}
-              <a href="/login">sign in</a> to see its status.
-            </Alert>
-          );
-        if (status === 422) {
-          const fields = isApiError(data) ? data.error.fields : undefined;
-          let toStep1 = false;
-          Object.entries(fields ?? {}).forEach(([k, m]) => {
-            if (k in s1.getValues()) {
-              s1.setError(k as keyof Step1, { message: m });
-              toStep1 = true;
-            } else s2.setError(k as keyof Step2, { message: m });
-          });
-          if (toStep1) setStep(1);
-          return setAlert(<Alert type="bad">Please check the highlighted fields.</Alert>);
-        }
-        if (status === 429)
-          return setAlert(
-            <Alert type="bad">
-              Too many attempts. Please wait a few minutes and try again. Your details are still here.
-            </Alert>
-          );
-        if (status === 503)
-          return setAlert(
-            <Alert type="bad">
-              Applications are paused for a short while. Your details are still here, so please try again later.
-            </Alert>
-          );
-        setAlert(
-          <Alert type="bad">Something went wrong on our side. Your details are still here. Please try again.</Alert>
-        );
+        const r = await client.submitApplication({ body: payload, idempotencyKey: submissionId.current });
+        setDone({ ref: r.reference, email: payload.email });
+        submissionId.current = newId();
       } catch (e) {
-        if (e instanceof NotConnectedError)
-          setAlert(
-            <Alert type="bad">
-              <NotConnectedMessage />
-            </Alert>
-          );
-        else
+        if (!(e instanceof ApiError)) {
           setAlert(
             <Alert type="bad">
               We couldn&apos;t reach Grovyn. Check your connection and try again. Your details are still here.
             </Alert>
           );
+        } else if (e.code === 'APPLICATION_EXISTS') {
+          setAlert(
+            <Alert type="bad">
+              You already have an application with this email. Check your inbox for the reference, or open{' '}
+              <a href="/apply/status">your application status</a>.
+            </Alert>
+          );
+        } else if (e.code === 'ACCOUNT_EXISTS') {
+          setAlert(
+            <Alert type="bad">
+              {e.message} <a href="/login">Sign in</a>
+            </Alert>
+          );
+        } else if (e.code === 'VALIDATION_FAILED') {
+          let toStep1 = false;
+          Object.entries(e.fields).forEach(([k, m]) => {
+            if (k in s1.getValues()) {
+              s1.setError(k as keyof Step1, { message: m });
+              toStep1 = true;
+            } else if (k in s2.getValues()) s2.setError(k as keyof Step2, { message: m });
+          });
+          if (toStep1) setStep(1);
+          setAlert(<Alert type="bad">Please check the highlighted fields.</Alert>);
+        } else if (e.code === 'RATE_LIMITED') {
+          setAlert(
+            <Alert type="bad">
+              Too many attempts. Please wait a few minutes and try again. Your details are still here.
+            </Alert>
+          );
+        } else if (e.code === 'APPLICATIONS_PAUSED') {
+          setAlert(
+            <Alert type="bad">
+              Applications are paused for a short while. Your details are still here, so please try again later.
+            </Alert>
+          );
+        } else if (e.status === 422) {
+          setAlert(<Alert type="bad">{e.message}</Alert>);
+        } else {
+          setAlert(
+            <Alert type="bad">Something went wrong on our side. Your details are still here. Please try again.</Alert>
+          );
+        }
       } finally {
         setBusy(false);
       }
@@ -562,10 +550,10 @@ export function BrandDialog({ ref }: { ref?: Ref<DialogHandle> }) {
         phone: stripPhone(v.phone) || null,
         website: v.website.trim() || null,
         city: v.city.trim(),
-        industry: v.industry,
-        creatorCategory: v.creatorCategory,
-        budget: v.budget,
-        timeline: v.timeline,
+        industry: v.industry as BrandEnquirySubmitRequest['industry'],
+        creatorCategory: v.creatorCategory as BrandEnquirySubmitRequest['creatorCategory'],
+        budget: v.budget as BrandEnquirySubmitRequest['budget'],
+        timeline: v.timeline as BrandEnquirySubmitRequest['timeline'],
         message: v.message.trim(),
         consentVersion: CONSENT_VERSION,
         website_hp: '',
@@ -573,43 +561,36 @@ export function BrandDialog({ ref }: { ref?: Ref<DialogHandle> }) {
       };
       setBusy(true);
       try {
-        const { status, data } = await api.request<{ reference?: string }>('POST', '/public/brand-enquiries', payload, {
-          idempotencyKey: submissionId.current,
-        });
-        if (status === 200 || status === 201) {
-          setDone({ ref: (data as { reference?: string }).reference ?? '', email: payload.email });
-          submissionId.current = newId();
-          return;
-        }
-        if (status === 409)
-          return setAlert(
-            <Alert type="bad">
-              We already received a similar requirement from this email in the last day. We&apos;ll be in touch soon.
-            </Alert>
-          );
-        if (status === 422) {
-          const fields = isApiError(data) ? data.error.fields : undefined;
-          Object.entries(fields ?? {}).forEach(([k, m]) => f.setError(k as keyof Brand, { message: m }));
-          return setAlert(<Alert type="bad">Please check the highlighted fields.</Alert>);
-        }
-        if (status === 429)
-          return setAlert(<Alert type="bad">Too many attempts. Please wait a few minutes and try again.</Alert>);
-        setAlert(
-          <Alert type="bad">Something went wrong on our side. Your details are still here. Please try again.</Alert>
-        );
+        const r = await client.submitBrandEnquiry({ body: payload, idempotencyKey: submissionId.current });
+        setDone({ ref: r.reference, email: payload.email });
+        submissionId.current = newId();
       } catch (err) {
-        if (err instanceof NotConnectedError)
-          setAlert(
-            <Alert type="bad">
-              <NotConnectedMessage />
-            </Alert>
-          );
-        else
+        if (!(err instanceof ApiError)) {
           setAlert(
             <Alert type="bad">
               We couldn&apos;t reach Grovyn. Check your connection and try again. Your details are still here.
             </Alert>
           );
+        } else if (err.code === 'DUPLICATE_ENQUIRY') {
+          setAlert(
+            <Alert type="bad">
+              We already received a similar requirement from this email in the last day. We&apos;ll be in touch soon.
+            </Alert>
+          );
+        } else if (err.code === 'VALIDATION_FAILED') {
+          Object.entries(err.fields).forEach(([k, m]) => {
+            if (k in f.getValues()) f.setError(k as keyof Brand, { message: m });
+          });
+          setAlert(<Alert type="bad">Please check the highlighted fields.</Alert>);
+        } else if (err.code === 'RATE_LIMITED') {
+          setAlert(<Alert type="bad">Too many attempts. Please wait a few minutes and try again.</Alert>);
+        } else if (err.code === 'FEATURE_PAUSED' || err.status === 422) {
+          setAlert(<Alert type="bad">{err.message} Your details are still here.</Alert>);
+        } else {
+          setAlert(
+            <Alert type="bad">Something went wrong on our side. Your details are still here. Please try again.</Alert>
+          );
+        }
       } finally {
         setBusy(false);
       }

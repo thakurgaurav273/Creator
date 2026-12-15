@@ -1,10 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 import { Navigate, useLocation, useNavigate, useParams } from 'react-router';
 import { useStyleSheet } from '@grovyn/ui';
 import css from '../styles/workspace.css?inline';
-import { BOOT_TIME, DEMO_MODE } from '../config';
-import type { WorkspaceSource } from './data/actions';
-import { useWorkspaceData, WorkspaceProvider } from './context';
+import { client, errorMessage, keys, useApi } from '../api';
+import { WorkspaceProvider } from './context';
 import { routeMeta } from './routes';
 import { Shell } from './Shell';
 import { TodayView } from './views/Today';
@@ -16,23 +15,6 @@ import { ProfileView } from './views/Profile';
 import { InsightsView, KitView, NotificationsView, PortfolioView } from './views/PresenceViews';
 import { SettingsView } from './views/Settings';
 import { NotConnected } from '../shared/NotConnected';
-
-function useWorkspaceSource(): WorkspaceSource | null | undefined {
-  const [source, setSource] = useState<WorkspaceSource | null | undefined>(undefined);
-  useEffect(() => {
-    let alive = true;
-    // import.meta.env.DEV is inlined here (not only in config.ts) so the bundler drops the demo chunk in builds.
-    if (import.meta.env.DEV && DEMO_MODE) {
-      void import('../demo/workspaceAdapter').then((m) => {
-        if (alive) setSource(m.createDemoWorkspaceSource(BOOT_TIME));
-      });
-    } else setSource(null);
-    return () => {
-      alive = false;
-    };
-  }, []);
-  return source;
-}
 
 const VIEWS: Record<string, () => React.JSX.Element> = {
   today: TodayView,
@@ -54,12 +36,16 @@ const VIEWS: Record<string, () => React.JSX.Element> = {
   settings: SettingsView,
 };
 
+/** The clock for "today" in the UI: the page's load time, like the legacy pages. Due dates come from the server. */
+const BOOT = new Date();
+
 export function WorkspaceRoot() {
   useStyleSheet('workspace', css);
   const { route = '' } = useParams();
   const location = useLocation();
   const navigate = useNavigate();
-  const source = useWorkspaceSource();
+  const session = useApi(keys.session, () => client.getSession({}), { retry: false });
+  const signedIn = !!session.data?.authenticated;
 
   // Legacy hash links (#deals) keep working: /app#deals → /app/deals.
   useEffect(() => {
@@ -75,25 +61,27 @@ export function WorkspaceRoot() {
   }, []);
 
   if (!routeMeta(route) && !location.hash) return <Navigate to="/app/today" replace />;
-  if (source === undefined) return null;
-  if (source === null)
-    return (
-      <NotConnected
-        title="Your workspace isn't connected yet."
-        body="The Grovyn API is being built. Until it is live, nothing can be shown or saved here."
-      />
-    );
-  return <Loaded source={source} route={routeMeta(route) ? route : 'today'} />;
+  if (session.isPending) return null;
+  if (session.isError)
+    return <NotConnected title="We couldn't reach Grovyn." body={errorMessage(session.error) + ' Then reload the page.'} />;
+  if (!signedIn) return <Navigate to={'/login?next=' + encodeURIComponent('/app/' + route)} replace />;
+  return <Loaded route={routeMeta(route) ? route : 'today'} />;
 }
 
-function Loaded({ source, route }: { source: WorkspaceSource; route: string }) {
-  const q = useWorkspaceData(source);
-  if (q.isPending) return null;
-  if (q.isError || !q.data)
-    return <NotConnected title="We couldn't load your workspace." body="Check your connection and reload the page." />;
+function Loaded({ route }: { route: string }) {
+  const me = useApi(keys.me, () => client.getMe({}), { retry: false });
+  const profile = useApi(keys.of('getMyProfile'), () => client.getMyProfile({}), { retry: false });
+  if (me.isPending || profile.isPending) return null;
+  if (me.isError || profile.isError || !me.data || !profile.data)
+    return (
+      <NotConnected
+        title="We couldn't load your workspace."
+        body={errorMessage(me.error ?? profile.error) + ' Then reload the page.'}
+      />
+    );
   const View = VIEWS[route] ?? TodayView;
   return (
-    <WorkspaceProvider source={source} data={q.data} now={BOOT_TIME} route={route}>
+    <WorkspaceProvider me={me.data} profile={profile.data} now={BOOT} route={route}>
       <Shell view={<View />} />
     </WorkspaceProvider>
   );

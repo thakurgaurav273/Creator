@@ -1,14 +1,28 @@
-import { fmtDay, inr, invoiceBalance, invoicePaid, invoiceTds, invoiceTone, invoiceTotal } from '@grovyn/contracts';
+// Money (legacy vMoney, WS L1012–1110) on /me/money/summary, /me/invoices, /me/money/barter and /me/expenses.
+// Every total here is the server's. Grovyn keeps records; it does not move money.
+import { fmtDay, INVOICE_DISPLAY_LABELS, isoDate } from '@grovyn/contracts';
 import { Icon } from '@grovyn/ui';
+import { client, errorMessage, keys, useApi } from '../../api';
 import { useWs, type WorkspaceUi } from '../context';
 import { Badge, Empty, Head, Kpi, Seg } from '../ui';
-import { ExpenseModal, InvoiceNewModal, InvoiceViewModal, PaymentModal, ReminderModal } from '../modals/money';
+import {
+  ExpenseModal,
+  InvoiceNewModal,
+  invoicePrintUrl,
+  IssueButton,
+  PaymentModal,
+  ReminderModal,
+  usePaymentDetails,
+} from '../modals/money';
+import { INVOICE_TONE } from '../drawers/CollabDrawer';
+import { allPages, day, money } from '../data/server';
 
 export function MoneyView() {
   const ws = useWs();
-  const { S, M, ui } = ws;
-  const m = M.moneyNow();
+  const { ui } = ws;
   const t = ui.mt;
+  const summary = useApi(keys.of('getMoneySummary'), () => client.getMoneySummary({}));
+  const pay = usePaymentDetails();
   const newInvoice = () => ws.openModal(<InvoiceNewModal collabId={null} />);
   const h = (
     <Head
@@ -22,7 +36,24 @@ export function MoneyView() {
       }
     />
   );
-  if (!S.invoices.length && !S.expenses.length && !M.barterCollabs().length)
+  if (summary.isPending) return h;
+  if (!summary.data)
+    return (
+      <>
+        {h}
+        <Empty
+          title="We couldn't load your money records."
+          sub={errorMessage(summary.error)}
+          action={
+            <button className="btn" type="button" onClick={() => void summary.refetch()}>
+              Try again
+            </button>
+          }
+        />
+      </>
+    );
+  const s = summary.data;
+  if (!s.hasMoney)
     return (
       <>
         {h}
@@ -39,10 +70,11 @@ export function MoneyView() {
         </section>
       </>
     );
-  const noPay = !S.set.pay.upi && !S.set.pay.acct;
-  const top = (
+  const k = s.kpis;
+  return (
     <>
-      {noPay ? (
+      {h}
+      {pay.data && !pay.data.hasPaymentMethod ? (
         <div className="phase">
           <Icon name="info" />
           <span className="grow">
@@ -61,15 +93,15 @@ export function MoneyView() {
         </div>
       ) : null}
       <div className="kpis" style={{ marginBottom: 16 }}>
-        <Kpi label="Received this month" value={inr(m.received)} sub="Payments you recorded" />
-        <Kpi label="Outstanding" value={inr(m.outstanding)} sub="Invoiced, not yet due" />
+        <Kpi label="Received this month" value={money(k.receivedThisMonthPaise)} sub="Payments you recorded" />
+        <Kpi label="Outstanding" value={money(k.outstandingPaise)} sub="Invoiced, not yet due" />
         <Kpi
           label="Overdue"
-          value={<span style={{ color: m.overdue ? 'var(--bd)' : 'inherit' }}>{inr(m.overdue)}</span>}
+          value={<span style={{ color: k.overduePaise ? 'var(--bd)' : 'inherit' }}>{money(k.overduePaise)}</span>}
           sub="Past the due date"
         />
-        <Kpi label="Won, not invoiced" value={inr(m.expected)} sub="From collaborations" />
-        <Kpi label="Barter received" value={inr(M.barterReceived())} sub="Value of products and stays" />
+        <Kpi label="Won, not invoiced" value={money(k.wonNotInvoicedPaise)} sub="From collaborations" />
+        <Kpi label="Barter received" value={money(k.barterReceivedPaise)} sub="Value of products and stays" />
       </div>
       <div style={{ marginBottom: 14 }}>
         <Seg<WorkspaceUi['mt']>
@@ -82,131 +114,19 @@ export function MoneyView() {
           onChange={(v) => ws.setUi({ mt: v })}
         />
       </div>
+      {t === 'exp' ? <Expenses /> : t === 'barter' ? <BarterList /> : <Invoices onNew={newInvoice} />}
     </>
   );
-  if (t === 'exp')
-    return (
-      <>
-        {h}
-        {top}
-        <section className="card flush">
-          <div
-            style={{
-              display: 'flex',
-              justifyContent: 'space-between',
-              alignItems: 'center',
-              padding: '14px 18px',
-              borderBottom: '1px solid var(--ln)',
-            }}
-          >
-            <h2 style={{ margin: 0 }}>Expenses</h2>
-            <button className="btn sm" type="button" onClick={() => ws.openModal(<ExpenseModal />)}>
-              <Icon name="plus" size={13} />
-              Add
-            </button>
-          </div>
-          <div className="tw">
-            <table>
-              <thead>
-                <tr>
-                  <th>Date</th>
-                  <th>What for</th>
-                  <th>Collaboration</th>
-                  <th className="n">Amount</th>
-                </tr>
-              </thead>
-              <tbody>
-                {S.expenses
-                  .slice()
-                  .sort((a, b) => b.d.getTime() - a.d.getTime())
-                  .map((e) => (
-                    <tr key={e.id}>
-                      <td>{fmtDay(e.d)}</td>
-                      <td>{e.t}</td>
-                      <td className="sm">{e.c && M.collab(e.c) ? M.collab(e.c)!.title : '–'}</td>
-                      <td className="n">{inr(e.a)}</td>
-                    </tr>
-                  ))}
-              </tbody>
-            </table>
-            {S.expenses.length ? null : <Empty title="No expenses yet." sub="" />}
-          </div>
-        </section>
-      </>
-    );
-  if (t === 'barter') {
-    const bl = M.barterCollabs();
-    return (
-      <>
-        {h}
-        {top}
-        <section className="card flush tw">
-          <table>
-            <thead>
-              <tr>
-                <th>From</th>
-                <th>What you received</th>
-                <th className="n">Approx. value</th>
-                <th>Status</th>
-                <th />
-              </tr>
-            </thead>
-            <tbody>
-              {bl.map((c) => (
-                <tr key={c.id}>
-                  <td>
-                    <b>{M.collabName(c)}</b>
-                    <div className="xs mut">{c.title}</div>
-                  </td>
-                  <td>{c.barter!.item}</td>
-                  <td className="n">{inr(c.barter!.value)}</td>
-                  <td>
-                    {c.barter!.received ? (
-                      <Badge text={'Received ' + fmtDay(c.barter!.at)} tone="ok" />
-                    ) : (
-                      <Badge text="Not received yet" tone="wn" />
-                    )}
-                  </td>
-                  <td>
-                    <div className="row" style={{ flexWrap: 'nowrap' }}>
-                      <button
-                        className="btn sm"
-                        type="button"
-                        onClick={async () => {
-                          const r = await ws.act({ type: 'collab.toggleBarterReceived', id: c.id });
-                          ws.toast(r.saved ? 'Marked as received.' : 'Marked as not received.');
-                        }}
-                      >
-                        {c.barter!.received ? 'Mark not received' : 'Mark received'}
-                      </button>
-                      <button
-                        className="btn sm gh"
-                        type="button"
-                        onClick={() => ws.openDrawer({ kind: 'collab', id: c.id }, 'money')}
-                      >
-                        Open
-                      </button>
-                    </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          {bl.length ? null : (
-            <Empty
-              title="No barter recorded."
-              sub="When a brand pays with products, stays or meals, record it in the collaboration under Money and barter."
-            />
-          )}
-        </section>
-        <p className="xs mut mt">Barter can count as income for tax. Check with your CA.</p>
-      </>
-    );
-  }
+}
+
+function Invoices({ onNew }: { onNew: () => void }) {
+  const ws = useWs();
+  const q = useApi(keys.of('listInvoices', 'all'), () =>
+    allPages((cursor) => client.listInvoices({ query: { filter: 'all', limit: 100, ...(cursor ? { cursor } : {}) } }))
+  );
+  const list = q.data ?? [];
   return (
     <>
-      {h}
-      {top}
       <section className="card flush tw">
         <table>
           <thead>
@@ -223,69 +143,72 @@ export function MoneyView() {
             </tr>
           </thead>
           <tbody>
-            {S.invoices
-              .slice()
-              .sort((a, b) => b.issued.getTime() - a.issued.getTime())
-              .map((i) => {
-                const s = M.status(i);
-                return (
-                  <tr key={i.id}>
-                    <td>
-                      <b>{i.no}</b>
-                      <div className="xs mut">{i.desc}</div>
-                    </td>
-                    <td>{M.invoiceClient(i)}</td>
-                    <td className="n">{inr(invoiceTotal(i))}</td>
-                    <td className="n">{i.tds ? '−' + inr(invoiceTds(i)) : '–'}</td>
-                    <td className="n">{inr(invoicePaid(i))}</td>
-                    <td className="n">
-                      <b>{inr(invoiceBalance(i))}</b>
-                    </td>
-                    <td>{fmtDay(i.due)}</td>
-                    <td>
-                      <Badge text={s} tone={invoiceTone(s)} />
-                    </td>
-                    <td>
-                      <div className="row" style={{ flexWrap: 'nowrap' }}>
-                        {invoiceBalance(i) > 0 ? (
-                          <>
-                            <button
-                              className="btn sm"
-                              type="button"
-                              onClick={() => ws.openModal(<PaymentModal id={i.id} />)}
-                            >
-                              Record payment
-                            </button>
-                            <button
-                              className="btn sm gh"
-                              type="button"
-                              onClick={() => ws.openModal(<ReminderModal id={i.id} />)}
-                            >
-                              Reminder
-                            </button>
-                          </>
-                        ) : null}
-                        <button
-                          className="btn sm gh"
-                          type="button"
-                          aria-label={'View invoice ' + i.no}
-                          onClick={() => ws.openModal(<InvoiceViewModal id={i.id} />)}
-                        >
-                          <Icon name="eye" size={14} />
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                );
-              })}
+            {list.map((i) => {
+              const tds = i.tdsDeductedPaise || i.expectedTdsPaise;
+              return (
+                <tr key={i.id}>
+                  <td>
+                    <b>{i.number ?? 'Draft'}</b>
+                    <div className="xs mut">{i.description}</div>
+                  </td>
+                  <td>{i.client.name}</td>
+                  <td className="n">{money(i.totalPaise)}</td>
+                  <td className="n">{tds ? '−' + money(tds) : '–'}</td>
+                  <td className="n">{money(i.receivedPaise)}</td>
+                  <td className="n">
+                    <b>{money(i.balancePaise)}</b>
+                  </td>
+                  <td>{fmtDay(day(i.dueDate))}</td>
+                  <td>
+                    <Badge text={INVOICE_DISPLAY_LABELS[i.displayStatus]} tone={INVOICE_TONE[i.displayStatus]} />
+                  </td>
+                  <td>
+                    <div className="row" style={{ flexWrap: 'nowrap' }}>
+                      {i.status === 'DRAFT' ? <IssueButton id={i.id} version={i.version} /> : null}
+                      {i.balancePaise > 0 && i.status !== 'DRAFT' && i.status !== 'VOID' ? (
+                        <>
+                          <button
+                            className="btn sm"
+                            type="button"
+                            onClick={() => ws.openModal(<PaymentModal id={i.id} />)}
+                          >
+                            Record payment
+                          </button>
+                          <button
+                            className="btn sm gh"
+                            type="button"
+                            onClick={() => ws.openModal(<ReminderModal id={i.id} />)}
+                          >
+                            Reminder
+                          </button>
+                        </>
+                      ) : null}
+                      <a
+                        className="btn sm gh"
+                        href={invoicePrintUrl(i.id)}
+                        target="_blank"
+                        rel="noopener"
+                        aria-label={'View invoice ' + (i.number ?? '')}
+                      >
+                        <Icon name="eye" size={14} />
+                      </a>
+                    </div>
+                  </td>
+                </tr>
+              );
+            })}
           </tbody>
         </table>
-        {S.invoices.length ? null : (
+        {list.length ? null : q.isPending ? (
+          <p className="sm mut" style={{ padding: 16 }}>
+            Loading…
+          </p>
+        ) : (
           <Empty
             title="No invoices yet."
             sub=""
             action={
-              <button className="btn" type="button" onClick={newInvoice}>
+              <button className="btn" type="button" onClick={onNew}>
                 Create an invoice
               </button>
             }
@@ -294,5 +217,147 @@ export function MoneyView() {
       </section>
       <p className="xs mut mt">Balance is what you should receive after any TDS. Check GST and TDS with your CA.</p>
     </>
+  );
+}
+
+function BarterList() {
+  const ws = useWs();
+  const q = useApi(keys.of('getBarterSummary'), () => client.getBarterSummary({}));
+  const bl = q.data?.items ?? [];
+  return (
+    <>
+      <section className="card flush tw">
+        <table>
+          <thead>
+            <tr>
+              <th>From</th>
+              <th>What you received</th>
+              <th className="n">Approx. value</th>
+              <th>Status</th>
+              <th />
+            </tr>
+          </thead>
+          <tbody>
+            {bl.map((b) => (
+              <tr key={b.collaborationId}>
+                <td>
+                  <b>{b.with}</b>
+                  <div className="xs mut">{b.collaborationTitle}</div>
+                </td>
+                <td>{b.item}</td>
+                <td className="n">{money(b.valuePaise)}</td>
+                <td>
+                  {b.received ? (
+                    <Badge text={'Received ' + fmtDay(day(b.receivedOn))} tone="ok" />
+                  ) : (
+                    <Badge text="Not received yet" tone="wn" />
+                  )}
+                </td>
+                <td>
+                  <div className="row" style={{ flexWrap: 'nowrap' }}>
+                    <button
+                      className="btn sm"
+                      type="button"
+                      onClick={() =>
+                        void ws
+                          .run(() =>
+                            client.putBarter({
+                              id: b.collaborationId,
+                              body: {
+                                item: b.item,
+                                valuePaise: b.valuePaise,
+                                received: !b.received,
+                                receivedOn: b.received ? null : isoDate(ws.now),
+                              },
+                            })
+                          )
+                          .then(() => ws.toast(b.received ? 'Marked as not received.' : 'Marked as received.'))
+                          .catch(() => undefined)
+                      }
+                    >
+                      {b.received ? 'Mark not received' : 'Mark received'}
+                    </button>
+                    <button
+                      className="btn sm gh"
+                      type="button"
+                      onClick={() => ws.openDrawer({ kind: 'collab', id: b.collaborationId }, 'money')}
+                    >
+                      Open
+                    </button>
+                  </div>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        {bl.length ? null : q.isPending ? (
+          <p className="sm mut" style={{ padding: 16 }}>
+            Loading…
+          </p>
+        ) : (
+          <Empty
+            title="No barter recorded."
+            sub="When a brand pays with products, stays or meals, record it in the collaboration under Money and barter."
+          />
+        )}
+      </section>
+      <p className="xs mut mt">{q.data?.helperText ?? 'Barter can count as income for tax. Check with your CA.'}</p>
+    </>
+  );
+}
+
+function Expenses() {
+  const ws = useWs();
+  const q = useApi(keys.of('listExpenses'), () =>
+    allPages((cursor) => client.listExpenses({ query: { limit: 100, ...(cursor ? { cursor } : {}) } }))
+  );
+  const list = q.data ?? [];
+  return (
+    <section className="card flush">
+      <div
+        style={{
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'center',
+          padding: '14px 18px',
+          borderBottom: '1px solid var(--ln)',
+        }}
+      >
+        <h2 style={{ margin: 0 }}>Expenses</h2>
+        <button className="btn sm" type="button" onClick={() => ws.openModal(<ExpenseModal />)}>
+          <Icon name="plus" size={13} />
+          Add
+        </button>
+      </div>
+      <div className="tw">
+        <table>
+          <thead>
+            <tr>
+              <th>Date</th>
+              <th>What for</th>
+              <th>Collaboration</th>
+              <th className="n">Amount</th>
+            </tr>
+          </thead>
+          <tbody>
+            {list.map((e) => (
+              <tr key={e.id}>
+                <td>{fmtDay(day(e.spentOn))}</td>
+                <td>{e.description}</td>
+                <td className="sm">{e.collaboration?.title ?? '–'}</td>
+                <td className="n">{money(e.amountPaise)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        {list.length ? null : q.isPending ? (
+          <p className="sm mut" style={{ padding: 16 }}>
+            Loading…
+          </p>
+        ) : (
+          <Empty title="No expenses yet." sub="" />
+        )}
+      </div>
+    </section>
   );
 }

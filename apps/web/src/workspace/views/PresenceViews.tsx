@@ -1,36 +1,54 @@
-import {
-  ACTIVE_STAGES,
-  fmtDay,
-  fmtDayLong,
-  inr,
-  invoiceBalance,
-  num,
-  relDay,
-  sumBy,
-  WORK_KINDS,
-  workSchema,
-  type Stage,
-} from '@grovyn/contracts';
+// Portfolio, Media kit, Insights and Notifications (legacy WS L1472–1700) on the API. Profile numbers are
+// Grovyn-tracked (GET /me/insights); business numbers come from the server's pipeline and money totals.
+import { useNavigate } from 'react-router';
+import type { InsightsResponse, PortfolioItem } from '@grovyn/api-client';
+import { fmtDay, fmtDayLong, isoDate, num, relDay, WORK_KINDS, workSchema } from '@grovyn/contracts';
 import { Icon } from '@grovyn/ui';
+import { client, keys, useApi } from '../../api';
 import { useWs } from '../context';
-import { ConfirmModal, CancelButton, FormError, Modal, useLegacyForm } from '../Modal';
-import { Badge, Empty, FoundingBadge, Head, Kpi, Options, Seg } from '../ui';
+import { CancelButton, ConfirmModal, FormError, Modal, useLegacyForm } from '../Modal';
+import { Badge, Empty, Head, Kpi, Options, Seg } from '../ui';
 import { ShareModal, useSetupCelebration } from '../modals/common';
-import { Tile, useCaseStudies } from './Profile';
+import { KvRow, Tile, useLatestAudience } from './Profile';
+import { at, day, money, orNull } from '../data/server';
+
+const KIND_CODE = { Reel: 'REEL', YouTube: 'YOUTUBE', Photo: 'PHOTO', Link: 'LINK' } as const;
+const MAX_FEATURED = 6;
+
+function usePortfolio() {
+  return useApi(keys.of('listPortfolioItems'), () => client.listPortfolioItems({}));
+}
 
 export function WorkNewModal() {
   const ws = useWs();
   const celebrate = useSetupCelebration();
-  const featured = ws.S.work.filter((w) => w.feat).length;
+  const q = usePortfolio();
+  const featured = (q.data?.items ?? []).filter((w) => w.isFeatured).length;
   const f = useLegacyForm(workSchema, { kind: 'Reel', url: '', title: '', views: '', rec: '', feat: featured < 3 });
   return (
     <Modal
       title="Add work"
       onSubmit={f.handleSubmit(async (v) => {
-        const r = await ws.act({ type: 'work.add', ...v });
-        ws.toast('Added.');
-        celebrate(r);
-        ws.closeModal();
+        const views = v.views === '' || v.views == null ? null : Number(v.views);
+        try {
+          await ws.run(() =>
+            client.createPortfolioItem({
+              body: {
+                kind: KIND_CODE[v.kind as keyof typeof KIND_CODE] ?? 'LINK',
+                title: v.title.trim(),
+                url: orNull(v.url),
+                views: views != null && Number.isFinite(views) ? views : null,
+                viewsRecordedOn: views != null ? v.rec || isoDate(ws.now) : null,
+                isFeatured: !!v.feat && featured < MAX_FEATURED,
+              },
+            })
+          );
+          ws.toast('Added.');
+          await celebrate();
+          ws.closeModal();
+        } catch {
+          /* the toast says why */
+        }
       })}
       footer={
         <>
@@ -77,14 +95,28 @@ export function WorkNewModal() {
   );
 }
 
+const WF_KIND: Record<string, PortfolioItem['kind']> = { Reel: 'REEL', Photo: 'PHOTO', YouTube: 'YOUTUBE' };
+
 export function PortfolioView() {
   const ws = useWs();
-  const { S, ui } = ws;
+  const { ui } = ws;
   const celebrate = useSetupCelebration();
-  const fn = S.work.filter((w) => w.feat).length;
-  const list = S.work.filter(
-    (w) => ui.wf === 'All' || (ui.wf === 'Featured' ? w.feat : ui.wf === 'Case studies' ? w.cs : w.kind === ui.wf)
+  const q = usePortfolio();
+  const all = q.data?.items ?? [];
+  const fn = all.filter((w) => w.isFeatured).length;
+  const list = all.filter(
+    (w) =>
+      ui.wf === 'All' ||
+      (ui.wf === 'Featured' ? w.isFeatured : ui.wf === 'Case studies' ? w.isCaseStudy : w.kind === WF_KIND[ui.wf])
   );
+  const move = (id: string, by: -1 | 1) => {
+    const ids = all.map((w) => w.id);
+    const i = ids.indexOf(id);
+    const j = i + by;
+    if (j < 0 || j >= ids.length) return;
+    [ids[i], ids[j]] = [ids[j]!, ids[i]!];
+    void ws.run(() => client.orderPortfolio({ body: { ids } })).catch(() => undefined);
+  };
   return (
     <>
       <Head
@@ -102,7 +134,7 @@ export function PortfolioView() {
           value={ui.wf}
           options={[
             ['All', 'All'],
-            ['Featured', 'Featured ' + fn + '/6'],
+            ['Featured', 'Featured ' + fn + '/' + MAX_FEATURED],
             ['Case studies', 'Case studies'],
             ['Reel', 'Reels'],
             ['Photo', 'Photos'],
@@ -111,16 +143,18 @@ export function PortfolioView() {
           onChange={(v) => ws.setUi({ wf: v })}
         />
       </div>
-      {list.length ? (
+      {q.isPending ? (
+        <p className="sm mut">Loading…</p>
+      ) : list.length ? (
         <div className="gc">
           {list.map((w) => {
-            const i = S.work.indexOf(w);
+            const i = all.indexOf(w);
             return (
               <article className="card wc" key={w.id}>
                 <Tile w={w} />
                 <div className="b">
                   <h3>
-                    {w.feat ? (
+                    {w.isFeatured ? (
                       <>
                         <span style={{ color: 'var(--verm)' }}>★</span>{' '}
                       </>
@@ -128,30 +162,42 @@ export function PortfolioView() {
                     {w.title}
                   </h3>
                   <p className="xs mut">
-                    {(w.views ? num(w.views) + ' views · self-reported, ' + fmtDay(w.rec) : 'No figures') +
-                      (w.cs ? ' · case study' : '')}
+                    {(w.views
+                      ? num(w.views.count) + ' views · self-reported, ' + fmtDay(day(w.views.recordedOn))
+                      : 'No figures') + (w.isCaseStudy ? ' · case study' : '')}
                   </p>
                   <div className="row">
                     <button
                       className="btn sm"
                       type="button"
                       onClick={async () => {
-                        if (!w.feat && fn >= 6) {
+                        if (!w.isFeatured && fn >= MAX_FEATURED) {
                           ws.toast('You can feature up to 6 pieces.', true);
                           return;
                         }
-                        celebrate(await ws.act({ type: 'work.toggleFeatured', id: w.id }));
+                        try {
+                          await ws.run(() =>
+                            client.updatePortfolioItem({ id: w.id, body: { isFeatured: !w.isFeatured } })
+                          );
+                          await celebrate();
+                        } catch {
+                          /* the toast says why */
+                        }
                       }}
                     >
-                      {w.feat ? 'Unfeature' : 'Feature'}
+                      {w.isFeatured ? 'Unfeature' : 'Feature'}
                     </button>
-                    {w.collab ? (
+                    {w.collaborationId ? (
                       <button
                         className="btn sm"
                         type="button"
-                        onClick={() => ws.act({ type: 'work.toggleCaseStudy', id: w.id })}
+                        onClick={() =>
+                          void ws
+                            .run(() => client.updatePortfolioItem({ id: w.id, body: { isCaseStudy: !w.isCaseStudy } }))
+                            .catch(() => undefined)
+                        }
                       >
-                        {w.cs ? 'Not a case study' : 'Case study'}
+                        {w.isCaseStudy ? 'Not a case study' : 'Case study'}
                       </button>
                     ) : null}
                     <button
@@ -159,7 +205,7 @@ export function PortfolioView() {
                       type="button"
                       aria-label="Move earlier"
                       disabled={i === 0}
-                      onClick={() => ws.act({ type: 'work.move', id: w.id, by: -1 })}
+                      onClick={() => move(w.id, -1)}
                     >
                       <Icon name="up" size={14} />
                     </button>
@@ -167,8 +213,8 @@ export function PortfolioView() {
                       className="btn sm gh"
                       type="button"
                       aria-label="Move later"
-                      disabled={i === S.work.length - 1}
-                      onClick={() => ws.act({ type: 'work.move', id: w.id, by: 1 })}
+                      disabled={i === all.length - 1}
+                      onClick={() => move(w.id, 1)}
                     >
                       <Icon name="down" size={14} />
                     </button>
@@ -180,7 +226,9 @@ export function PortfolioView() {
                         ws.openModal(
                           <ConfirmModal
                             message="Remove this piece of work?"
-                            onConfirm={() => ws.act({ type: 'work.delete', id: w.id }).then(() => undefined)}
+                            onConfirm={async () => {
+                              await ws.run(() => client.deletePortfolioItem({ id: w.id }));
+                            }}
                           />
                         )
                       }
@@ -196,10 +244,10 @@ export function PortfolioView() {
       ) : (
         <div className="card">
           <Empty
-            title={S.work.length ? 'Nothing here yet.' : 'Add your first piece of work.'}
+            title={all.length ? 'Nothing here yet.' : 'Add your first piece of work.'}
             sub="Link your best Instagram Reels, YouTube videos or photos. Feature 3 to start."
             action={
-              S.work.length ? undefined : (
+              all.length ? undefined : (
                 <button className="btn pri" type="button" onClick={() => ws.openModal(<WorkNewModal />)}>
                   Add work
                 </button>
@@ -216,13 +264,13 @@ export function PortfolioView() {
   );
 }
 
+/** Media kit: the server builds it from the profile and the kit's section switches (/me/media-kit/preview). */
 export function KitView() {
   const ws = useWs();
-  const { S, M } = ws;
-  const m = S.me;
-  const feat = S.work.filter((w) => w.feat);
-  const cs = useCaseStudies();
-  const showAudience = S.vis['Show audience figures'] && S.audience.rows.length > 0;
+  const settings = useApi(keys.of('getMediaKit'), () => client.getMediaKit({}));
+  const kit = useApi(keys.of('previewMediaKit'), () => client.previewMediaKit({}));
+  const s = settings.data;
+  const k = kit.data;
   return (
     <>
       <Head title="Media kit" desc="A one-page kit built from your profile. Update the profile and the kit follows." />
@@ -242,139 +290,153 @@ export function KitView() {
           <Icon name="share" size={15} />
           Share profile link
         </button>
-        <label className="sw" style={{ border: 0, padding: 0, gap: 8 }}>
-          <span className="sm">Show &quot;Made with Grovyn&quot;</span>
-          <input
-            type="checkbox"
-            aria-label="Show Made with Grovyn"
-            checked={m.madeWith}
-            onChange={(e) => ws.act({ type: 'profile.update', patch: { madeWith: e.target.checked } })}
-          />
-        </label>
-      </div>
-      <div className="kit" id="kit">
-        <div className="row btw">
-          <div>
-            <p className="xs mut" style={{ fontWeight: 700, letterSpacing: '.12em' }}>
-              MEDIA KIT
-            </p>
-            <h1>{m.display}</h1>
-            <p>
-              {m.category} · {m.city}, {m.state}
-            </p>
-            {m.founding && S.vis['Show Founding Creator badge'] ? <FoundingBadge show /> : null}
-          </div>
-          <div className="av" style={{ width: 68, height: 68, fontSize: '1.3rem' }}>
-            {m.initials}
-          </div>
-        </div>
-        {m.headline ? (
-          <p className="mt" style={{ fontSize: '1.05rem' }}>
-            <b>{m.headline}</b>
-          </p>
+        {s ? (
+          <label className="sw" style={{ border: 0, padding: 0, gap: 8 }}>
+            <span className="sm">Show &quot;Made with Grovyn&quot;</span>
+            <input
+              type="checkbox"
+              aria-label="Show Made with Grovyn"
+              checked={s.madeWithGrovyn}
+              onChange={(e) => {
+                const on = e.target.checked;
+                void ws
+                  .run(() => client.updateMediaKit({ body: { version: s.version, madeWithGrovyn: on } }))
+                  .catch(() => undefined);
+              }}
+            />
+          </label>
         ) : null}
-        {m.about ? (
-          <p>{m.about}</p>
-        ) : (
-          <p className="sm mut mt">Add a headline and about section in My profile and they appear here.</p>
-        )}
-        <div className="g2 mt">
-          <div>
-            <h4>Audience</h4>
-            {showAudience ? (
-              <>
-                <dl className="kv">
-                  {S.audience.rows.map((r) => (
-                    <KvRow key={r[0]} k={r[0]} v={r[1]} />
-                  ))}
-                </dl>
-                {/* Q19: legacy said "Not verified."; Q34: the kit now respects "Show audience figures". */}
-                <p className="xs mut mt">Self-reported on {fmtDayLong(S.audience.at)}. Not checked.</p>
-              </>
-            ) : (
-              <p className="sm mut">Not added yet.</p>
-            )}
+      </div>
+      {!k ? (
+        <p className="sm mut">{kit.isError ? 'We could not build your media kit. Try again.' : 'Loading…'}</p>
+      ) : (
+        <div className="kit" id="kit">
+          <div className="row btw">
+            <div>
+              <p className="xs mut" style={{ fontWeight: 700, letterSpacing: '.12em' }}>
+                MEDIA KIT
+              </p>
+              <h1>{k.profile.displayName}</h1>
+              <p>
+                {[
+                  k.profile.category?.label,
+                  [k.profile.location.city ?? k.profile.location.district?.name, k.profile.location.state?.name]
+                    .filter(Boolean)
+                    .join(', '),
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
+              </p>
+            </div>
           </div>
-          <div>
-            <h4>Services</h4>
-            {S.services.length ? (
-              <>
-                {S.services.map((s) => (
-                  <p className="sm" key={s.id}>
-                    <b>{s.n}</b>
-                    {m.showRates ? ' · from ' + inr(s.from) : ''}
-                    <br />
-                    <span className="xs mut">{s.d}</span>
-                  </p>
-                ))}
-                {m.showRates ? null : <p className="xs mut">Rates on request.</p>}
-              </>
-            ) : (
-              <p className="sm mut">Not added yet.</p>
-            )}
+          {k.profile.headline ? (
+            <p className="mt" style={{ fontSize: '1.05rem' }}>
+              <b>{k.profile.headline}</b>
+            </p>
+          ) : null}
+          {k.sections.about && k.profile.about ? (
+            <p style={{ whiteSpace: 'pre-line' }}>{k.profile.about}</p>
+          ) : k.sections.about ? (
+            <p className="sm mut mt">Add a few lines about you in My profile and they appear here.</p>
+          ) : null}
+          <div className="g2 mt">
+            {k.sections.audience ? (
+              <div>
+                <h4>Audience</h4>
+                {k.profile.audience ? (
+                  <>
+                    <dl className="kv">
+                      {k.profile.audience.rows.map((r) => (
+                        <KvRow key={r.label} k={r.label} v={r.value} />
+                      ))}
+                    </dl>
+                    <p className="xs mut mt">
+                      Self-reported on {fmtDayLong(day(k.profile.audience.asOf))}. Not checked.
+                    </p>
+                  </>
+                ) : (
+                  <p className="sm mut">Not added yet.</p>
+                )}
+              </div>
+            ) : null}
+            {k.sections.services ? (
+              <div>
+                <h4>Services</h4>
+                {k.profile.services.length ? (
+                  <>
+                    {k.profile.services.map((sv, i) => (
+                      <p className="sm" key={i}>
+                        <b>{sv.name}</b>
+                        {sv.description ? (
+                          <>
+                            <br />
+                            <span className="xs mut">{sv.description}</span>
+                          </>
+                        ) : null}
+                      </p>
+                    ))}
+                    <p className="xs mut">
+                      {k.profile.publicRateFromPaise
+                        ? 'Starting from ' + money(k.profile.publicRateFromPaise) + '.'
+                        : 'Rates on request.'}
+                    </p>
+                  </>
+                ) : (
+                  <p className="sm mut">Not added yet.</p>
+                )}
+              </div>
+            ) : null}
           </div>
-        </div>
-        {cs.length ? (
-          <>
-            <h4>Brand work</h4>
-            {cs.map((w) => {
-              const c = M.collab(w.collab)!;
-              return (
-                <p className="sm" key={w.id}>
-                  <b>{M.collabName(c)}</b> · {c.title}
-                  {c.report.length
-                    ? ' · ' +
-                      c.report.map((r) => num(r.v) + ' ' + r.m.toLowerCase()).join(', ') +
-                      ' (self-reported, ' +
-                      fmtDay(c.report[0]!.at) +
-                      ')'
-                    : ''}
+          {k.sections.brandWork && k.profile.pastCollaborations.length ? (
+            <>
+              <h4>Brand work</h4>
+              {k.profile.pastCollaborations.map((c, i) => (
+                <p className="sm" key={i}>
+                  <b>{c.brandName}</b> · {c.title}
                 </p>
-              );
-            })}
-          </>
-        ) : null}
-        {feat.length ? (
-          <>
-            <h4>Selected work</h4>
-            <table>
-              <thead>
-                <tr>
-                  <th>Piece</th>
-                  <th>Format</th>
-                  <th>Figures</th>
-                </tr>
-              </thead>
-              <tbody>
-                {feat.map((w) => (
-                  <tr key={w.id}>
-                    <td>{w.title}</td>
-                    <td>{w.kind}</td>
-                    <td>{w.views ? num(w.views) + ' views (' + fmtDayLong(w.rec) + ')' : 'n/a'}</td>
+              ))}
+            </>
+          ) : null}
+          {k.sections.selectedWork && k.profile.work.some((w) => w.isFeatured) ? (
+            <>
+              <h4>Selected work</h4>
+              <table>
+                <thead>
+                  <tr>
+                    <th>Piece</th>
+                    <th>Format</th>
+                    <th>Figures</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-            <p className="xs mut mt">All figures are self-reported by the creator on the dates shown.</p>
-          </>
-        ) : null}
-        <p className="mt">
-          <b>Profile and enquiries:</b> creator.grovyn.in/creators/{m.slug}
-        </p>
-        {m.madeWith ? (
-          <p className="xs mut" style={{ marginTop: 24, borderTop: '1px solid var(--ln)', paddingTop: 10 }}>
-            Made with Grovyn · creator.grovyn.in
+                </thead>
+                <tbody>
+                  {k.profile.work
+                    .filter((w) => w.isFeatured)
+                    .map((w) => (
+                      <tr key={w.id}>
+                        <td>{w.title}</td>
+                        <td>{{ REEL: 'Reel', YOUTUBE: 'YouTube', PHOTO: 'Photo', LINK: 'Link' }[w.kind]}</td>
+                        <td>
+                          {w.views
+                            ? num(w.views.count) + ' views (' + fmtDayLong(day(w.views.recordedOn)) + ')'
+                            : 'n/a'}
+                        </td>
+                      </tr>
+                    ))}
+                </tbody>
+              </table>
+              <p className="xs mut mt">All figures are self-reported by the creator on the dates shown.</p>
+            </>
+          ) : null}
+          <p className="mt">
+            <b>Profile and enquiries:</b> {k.profile.url.replace(/^https?:\/\//, '')}
           </p>
-        ) : null}
-      </div>
-    </>
-  );
-}
-function KvRow({ k, v }: { k: string; v: string }) {
-  return (
-    <>
-      <dt>{k}</dt>
-      <dd>{v}</dd>
+          {k.madeWithGrovyn ? (
+            <p className="xs mut" style={{ marginTop: 24, borderTop: '1px solid var(--ln)', paddingTop: 10 }}>
+              Made with Grovyn · creator.grovyn.in
+            </p>
+          ) : null}
+        </div>
+      )}
     </>
   );
 }
@@ -387,14 +449,9 @@ function LineChart({ data }: { data: number[] }) {
   const st = (w - 2 * p) / Math.max(1, data.length - 1);
   const pts = data.map((v, i) => [p + i * st, h - p - (v / mx) * (h - 2 * p)] as const);
   const pa = pts.map((q, i) => (i ? 'L' : 'M') + q[0].toFixed(1) + ' ' + q[1].toFixed(1)).join(' ');
-  const last = pts[pts.length - 1]!;
+  const last = pts[pts.length - 1] ?? ([p, h - p] as const);
   return (
-    <svg
-      className="chart"
-      viewBox={'0 0 ' + w + ' ' + h}
-      role="img"
-      aria-label="Profile views over the selected period"
-    >
+    <svg className="chart" viewBox={'0 0 ' + w + ' ' + h} role="img" aria-label="Profile views over the selected period">
       <path
         d={pa + ' L' + last[0].toFixed(1) + ' ' + (h - p) + ' L' + p + ' ' + (h - p) + ' Z'}
         fill="rgba(214,255,63,.5)"
@@ -404,38 +461,39 @@ function LineChart({ data }: { data: number[] }) {
   );
 }
 
+const REFERRER: Record<InsightsResponse['referrers'][number]['bucket'], string> = {
+  INSTAGRAM: 'Instagram',
+  WHATSAPP: 'WhatsApp',
+  YOUTUBE: 'YouTube',
+  SEARCH: 'Search engines',
+  GROVYN: 'Grovyn directory',
+  DIRECT: 'Direct or link',
+  OTHER: 'Other',
+};
+
 export function InsightsView() {
   const ws = useWs();
-  const { S, M, ui, now } = ws;
+  const { ui, now } = ws;
   const pd = ui.ap;
-  const ins = S.insights;
-  const views = ins.dailyViews.slice(-pd);
-  const total = sumBy(views, (v) => v);
-  const decided = S.deals.filter((d) => d.stage === 'Won' || d.stage === 'Lost');
-  const won = S.deals.filter((d) => d.stage === 'Won');
-  const winRate = decided.length ? Math.round((won.length / decided.length) * 100) : 0;
-  const avg = won.length ? sumBy(won, (d) => d.value) / won.length : 0;
-  const paidInvs = S.invoices.filter((i) => invoiceBalance(i) === 0 && i.pays.length);
-  const daysToPay = paidInvs.length
-    ? Math.round(
-        sumBy(paidInvs, (i) => (Math.max(...i.pays.map((q) => q.at.getTime())) - i.issued.getTime()) / 864e5) /
-          paidInvs.length
-      )
-    : null;
-  const months = Array.from({ length: 6 }, (_, k) => new Date(now.getFullYear(), now.getMonth() - 5 + k, 1));
-  const byMonth = months.map(
-    (mo) =>
-      [
-        mo.toLocaleDateString('en-IN', { month: 'short' }),
-        sumBy(S.invoices, (i) =>
-          sumBy(
-            i.pays.filter((q) => q.at.getMonth() === mo.getMonth() && q.at.getFullYear() === mo.getFullYear()),
-            (q) => q.a
-          )
-        ),
-      ] as const
+  const ins = useApi(keys.of('getInsights', String(pd)), () =>
+    client.getInsights({ query: { days: String(pd) as '7' | '30' | '90' } })
   );
-  const mx = Math.max(...byMonth.map((x) => x[1]), 1);
+  const pipeline = useApi(keys.of('getDealPipeline'), () => client.getDealPipeline({}));
+  const from = isoDate(new Date(now.getFullYear(), now.getMonth() - 5, 1));
+  const byMonth = useApi(keys.of('getMoneySummary', 'month', from), () =>
+    client.getMoneySummary({ query: { groupBy: 'month', from, to: isoDate(now) } })
+  );
+  const audience = useLatestAudience();
+  const t = ins.data?.totals;
+  const views = (ins.data?.series ?? []).map((s) => s.profileViews);
+  const refTotal = (ins.data?.referrers ?? []).reduce((a, r) => a + r.count, 0);
+  const stage = (s: string) => pipeline.data?.stages.find((x) => x.stage === s);
+  const won = stage('WON');
+  const lost = stage('LOST');
+  const decided = (won?.count ?? 0) + (lost?.count ?? 0);
+  const open = ['LEAD', 'PITCHED', 'TALKING', 'NEGOTIATING'].reduce((a, s) => a + (stage(s)?.valuePaise ?? 0), 0);
+  const months = byMonth.data?.groups ?? [];
+  const mx = Math.max(...months.map((g) => g.receivedPaise), 1);
   return (
     <>
       <Head
@@ -446,7 +504,7 @@ export function InsightsView() {
         <section className="card">
           <div className="row btw">
             <h2 style={{ margin: 0 }}>Your Grovyn profile</h2>
-            <Badge text={ins.sample ? 'Grovyn-tracked · sample numbers until launch' : 'Grovyn-tracked'} tone="dash" />
+            <Badge text="Grovyn-tracked" tone="dash" />
           </div>
           <div className="row mt">
             <Seg<'7' | '30' | '90'>
@@ -460,37 +518,37 @@ export function InsightsView() {
             />
           </div>
           <div className="kpis mt">
-            <Kpi label="Profile views" value={num(total)} sub={'Last ' + pd + ' days'} />
-            <Kpi label="Portfolio views" value={num(ins.portfolioViews[pd])} sub="Opens of your work" />
-            <Kpi label="Shares" value={num(ins.shares[pd])} sub="Copy, WhatsApp and more" />
-            <Kpi label="Enquiry button clicks" value={num(ins.enquiryClicks[pd])} sub="From your profile" />
+            <Kpi label="Profile views" value={t ? num(t.profileViews) : '…'} sub={'Last ' + pd + ' days'} />
+            <Kpi label="Portfolio views" value={t ? num(t.portfolioViews) : '…'} sub="Opens of your work" />
+            <Kpi label="Shares" value={t ? num(t.shares) : '…'} sub="Copy, WhatsApp and more" />
+            <Kpi label="Enquiry button clicks" value={t ? num(t.enquiryClicks) : '…'} sub="From your profile" />
           </div>
-          {total ? (
+          {t && t.profileViews ? (
             <div className="mt">
               <LineChart data={views} />
             </div>
           ) : (
             <p className="sm mut mt">No views yet. Share your profile link and this chart starts filling up.</p>
           )}
+          {ins.data?.trackingSince ? (
+            <p className="xs mut">Counting since {fmtDayLong(at(ins.data.trackingSince))}.</p>
+          ) : null}
         </section>
         <div className="g2">
           <section className="card">
             <h2>Where visitors came from</h2>
-            {total ? (
-              <>
-                {ins.referrers.map((s) => (
-                  <div className="hb" key={s[0]}>
-                    <span>{s[0]}</span>
-                    <div className="bar">
-                      <span style={{ width: s[1] + '%' }} />
-                    </div>
-                    <b className="sm" style={{ textAlign: 'right' }}>
-                      {s[1]}%
-                    </b>
+            {refTotal ? (
+              (ins.data?.referrers ?? []).map((r) => (
+                <div className="hb" key={r.bucket}>
+                  <span>{REFERRER[r.bucket]}</span>
+                  <div className="bar">
+                    <span style={{ width: (r.count / refTotal) * 100 + '%' }} />
                   </div>
-                ))}
-                {ins.sample ? <p className="xs mut">Sample split. Real sources appear after launch.</p> : null}
-              </>
+                  <b className="sm" style={{ textAlign: 'right' }}>
+                    {num(r.count)}
+                  </b>
+                </div>
+              ))
             ) : (
               <p className="sm mut">Appears once people visit your profile.</p>
             )}
@@ -501,39 +559,34 @@ export function InsightsView() {
               <Badge text="From your records" tone="ok" />
             </div>
             <dl className="kv mt">
-              <dt>Win rate</dt>
-              <dd>{decided.length ? winRate + '% (' + won.length + ' won of ' + decided.length + ')' : '–'}</dd>
-              <dt>Average deal</dt>
-              <dd>{won.length ? inr(avg) : '–'}</dd>
-              <dt>Days to get paid</dt>
-              <dd>{daysToPay == null ? '–' : daysToPay + ' days on average'}</dd>
+              <dt>Deals won</dt>
+              <dd>{decided ? (won?.count ?? 0) + ' won of ' + decided + ' decided' : '–'}</dd>
+              <dt>Value of won deals</dt>
+              <dd>{won?.count ? money(won.valuePaise) : '–'}</dd>
               <dt>Open pipeline</dt>
-              <dd>
-                {inr(
-                  sumBy(
-                    S.deals.filter((d) => (ACTIVE_STAGES as readonly Stage[]).includes(d.stage)),
-                    (d) => d.value
-                  )
-                )}
-              </dd>
+              <dd>{pipeline.data ? money(open) : '…'}</dd>
               <dt>Barter received</dt>
-              <dd>{inr(M.barterReceived())}</dd>
+              <dd>{byMonth.data ? money(byMonth.data.kpis.barterReceivedPaise) : '…'}</dd>
             </dl>
           </section>
         </div>
         <section className="card">
           <h2>Received by month</h2>
-          {byMonth.map((r) => (
-            <div className="hb" key={r[0]}>
-              <span>{r[0]}</span>
-              <div className="bar">
-                <span style={{ width: (r[1] / mx) * 100 + '%' }} />
+          {months.length ? (
+            months.map((g) => (
+              <div className="hb" key={g.key}>
+                <span>{g.label}</span>
+                <div className="bar">
+                  <span style={{ width: (g.receivedPaise / mx) * 100 + '%' }} />
+                </div>
+                <b className="sm" style={{ textAlign: 'right' }}>
+                  {money(g.receivedPaise)}
+                </b>
               </div>
-              <b className="sm" style={{ textAlign: 'right' }}>
-                {inr(r[1])}
-              </b>
-            </div>
-          ))}
+            ))
+          ) : (
+            <p className="sm mut">{byMonth.isPending ? 'Loading…' : 'No payments recorded in the last six months.'}</p>
+          )}
         </section>
         <div className="g2">
           <section className="card">
@@ -541,14 +594,14 @@ export function InsightsView() {
               <h2 style={{ margin: 0 }}>Audience</h2>
               <Badge text="Self-reported" tone="dash" />
             </div>
-            {S.audience.rows.length ? (
+            {audience.latest ? (
               <>
                 <dl className="kv mt">
-                  {S.audience.rows.map((r) => (
-                    <KvRow key={r[0]} k={r[0]} v={r[1]} />
+                  {audience.latest.rows.map((r) => (
+                    <KvRow key={r.label} k={r.label} v={r.value} />
                   ))}
                 </dl>
-                <p className="xs mut mt">Recorded {fmtDayLong(S.audience.at)}.</p>
+                <p className="xs mut mt">Recorded {fmtDayLong(day(audience.latest.asOf))}.</p>
               </>
             ) : (
               <p className="sm mut mt">Not added yet.</p>
@@ -582,14 +635,23 @@ export function InsightsView() {
 
 export function NotificationsView() {
   const ws = useWs();
-  const { S, ui, now } = ws;
-  const list = S.notif.filter((n) => ui.nf === 'All' || !n.read);
+  const navigate = useNavigate();
+  const { ui, now } = ws;
+  const filter = ui.nf === 'Unread' ? 'unread' : 'all';
+  const q = useApi(keys.of('listNotifications', filter), () =>
+    client.listNotifications({ query: { filter, limit: 100 } })
+  );
+  const list = q.data?.items ?? [];
   return (
     <>
       <Head
         title="Notifications"
         actions={
-          <button className="btn sm" type="button" onClick={() => ws.act({ type: 'notification.readAll' })}>
+          <button
+            className="btn sm"
+            type="button"
+            onClick={() => void ws.run(() => client.markAllNotificationsRead({})).catch(() => undefined)}
+          >
             Mark all as read
           </button>
         }
@@ -605,23 +667,25 @@ export function NotificationsView() {
         />
       </div>
       <section className="card">
-        {list.length ? (
+        {q.isPending ? (
+          <p className="sm mut">Loading…</p>
+        ) : list.length ? (
           <ul className="list">
             {list.map((n) => (
               <li
                 key={n.id}
                 style={{ cursor: 'pointer' }}
                 onClick={async () => {
-                  await ws.act({ type: 'notification.read', id: n.id });
-                  ws.go(n.to);
+                  if (!n.read) await ws.run(() => client.markNotificationRead({ id: n.id })).catch(() => undefined);
+                  if (n.link) navigate(n.link);
                 }}
               >
                 {n.read ? <Badge text="Read" tone="dash" /> : <Badge text="New" tone="lm" />}
                 <div className="grow">
-                  <b className="sm">{n.t}</b>
-                  <div className="xs mut">{n.b}</div>
+                  <b className="sm">{n.title}</b>
+                  <div className="xs mut">{[n.typeLabel, n.body].filter(Boolean).join(' · ')}</div>
                 </div>
-                <span className="xs mut">{relDay(n.at, now)}</span>
+                <span className="xs mut">{relDay(at(n.createdAt), now)}</span>
               </li>
             ))}
           </ul>

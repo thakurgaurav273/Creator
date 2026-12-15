@@ -1,52 +1,84 @@
+// Today (legacy vToday, WS L683–760) on GET /me/today: the server groups the tasks, counts what needs the creator
+// and computes the money strip and network numbers. This view only lays them out.
 import type { CSSProperties } from 'react';
 import { Link } from 'react-router';
-import { dayDiff, inr, num, relDay, type TaskAction, type TodayTask } from '@grovyn/contracts';
+import type { SetupChecklist, Task, TodayResponse } from '@grovyn/api-client';
+import { num, relDay } from '@grovyn/contracts';
 import { Icon } from '@grovyn/ui';
+import { client, errorMessage, keys, newKey, useApi } from '../../api';
 import { useWs } from '../context';
 import { Badge, Empty, FoundingBadge, Seg } from '../ui';
 import { LogEnquiryModal, SetupCallModal, ShareModal, TaskNewModal } from '../modals/common';
 import { EnquiryDeclineModal } from '../modals/deals';
 import { InvoiceNewModal, PaymentModal, ReminderModal } from '../modals/money';
 import { PlanModal } from '../modals/planner';
+import { day, money } from '../data/server';
+
+const RANGE = { focus: 'today', week: 'week', all: 'all' } as const;
+const BUCKET: Record<TodayResponse['groups'][number]['bucket'], [string, string]> = {
+  OVERDUE: ['Overdue', 'bd'],
+  TODAY: ['Today', 'wn'],
+  NEW_FOR_YOU: ['New for you', 'if'],
+  NEXT_7_DAYS: ['Next 7 days', ''],
+  LATER: ['Later', ''],
+  WAITING: ['Waiting on brands', ''],
+  NO_DATE: ['No date', ''],
+};
+const KIND: Record<Task['kind'], [string, string]> = {
+  MANUAL: ['Task', ''],
+  ENQUIRY: ['Brand enquiry', 'lm'],
+  FOLLOW_UP: ['Follow-up', ''],
+  DELIVERABLE: ['Deliverable', ''],
+  REVISION: ['Revision', 'wn'],
+  PUBLISH: ['Publish', ''],
+  WAITING: ['Waiting', ''],
+  RIGHTS_ENDING: ['Usage rights', 'wn'],
+  EXCLUSIVITY_ENDING: ['Exclusivity', 'wn'],
+  CONTENT: ['Content', ''],
+  INVOICE: ['Invoice', 'wn'],
+  PAYMENT: ['Payment', 'wn'],
+  REMINDER: ['Reminder', ''],
+  CONNECTION: ['Connection', 'if'],
+  COLLAB_REQUEST: ['Collab request', 'if'],
+};
+const NETWORK_KINDS: Task['kind'][] = ['ENQUIRY', 'CONNECTION', 'COLLAB_REQUEST'];
+
+export function useSetupChecklist() {
+  return useApi(keys.of('getSetupChecklist'), () => client.getSetupChecklist({}));
+}
 
 export function TodayView() {
   const ws = useWs();
-  const { S, M, now, ui } = ws;
+  const { now, ui } = ws;
+  const today = useApi(keys.of('getToday', ui.tf), () => client.getToday({ query: { range: RANGE[ui.tf] } }));
+  const insights = useApi(keys.of('getInsights', '30'), () => client.getInsights({ query: { days: '30' } }));
+  const t = today.data;
   const h = now.getHours();
   const greet = h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
-  const dayOne = M.isDayOne();
-  const t = M.allTasks();
-  const isNet = M.isNetworkTask;
-  const by = (a: TodayTask, b: TodayTask) => a.due!.getTime() - b.due!.getTime();
-  const od = t.filter((x) => x.due && dayDiff(x.due, now) < 0 && !isNet(x)).sort(by);
-  const net = t.filter(isNet);
-  const td = t.filter((x) => x.due && dayDiff(x.due, now) === 0 && !isNet(x));
-  const wk = t.filter((x) => x.due && dayDiff(x.due, now) > 0 && dayDiff(x.due, now) <= 7 && !isNet(x)).sort(by);
-  const later = t.filter((x) => x.due && dayDiff(x.due, now) > 7 && !isNet(x)).sort(by);
-  const wait = t.filter((x) => !x.due);
-  const f = ui.tf;
-  const groups: [string, TodayTask[], string][] = [
-    ['Overdue', od, 'bd'],
-    ['Today', td, 'wn'],
-    ['New for you', net, 'if'],
-  ];
-  if (f !== 'focus') groups.push(['Next 7 days', wk, '']);
-  if (f === 'all') groups.push(['Later', later, '']);
-  groups.push(['Waiting on brands', wait, '']);
-  const cnt = od.length + td.length + net.length;
-  const st = M.strength();
-  const views30 = S.insights.dailyViews.slice(-30).reduce((a, v) => a + v, 0);
-  const m = M.moneyNow();
-  const activeC = S.collabs.filter((c) => ['Not started', 'In production', 'Waiting on brand'].includes(c.status));
-  const nonEmpty = groups.filter((g) => g[1].length);
+  if (today.isPending) return <p className="sm mut">Loading…</p>;
+  if (!t)
+    return (
+      <Empty
+        title="We couldn't load Today."
+        sub={errorMessage(today.error)}
+        action={
+          <button className="btn" type="button" onClick={() => void today.refetch()}>
+            Try again
+          </button>
+        }
+      />
+    );
+  const cnt = t.needsYouToday;
+  const nonEmpty = t.groups.filter((g) => g.items.length);
+  const ins = insights.data?.totals;
+  const firstName = t.displayName.split(' ')[0];
 
   const hello = (
     <section className="card hello">
       <div className="row btw">
         <div>
           <p className="sm" style={{ fontWeight: 700, margin: 0 }}>
-            {greet}, {S.me.name.split(' ')[0]} ·{' '}
-            {now.toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' })}
+            {greet}, {firstName} · {now.toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' })}
           </p>
           <h2>{cnt ? cnt + ' thing' + (cnt > 1 ? 's' : '') + ' need you today.' : 'Nothing urgent today.'}</h2>
           <span className="motto">Dikho. Judo. Kamao.</span>
@@ -63,31 +95,32 @@ export function TodayView() {
       </div>
     </section>
   );
-  const moneyStrip = M.hasMoney() ? (
+  const m = t.money;
+  const moneyStrip = m ? (
     <div className="money" aria-label="Money summary">
       <Link to="/app/money">
         <span>Received this month</span>
-        <b>{inr(m.received)}</b>
+        <b>{money(m.receivedThisMonthPaise)}</b>
       </Link>
       <Link to="/app/money">
         <span>Outstanding</span>
-        <b>{inr(m.outstanding)}</b>
+        <b>{money(m.outstandingPaise)}</b>
       </Link>
       <Link to="/app/money">
         <span>Overdue</span>
-        <b style={{ color: m.overdue ? 'var(--bd)' : 'inherit' }}>{inr(m.overdue)}</b>
+        <b style={{ color: m.overduePaise ? 'var(--bd)' : 'inherit' }}>{money(m.overduePaise)}</b>
       </Link>
       <Link to="/app/collabs">
         <span>Won, not yet invoiced</span>
-        <b>{inr(m.expected)}</b>
+        <b>{money(m.wonNotInvoicedPaise)}</b>
       </Link>
     </div>
   ) : null;
 
   return (
     <div className="stack">
-      {dayOne ? (
-        <WelcomeCard />
+      {t.isDayOne ? (
+        <WelcomeCard strength={t.profileStrengthPercent} />
       ) : (
         <>
           {hello}
@@ -99,7 +132,7 @@ export function TodayView() {
           <div className="row btw">
             <h2 style={{ margin: 0 }}>What needs you</h2>
             <Seg
-              value={f}
+              value={ui.tf}
               options={[
                 ['focus', 'Today'],
                 ['week', 'This week'],
@@ -109,17 +142,19 @@ export function TodayView() {
             />
           </div>
           {nonEmpty.length ? (
-            nonEmpty.map((g) => <TaskGroup key={g[0]} title={g[0]} tone={g[2]} tasks={g[1]} />)
+            nonEmpty.map((g) => (
+              <TaskGroup key={g.bucket} title={BUCKET[g.bucket][0]} tone={BUCKET[g.bucket][1]} tasks={g.items} />
+            ))
           ) : (
             <Empty
-              title={dayOne ? 'Your list is empty for now.' : 'You are all caught up.'}
+              title={t.isDayOne ? 'Your list is empty for now.' : 'You are all caught up.'}
               sub={
-                dayOne
+                t.isDayOne
                   ? 'When a brand messages you, a deadline comes up or a payment is due, it shows here automatically.'
                   : 'Follow-ups, deadlines, payments, enquiries and requests appear here automatically.'
               }
               action={
-                dayOne ? (
+                t.isDayOne ? (
                   <button className="btn" type="button" onClick={() => ws.openModal(<TaskNewModal />)}>
                     Add your first task
                   </button>
@@ -129,34 +164,33 @@ export function TodayView() {
           )}
         </section>
         <div className="stack">
-          {dayOne ? null : <SetupCard />}
+          {t.isDayOne ? null : <SetupCard />}
           <section className="card">
             <div className="row btw">
               <h2 style={{ margin: 0 }}>Your public profile</h2>
-              <Badge text="Public" tone="ok" />
+              {ws.profile.status === 'PUBLISHED' ? (
+                <Badge text="Public" tone="ok" />
+              ) : (
+                <Badge text="Not public" tone="dash" />
+              )}
             </div>
             <div className="row mt">
               <div className="grow">
                 <div className="bar">
-                  <span style={{ width: st.p + '%' }} />
+                  <span style={{ width: t.profileStrengthPercent + '%' }} />
                 </div>
               </div>
-              <b className="sm">{st.p}% complete</b>
+              <b className="sm">{t.profileStrengthPercent}% complete</b>
             </div>
-            {views30 ? (
-              <>
-                <dl className="kv mt">
-                  <dt>Views, 30 days</dt>
-                  <dd>{num(views30)}</dd>
-                  <dt>Portfolio views</dt>
-                  <dd>{num(S.insights.portfolioViews[30])}</dd>
-                  <dt>Shares</dt>
-                  <dd>{num(S.insights.shares[30])}</dd>
-                </dl>
-                {S.insights.sample ? (
-                  <p className="xs mut mt">Sample numbers. Grovyn counts real profile views and shares after launch.</p>
-                ) : null}
-              </>
+            {ins && (ins.profileViews || ins.portfolioViews || ins.shares) ? (
+              <dl className="kv mt">
+                <dt>Views, 30 days</dt>
+                <dd>{num(ins.profileViews)}</dd>
+                <dt>Portfolio views</dt>
+                <dd>{num(ins.portfolioViews)}</dd>
+                <dt>Shares</dt>
+                <dd>{num(ins.shares)}</dd>
+              </dl>
             ) : (
               <p className="sm mut mt">No views yet. Share your link and your first visitors will show up here.</p>
             )}
@@ -175,14 +209,14 @@ export function TodayView() {
           </section>
           <section className="card">
             <h2>Your network</h2>
-            {S.conn.connected.length || S.conn.incoming.length || S.conn.saved.length ? (
+            {t.network.connections || t.network.requestsToAnswer || t.network.saved ? (
               <dl className="kv">
                 <dt>Connections</dt>
-                <dd>{S.conn.connected.length}</dd>
+                <dd>{t.network.connections}</dd>
                 <dt>Requests to answer</dt>
-                <dd>{S.conn.incoming.length + M.pendingCollabIn()}</dd>
+                <dd>{t.network.requestsToAnswer}</dd>
                 <dt>Saved creators</dt>
-                <dd>{S.conn.saved.length}</dd>
+                <dd>{t.network.saved}</dd>
               </dl>
             ) : (
               <p className="sm mut">Find photographers, editors and creators near you to work with.</p>
@@ -196,7 +230,7 @@ export function TodayView() {
               </Link>
             </div>
           </section>
-          {activeC.length ? (
+          {t.activeCollaborations.length ? (
             <section className="card">
               <div className="row btw">
                 <h2 style={{ margin: 0 }}>Active collaborations</h2>
@@ -205,24 +239,20 @@ export function TodayView() {
                 </Link>
               </div>
               <ul className="list mt">
-                {activeC.map((c) => {
-                  const done = c.dels.filter((x) => ['Approved', 'Published'].includes(x.st)).length;
-                  return (
-                    <li
-                      key={c.id}
-                      style={{ cursor: 'pointer' }}
-                      onClick={() => ws.openDrawer({ kind: 'collab', id: c.id }, 'overview')}
-                    >
-                      <div className="grow">
-                        <b className="sm">{c.title}</b>
-                        <div className="xs mut">
-                          {M.collabName(c)} · {done} of {c.dels.length} approved
-                        </div>
+                {t.activeCollaborations.map((c) => (
+                  <li
+                    key={c.id}
+                    style={{ cursor: 'pointer' }}
+                    onClick={() => ws.openDrawer({ kind: 'collab', id: c.id }, 'overview')}
+                  >
+                    <div className="grow">
+                      <b className="sm">{c.title}</b>
+                      <div className="xs mut">
+                        {c.with} · {c.approved} of {c.total} approved
                       </div>
-                      <Badge text={c.status} tone={c.status === 'Waiting on brand' ? 'wn' : ''} />
-                    </li>
-                  );
-                })}
+                    </div>
+                  </li>
+                ))}
               </ul>
             </section>
           ) : null}
@@ -232,198 +262,254 @@ export function TodayView() {
   );
 }
 
-function TaskGroup({ title, tone, tasks }: { title: string; tone: string; tasks: TodayTask[] }) {
+function TaskGroup({ title, tone, tasks }: { title: string; tone: string; tasks: Task[] }) {
   return (
     <>
       <div className="grp">
         {title} <Badge text={String(tasks.length)} tone={tone} />
       </div>
-      {tasks.map((x, i) => (
-        <TaskRow key={x.k + i + x.title} x={x} />
+      {tasks.map((x) => (
+        <TaskRow key={x.id} x={x} />
       ))}
     </>
   );
 }
 
-function TaskRow({ x }: { x: TodayTask }) {
+function TaskRow({ x }: { x: Task }) {
   const ws = useWs();
-  const { M, now } = ws;
-  const isNet = M.isNetworkTask(x);
-  const tone =
-    x.due && dayDiff(x.due, now) < 0 && !isNet ? 'bd' : x.due && dayDiff(x.due, now) === 0 && !isNet ? 'wn' : '';
-  const when = isNet ? 'New' : x.due ? relDay(x.due, now) : 'Waiting';
+  const isNet = NETWORK_KINDS.includes(x.kind);
+  const due = day(x.dueOn);
+  const dd = due ? Math.round((due.getTime() - new Date(ws.now.toDateString() + ' 09:00').getTime()) / 864e5) : null;
+  const tone = !isNet && dd !== null ? (dd < 0 ? 'bd' : dd === 0 ? 'wn' : '') : '';
+  const when = isNet ? 'New' : due ? relDay(due, ws.now) : 'Waiting';
   return (
     <div className="task">
-      {x.manual ? (
+      {x.kind === 'MANUAL' ? (
         <input
           type="checkbox"
           aria-label={'Mark done: ' + x.title}
           onChange={async () => {
-            await ws.act({ type: 'task.complete', id: x.manual! });
+            await ws.run(() => client.completeTask({ id: x.id })).catch(() => undefined);
             ws.toast('Done.');
           }}
         />
       ) : null}
       <span className={'when ' + tone}>{when}</span>
       <div className="grow">
-        <Badge text={x.k} tone={x.tone} /> <b className="sm">{x.title}</b>
-        <div className="xs mut">{x.sub}</div>
+        <Badge text={KIND[x.kind][0]} tone={KIND[x.kind][1]} /> <b className="sm">{x.title}</b>
+        {x.sub ? <div className="xs mut">{x.sub}</div> : null}
       </div>
       <div className="row">
-        {x.actions.map((a, i) => (
-          <TaskActionButton key={i} a={a} />
-        ))}
+        <TaskActions x={x} />
       </div>
     </div>
   );
 }
 
-function TaskActionButton({ a }: { a: TaskAction }) {
+/** The buttons for one task, chosen from its kind and source (WS L700–720). */
+function TaskActions({ x }: { x: Task }) {
   const ws = useWs();
-  switch (a.kind) {
-    case 'enq-accept':
+  const settings = useApi(keys.of('getSettings'), () => client.getSettings({}), { enabled: x.kind === 'FOLLOW_UP' });
+  const src = x.source;
+  const quiet = (p: Promise<unknown>) => p.catch(() => undefined);
+  if (!src) return null;
+  switch (x.kind) {
+    case 'ENQUIRY':
       return (
-        <button
-          className="btn sm acc"
-          type="button"
-          onClick={async () => {
-            const r = await ws.act({ type: 'enquiry.accept', id: a.id });
-            ws.toast('Accepted. ' + (r.brandName ?? '') + "'s contact details are now in Brands. Reply today.");
-          }}
-        >
-          Accept
-        </button>
+        <>
+          <button
+            className="btn sm acc"
+            type="button"
+            onClick={() =>
+              quiet(
+                ws
+                  .run(() => client.acceptEnquiry({ id: src.id, idempotencyKey: newKey() }))
+                  .then((r) =>
+                    ws.toast('Accepted. ' + r.deal.brand.name + "'s contact details are now in Brands. Reply today.")
+                  )
+              )
+            }
+          >
+            Accept
+          </button>
+          <button
+            className="btn sm gh"
+            type="button"
+            onClick={() => ws.openModal(<EnquiryDeclineModal id={src.id} />)}
+          >
+            Decline
+          </button>
+        </>
       );
-    case 'enq-decline':
+    case 'FOLLOW_UP': {
+      const days = settings.data?.followUpDays;
       return (
-        <button className="btn sm gh" type="button" onClick={() => ws.openModal(<EnquiryDeclineModal id={a.id} />)}>
-          Decline
-        </button>
+        <>
+          <button
+            className="btn sm"
+            type="button"
+            disabled={!days}
+            onClick={() =>
+              quiet(
+                ws
+                  .run(async () => {
+                    const d = await client.getDeal({ id: src.id });
+                    return client.dealFollowUpDone({ id: src.id, body: { version: d.version } });
+                  })
+                  .then(() => ws.toast('Logged. Next reminder in ' + days + ' days.'))
+              )
+            }
+          >
+            Done, remind me in {days ?? '…'} days
+          </button>
+          <button className="btn sm gh" type="button" onClick={() => ws.openDrawer({ kind: 'deal', id: src.id })}>
+            Open
+          </button>
+        </>
       );
-    case 'log-fu':
+    }
+    case 'CONTENT':
       return (
-        <button
-          className="btn sm"
-          type="button"
-          onClick={async () => {
-            await ws.act({ type: 'deal.followUpDone', id: a.id });
-            ws.toast('Logged. Next reminder in ' + ws.S.set.followDays + ' days.');
-          }}
-        >
-          Done, remind me in {a.days} days
-        </button>
-      );
-    case 'deal':
-      return (
-        <button className="btn sm gh" type="button" onClick={() => ws.openDrawer({ kind: 'deal', id: a.id })}>
+        <button className="btn sm gh" type="button" onClick={() => ws.openModal(<PlanModal id={src.id} />)}>
           Open
         </button>
       );
-    case 'collab':
+    case 'INVOICE':
+    case 'PAYMENT':
+      if (src.type === 'INVOICE')
+        return (
+          <>
+            <button className="btn sm" type="button" onClick={() => ws.openModal(<PaymentModal id={src.id} />)}>
+              Record payment
+            </button>
+            <button className="btn sm gh" type="button" onClick={() => ws.openModal(<ReminderModal id={src.id} />)}>
+              Reminder
+            </button>
+          </>
+        );
+      if (x.collaborationId)
+        return (
+          <button
+            className="btn sm"
+            type="button"
+            onClick={() => ws.openModal(<InvoiceNewModal collabId={x.collaborationId} />)}
+          >
+            Create invoice
+          </button>
+        );
+      return null;
+    case 'CONNECTION':
       return (
-        <button className="btn sm gh" type="button" onClick={() => ws.openDrawer({ kind: 'collab', id: a.id }, a.tab)}>
-          {a.tab === 'terms' ? 'Review' : 'Open'}
-        </button>
+        <>
+          <button
+            className="btn sm"
+            type="button"
+            onClick={() =>
+              quiet(
+                ws
+                  .run(() => client.acceptConnectionRequest({ id: src.id }))
+                  .then(() => ws.toast('Connected.'))
+              )
+            }
+          >
+            Accept
+          </button>
+          <button
+            className="btn sm gh"
+            type="button"
+            onClick={() =>
+              quiet(
+                ws
+                  .run(() => client.declineConnectionRequest({ id: src.id }))
+                  .then(() => ws.toast('Declined. They are not told.'))
+              )
+            }
+          >
+            Decline
+          </button>
+        </>
       );
-    case 'inv-new':
+    case 'COLLAB_REQUEST':
       return (
-        <button className="btn sm" type="button" onClick={() => ws.openModal(<InvoiceNewModal collabId={a.collab} />)}>
-          Create invoice
-        </button>
-      );
-    case 'plan':
-      return (
-        <button className="btn sm gh" type="button" onClick={() => ws.openModal(<PlanModal id={a.id} />)}>
-          Open
-        </button>
-      );
-    case 'inv-pay':
-      return (
-        <button className="btn sm" type="button" onClick={() => ws.openModal(<PaymentModal id={a.id} />)}>
-          Record payment
-        </button>
-      );
-    case 'inv-rem':
-      return (
-        <button className="btn sm gh" type="button" onClick={() => ws.openModal(<ReminderModal id={a.id} />)}>
-          Reminder
-        </button>
-      );
-    case 'conn-accept':
-      return (
-        <button
-          className="btn sm"
-          type="button"
-          onClick={async () => {
-            const r = await ws.act({ type: 'connection.accept', id: a.id });
-            ws.toast('Connected with ' + (r.personName ?? '') + '.');
-          }}
-        >
-          Accept
-        </button>
-      );
-    case 'conn-decline':
-      return (
-        <button
-          className="btn sm gh"
-          type="button"
-          onClick={async () => {
-            await ws.act({ type: 'connection.decline', id: a.id });
-            ws.toast('Declined. They are not told.');
-          }}
-        >
-          Decline
-        </button>
-      );
-    case 'go':
-      return (
-        <button className="btn sm" type="button" onClick={() => ws.go(a.route)}>
+        <button className="btn sm" type="button" onClick={() => ws.go('requests')}>
           Respond
         </button>
       );
+    default:
+      if (x.collaborationId) {
+        const terms = x.kind === 'RIGHTS_ENDING' || x.kind === 'EXCLUSIVITY_ENDING';
+        return (
+          <button
+            className="btn sm gh"
+            type="button"
+            onClick={() => ws.openDrawer({ kind: 'collab', id: x.collaborationId! }, terms ? 'terms' : 'dels')}
+          >
+            {terms ? 'Review' : 'Open'}
+          </button>
+        );
+      }
+      if (src.type === 'DEAL')
+        return (
+          <button className="btn sm gh" type="button" onClick={() => ws.openDrawer({ kind: 'deal', id: src.id })}>
+            Open
+          </button>
+        );
+      return null;
   }
 }
 
+/** Where each setup step takes the creator, and its button. */
+const SETUP_GO: Record<SetupChecklist['items'][number]['key'], [string, string]> = {
+  PROFILE_COMPLETE: ['profile', 'Finish profile'],
+  FEATURE_THREE: ['portfolio', 'Add work'],
+  SHARE_LINK: ['share', 'Share'],
+  FIRST_BRAND_OR_DEAL: ['log-enquiry', 'Log one'],
+  SETUP_CALL: ['setup-call', 'Book'],
+};
+
 function SetupCard() {
   const ws = useWs();
-  const { S, M } = ws;
-  if (S.setup.hidden) return null;
-  const items = M.setupItems();
-  const done = items.filter((x) => x[1]).length;
+  const r = useSetupChecklist();
+  const s = r.data;
+  if (!s || s.hidden) return null;
   return (
     <section className="card setup">
       <div className="row btw">
         <h2 style={{ margin: 0 }}>Your founding setup</h2>
-        <FoundingBadge show={S.me.founding} />
+        <FoundingBadge show={!!ws.profile.foundingBadgeAt} />
       </div>
       <div className="row mt">
         <div className="grow">
           <div className="bar">
-            <span style={{ width: (done / items.length) * 100 + '%' }} />
+            <span style={{ width: (s.total ? (s.doneCount / s.total) * 100 : 0) + '%' }} />
           </div>
         </div>
         <b className="sm">
-          {done} of {items.length}
+          {s.doneCount} of {s.total}
         </b>
       </div>
       <div className="mt">
-        {items.map((x) => (
-          <div className="item" key={x[0]}>
-            <span className={'tick' + (x[1] ? ' on' : '')} aria-hidden="true">
-              {x[1] ? '✓' : ''}
+        {s.items.map((x) => (
+          <div className="item" key={x.key}>
+            <span className={'tick' + (x.done ? ' on' : '')} aria-hidden="true">
+              {x.done ? '✓' : ''}
             </span>
-            <span className={'grow' + (x[1] ? ' mut' : '')}>
-              {x[0]}
-              {x[1] ? <span className="sr-only"> (done)</span> : null}
+            <span className={'grow' + (x.done ? ' mut' : '')}>
+              {x.label}
+              {x.done ? <span className="sr-only"> (done)</span> : null}
             </span>
-            {x[1] ? null : <SetupGo target={x[2]} label={x[3]} />}
+            {x.done ? null : <SetupGo target={SETUP_GO[x.key][0]} label={SETUP_GO[x.key][1]} />}
           </div>
         ))}
       </div>
-      {done === items.length ? (
+      {s.allDone ? (
         <div className="row mt">
           <span className="sm grow">All done. You&apos;re ready to get discovered.</span>
-          <button className="btn sm gh" type="button" onClick={() => ws.act({ type: 'setup.hide' })}>
+          <button
+            className="btn sm gh"
+            type="button"
+            onClick={() => void ws.run(() => client.hideSetupChecklist({})).catch(() => undefined)}
+          >
             Hide
           </button>
         </div>
@@ -454,6 +540,7 @@ function SetupGo({
       onClick={() => {
         if (target === 'share') ws.openModal(<ShareModal />);
         else if (target === 'setup-call') ws.openModal(<SetupCallModal />);
+        else if (target === 'log-enquiry') ws.openModal(<LogEnquiryModal />);
         else ws.go(target);
       }}
     >
@@ -462,29 +549,29 @@ function SetupGo({
   );
 }
 
-function WelcomeCard() {
+function WelcomeCard({ strength }: { strength: number }) {
   const ws = useWs();
-  const { S, M } = ws;
-  const st = M.strength();
+  const setup = useSetupChecklist().data;
+  const done = (k: SetupChecklist['items'][number]['key']) => !!setup?.items.find((i) => i.key === k)?.done;
   const steps: [string, string, boolean, string, string][] = [
     [
       'Build your profile',
       'Add a headline, a few lines about you and what you offer. Brands decide in seconds.',
-      st.p >= 60,
+      strength >= 60,
       'profile',
       'Build my profile',
     ],
     [
       'Add your best work',
       'Link 3 Reels, videos or photos you are proud of. Quality beats quantity.',
-      S.work.filter((w) => w.feat).length >= 3,
+      done('FEATURE_THREE'),
       'portfolio',
       'Add my work',
     ],
     [
       'Share your link',
       'Put it in your Instagram bio and send it on WhatsApp so brands can find you.',
-      S.setup.shared,
+      done('SHARE_LINK'),
       'share',
       'Share my link',
     ],
@@ -501,7 +588,7 @@ function WelcomeCard() {
             Three steps to start. The rest of your workspace fills up as you work.
           </p>
         </div>
-        <FoundingBadge show={S.me.founding} />
+        <FoundingBadge show={!!ws.profile.foundingBadgeAt} />
       </div>
       <div className="wsteps">
         {steps.map((s, i) => (

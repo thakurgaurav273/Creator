@@ -1,31 +1,57 @@
-import {
-  brandEditSchema,
-  CONTACT_CHANNELS,
-  contactSchema,
-  fmtDay,
-  inr,
-  invoiceBalance,
-  invoicePaid,
-  RELATIONSHIPS,
-  SOURCES,
-  sumBy,
-  type Id,
-} from '@grovyn/contracts';
+// Brand drawer (legacy openBrand, WS L1262–1320) on /me/brands/{id}, its summary, contacts, deals and
+// collaborations. "Paid you" and "Outstanding" are the server's numbers (GET /me/brands/{id}/summary).
+import type { Brand } from '@grovyn/api-client';
+import { brandEditSchema, CONTACT_CHANNELS, contactSchema, fmtDay, RELATIONSHIPS } from '@grovyn/contracts';
+import { client, keys, useApi } from '../../api';
 import { useWs } from '../context';
 import { useLegacyForm } from '../Modal';
 import { Badge, DrawerHead, Options } from '../ui';
 import { DealNewModal } from '../modals/deals';
+import {
+  ACTIVITY,
+  COLLAB_STATUS,
+  CONTACT_CHANNEL,
+  CREATOR_SOURCE_LABELS,
+  RELATIONSHIP,
+  SOURCE,
+  STAGE,
+} from '../data/labels';
+import { allPages, at, money, orNull } from '../data/server';
 
-export function BrandDrawer({ id }: { id: Id }) {
+export function BrandDrawer({ id }: { id: string }) {
   const ws = useWs();
-  const { S, M } = ws;
-  const b = M.brand(id);
-  if (!b) return null;
-  const deals = S.deals.filter((d) => d.b === b.id);
-  const cs = S.collabs.filter((c) => c.b === b.id);
-  const invs = S.invoices.filter((i) => i.b === b.id);
-  const logs = S.logs.filter((l) => l.b === b.id).sort((x, y) => y.at.getTime() - x.at.getTime());
-  const outstanding = sumBy(invs, invoiceBalance);
+  const q = useApi(keys.of('getBrand', id), () => client.getBrand({ id }));
+  const sum = useApi(keys.of('getBrandSummary', id), () => client.getBrandSummary({ id }));
+  const contacts = useApi(keys.of('listBrandContacts', id), () => client.listBrandContacts({ id }));
+  const deals = useApi(keys.of('listDeals', 'brand', id), () =>
+    allPages((cursor) =>
+      client.listDeals({ query: { filter: 'all', brandId: id, limit: 100, ...(cursor ? { cursor } : {}) } })
+    )
+  );
+  const collabs = useApi(keys.of('listCollaborations', 'brand', id), () =>
+    allPages((cursor) =>
+      client.listCollaborations({ query: { filter: 'all', brandId: id, limit: 100, ...(cursor ? { cursor } : {}) } })
+    )
+  );
+  const dealIds = (deals.data ?? []).map((d) => d.id);
+  const history = useApi(
+    keys.of('listDealActivities', 'brand', id, dealIds),
+    async () => {
+      const lists = await Promise.all(dealIds.map((d) => client.listDealActivities({ id: d })));
+      return lists
+        .flatMap((l) => l.items)
+        .filter((a) => a.body)
+        .sort((x, y) => y.at.localeCompare(x.at))
+        .slice(0, 30);
+    },
+    { enabled: !!deals.data }
+  );
+  const b = q.data;
+  if (!b)
+    return (
+      <DrawerHead kicker="BRAND" title={q.isError ? 'This brand is not available.' : 'Loading…'} onClose={ws.closeDrawer} />
+    );
+  const s = sum.data;
   return (
     <>
       <DrawerHead
@@ -39,21 +65,24 @@ export function BrandDrawer({ id }: { id: Id }) {
         }
         onClose={ws.closeDrawer}
       />
-      <div className="row mt">
-        <Badge text={'Paid you ' + inr(sumBy(invs, invoicePaid))} tone="ok" />
-        <Badge text={'Outstanding ' + inr(outstanding)} tone={outstanding ? 'wn' : ''} />
-      </div>
-      <BrandForm key={b.id} id={b.id} />
+      {s ? (
+        <div className="row mt">
+          <Badge text={'Paid you ' + money(s.paidPaise)} tone="ok" />
+          <Badge text={'Outstanding ' + money(s.outstandingPaise)} tone={s.outstandingPaise ? 'wn' : ''} />
+        </div>
+      ) : null}
+      <BrandForm key={b.id + b.version} b={b} />
       <h4>Contacts</h4>
-      {b.contacts.length ? (
+      {contacts.data?.items.length ? (
         <ul className="list">
-          {b.contacts.map((c, i) => (
-            <li className="sm" key={i}>
+          {contacts.data.items.map((c) => (
+            <li className="sm" key={c.id}>
               <span className="grow">
-                <b>{c.n}</b>
+                <b>{c.name}</b>
+                {c.role ? ' · ' + c.role : ''}
                 <br />
                 <span className="xs mut">
-                  {c.ch}: {c.v}
+                  {CONTACT_CHANNEL.label(c.channel)}: {c.value}
                 </span>
               </span>
             </li>
@@ -62,11 +91,11 @@ export function BrandDrawer({ id }: { id: Id }) {
       ) : (
         <p className="sm mut">No contacts yet.</p>
       )}
-      <ContactForm key={'c' + b.contacts.length} id={b.id} />
+      <ContactForm key={'c' + (contacts.data?.items.length ?? 0)} id={b.id} />
       <h4>Deals</h4>
-      {deals.length ? (
+      {deals.data?.length ? (
         <ul className="list">
-          {deals.map((d) => (
+          {deals.data.map((d) => (
             <li
               className="sm"
               key={d.id}
@@ -74,17 +103,17 @@ export function BrandDrawer({ id }: { id: Id }) {
               onClick={() => ws.openDrawer({ kind: 'deal', id: d.id })}
             >
               <span className="grow">{d.title}</span>
-              <Badge text={d.stage} tone={d.stage === 'Won' ? 'ok' : ''} />
+              <Badge text={STAGE.label(d.stage)} tone={d.stage === 'WON' ? 'ok' : ''} />
             </li>
           ))}
         </ul>
       ) : (
-        <p className="sm mut">No deals yet.</p>
+        <p className="sm mut">{deals.isPending ? 'Loading…' : 'No deals yet.'}</p>
       )}
       <h4>Collaborations</h4>
-      {cs.length ? (
+      {collabs.data?.length ? (
         <ul className="list">
-          {cs.map((c) => (
+          {collabs.data.map((c) => (
             <li
               className="sm"
               key={c.id}
@@ -92,22 +121,22 @@ export function BrandDrawer({ id }: { id: Id }) {
               onClick={() => ws.openDrawer({ kind: 'collab', id: c.id }, 'overview')}
             >
               <span className="grow">{c.title}</span>
-              <Badge text={c.status} />
+              <Badge text={COLLAB_STATUS.label(c.status)} />
             </li>
           ))}
         </ul>
       ) : (
-        <p className="sm mut">None yet.</p>
+        <p className="sm mut">{collabs.isPending ? 'Loading…' : 'None yet.'}</p>
       )}
       <h4>History</h4>
-      {logs.length ? (
+      {history.data?.length ? (
         <ul className="list">
-          {logs.map((l, i) => (
-            <li className="sm" key={i}>
+          {history.data.map((l) => (
+            <li className="sm" key={l.id}>
               <span className="grow">
-                <Badge text={l.type} /> {l.t}
+                <Badge text={ACTIVITY.label(l.kind)} /> {l.body}
               </span>
-              <span className="xs mut">{fmtDay(l.at)}</span>
+              <span className="xs mut">{fmtDay(at(l.at))}</span>
             </li>
           ))}
         </ul>
@@ -118,22 +147,37 @@ export function BrandDrawer({ id }: { id: Id }) {
   );
 }
 
-function BrandForm({ id }: { id: Id }) {
+function BrandForm({ b }: { b: Brand }) {
   const ws = useWs();
-  const b = ws.M.brand(id)!;
   const f = useLegacyForm(brandEditSchema, {
-    rel: b.rel,
-    source: b.source,
-    industry: b.industry,
-    city: b.city,
-    notes: b.notes,
+    rel: RELATIONSHIP.label(b.relationship) as (typeof RELATIONSHIPS)[number],
+    source: SOURCE.label(b.source) as never,
+    industry: b.industry ?? '',
+    city: b.city ?? '',
+    notes: b.notes ?? '',
   });
   return (
     <form
       noValidate
       onSubmit={f.handleSubmit(async (v) => {
-        await ws.act({ type: 'brand.update', id, ...v });
-        ws.toast('Saved.');
+        try {
+          await ws.run(() =>
+            client.updateBrand({
+              id: b.id,
+              body: {
+                version: b.version,
+                relationship: RELATIONSHIP.code(v.rel),
+                ...(b.source === 'GROVYN_ENQUIRY' ? {} : { source: SOURCE.code(v.source) as never }),
+                industry: orNull(v.industry),
+                city: orNull(v.city),
+                notes: orNull(v.notes),
+              },
+            })
+          );
+          ws.toast('Saved.');
+        } catch {
+          /* the toast says why */
+        }
       })}
     >
       <div className="f2">
@@ -149,8 +193,8 @@ function BrandForm({ id }: { id: Id }) {
           <label className="lbl" htmlFor="b2">
             How you met
           </label>
-          <select className="in" id="b2" {...f.register('source')}>
-            <Options list={SOURCES} />
+          <select className="in" id="b2" disabled={b.source === 'GROVYN_ENQUIRY'} {...f.register('source')}>
+            <Options list={b.source === 'GROVYN_ENQUIRY' ? ['Grovyn enquiry'] : CREATOR_SOURCE_LABELS} />
           </select>
         </div>
         <div>
@@ -179,7 +223,7 @@ function BrandForm({ id }: { id: Id }) {
   );
 }
 
-function ContactForm({ id }: { id: Id }) {
+function ContactForm({ id }: { id: string }) {
   const ws = useWs();
   const f = useLegacyForm(contactSchema, { n: '', ch: 'WhatsApp', v: '' });
   return (
@@ -187,7 +231,19 @@ function ContactForm({ id }: { id: Id }) {
       className="row"
       noValidate
       onSubmit={f.handleSubmit(
-        (v) => ws.act({ type: 'brand.addContact', id, n: v.n, ch: v.ch, v: v.v }).then(() => undefined),
+        async (v) => {
+          try {
+            await ws.run(() =>
+              client.createBrandContact({
+                id,
+                body: { name: v.n.trim(), channel: CONTACT_CHANNEL.code(v.ch), value: v.v.trim() },
+              })
+            );
+            ws.toast('Contact added.');
+          } catch {
+            /* the toast says why */
+          }
+        },
         (e) => ws.toast(String(Object.values(e)[0]?.message ?? ''), true)
       )}
     >

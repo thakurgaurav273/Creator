@@ -1,38 +1,42 @@
+// Deals (legacy vDeals, WS L762–830) and the Grovyn enquiry inbox, on /me/deals, /me/deals/pipeline and
+// /me/brand-enquiries. Column counts and totals come from the pipeline endpoint, never from adding up on the client.
 import { useState } from 'react';
-import {
-  ACTIVE_STAGES,
-  dayDiff,
-  fmtDay,
-  inr,
-  isActiveStage,
-  relDay,
-  STAGES,
-  sumBy,
-  type Deal,
-  type Stage,
-} from '@grovyn/contracts';
+import type { Deal, DealPipeline } from '@grovyn/api-client';
+import { fmtDay, relDay } from '@grovyn/contracts';
 import { Icon } from '@grovyn/ui';
+import { client, errorMessage, keys, newKey, useApi } from '../../api';
 import { useWs } from '../context';
 import { Badge, Empty, Head, Seg } from '../ui';
 import { LogEnquiryModal, ReportModal } from '../modals/common';
 import { DealNewModal, EnquiryDeclineModal } from '../modals/deals';
+import { STAGE } from '../data/labels';
+import { allPages, at, day, daysUntil, money } from '../data/server';
+
+const OPEN = ['LEAD', 'PITCHED', 'TALKING', 'NEGOTIATING'] as const;
+const isOpen = (s: Deal['stage']) => (OPEN as readonly string[]).includes(s);
 
 /** Follow-up badge (legacy `fu`, WS L642). */
-export function FollowUpBadge({ d }: { d: Deal }) {
+export function FollowUpBadge({ d }: { d: Pick<Deal, 'stage' | 'nextFollowUpOn'> }) {
   const { now } = useWs();
-  if (!d.next || !isActiveStage(d.stage)) return null;
-  const x = dayDiff(d.next, now);
+  const x = daysUntil(d.nextFollowUpOn, now);
+  if (x === null || !isOpen(d.stage)) return null;
+  const on = fmtDay(day(d.nextFollowUpOn));
   return (
     <Badge
-      text={x < 0 ? 'Overdue ' + fmtDay(d.next) : x === 0 ? 'Follow up today' : 'Follow up ' + fmtDay(d.next)}
+      text={x < 0 ? 'Overdue ' + on : x === 0 ? 'Follow up today' : 'Follow up ' + on}
       tone={x < 0 ? 'bd' : x === 0 ? 'wn' : ''}
     />
   );
 }
 
+export function useInbox() {
+  return useApi(keys.of('listInbox', 'NEW'), () => client.listInbox({ query: { status: 'NEW' } }));
+}
+
 export function EnquiryInbox() {
   const ws = useWs();
-  const list = ws.M.newEnquiries();
+  const r = useInbox();
+  const list = r.data?.items ?? [];
   if (!list.length) return null;
   return (
     <section className="card" style={{ marginBottom: 16, borderColor: 'var(--if)' }}>
@@ -45,43 +49,45 @@ export function EnquiryInbox() {
         </span>
       </div>
       <div className="enq-list mt">
-        {list.map((r) => (
-          <article className="enq-card" key={r.id}>
+        {list.map((e) => (
+          <article className="enq-card" key={e.id}>
             <div className="row btw">
-              <b>{r.brand}</b>
-              <span className="xs mut">{relDay(r.at, ws.now)}</span>
+              <b>{e.brand}</b>
+              <span className="xs mut">{relDay(at(e.routedAt), ws.now)}</span>
             </div>
-            <div className="xs mut">
-              {r.industry} · {r.city}
-            </div>
+            <div className="xs mut">{[e.industry, e.city].filter(Boolean).join(' · ')}</div>
             <p className="sm" style={{ margin: 0 }}>
-              {r.ask}
+              {e.ask}
             </p>
             <div className="row">
-              <Badge text={r.budget} />
-              <Badge text={r.when} />
+              {e.budget ? <Badge text={e.budget} /> : null}
+              {e.timeline ? <Badge text={e.timeline} /> : null}
               <Badge text="Reviewed by Grovyn" tone="ok" />
             </div>
             <div className="row">
               <button
                 className="btn sm acc"
                 type="button"
-                onClick={async () => {
-                  const res = await ws.act({ type: 'enquiry.accept', id: r.id });
-                  ws.toast(
-                    'Accepted. ' + (res.brandName ?? r.brand) + "'s contact details are now in Brands. Reply today."
-                  );
-                }}
+                onClick={() =>
+                  void ws
+                    .run(() => client.acceptEnquiry({ id: e.id, idempotencyKey: newKey() }))
+                    .then((res) =>
+                      ws.toast(
+                        'Accepted. ' + res.deal.brand.name + "'s contact details are now in Brands. Reply today."
+                      )
+                    )
+                    .catch(() => undefined)
+                }
               >
                 Accept
               </button>
-              <button className="btn sm" type="button" onClick={() => ws.openModal(<EnquiryDeclineModal id={r.id} />)}>
+              <button className="btn sm" type="button" onClick={() => ws.openModal(<EnquiryDeclineModal id={e.id} />)}>
                 Decline
               </button>
               <button
                 className="btn sm gh"
                 type="button"
-                onClick={() => ws.openModal(<ReportModal name={r.brand} target="enquiry" id={r.id} />)}
+                onClick={() => ws.openModal(<ReportModal name={e.brand} target={{ kind: 'enquiry', id: e.id }} />)}
               >
                 Report
               </button>
@@ -95,13 +101,17 @@ export function EnquiryInbox() {
 
 export function DealsView() {
   const ws = useWs();
-  const { S, M, ui } = ws;
+  const { ui } = ws;
   const f = ui.df;
-  const list = S.deals.filter(
-    (d) =>
-      f === 'all' || (f === 'active' ? isActiveStage(d.stage) : f === 'won' ? d.stage === 'Won' : d.stage === 'Lost')
+  const deals = useApi(keys.of('listDeals', f), () =>
+    allPages((cursor) => client.listDeals({ query: { filter: f, limit: 100, ...(cursor ? { cursor } : {}) } }))
   );
-  const openDeal = (id: number) => ws.openDrawer({ kind: 'deal', id });
+  const pipeline = useApi(keys.of('getDealPipeline'), () => client.getDealPipeline({}));
+  const stat = (s: DealPipeline['stages'][number]['stage']) => pipeline.data?.stages.find((x) => x.stage === s);
+  const activeCount = OPEN.reduce((a, s) => a + (stat(s)?.count ?? 0), 0);
+  const anyDeals = (pipeline.data?.stages ?? []).some((s) => s.count > 0);
+  const list = deals.data ?? [];
+  const openDeal = (id: string) => ws.openDrawer({ kind: 'deal', id });
   const top = (
     <>
       <Head
@@ -124,7 +134,7 @@ export function DealsView() {
         <Seg
           value={f}
           options={[
-            ['active', 'Active ' + S.deals.filter((d) => isActiveStage(d.stage)).length],
+            ['active', 'Active ' + activeCount],
             ['won', 'Won'],
             ['lost', 'Lost'],
             ['all', 'All'],
@@ -140,16 +150,38 @@ export function DealsView() {
           onChange={(v) => ws.setUi({ dv: v })}
         />
       </div>
-      {S.deals.length ? null : (
+      {pipeline.data && !anyDeals ? (
         <div className="phase">
           <Icon name="info" />
           <span>
             No deals yet. Add brands you want to pitch in <b>Lead</b>, or log an enquiry when a brand messages you.
           </span>
         </div>
-      )}
+      ) : null}
     </>
   );
+  if (deals.isError)
+    return (
+      <>
+        {top}
+        <Empty
+          title="We couldn't load your deals."
+          sub={errorMessage(deals.error)}
+          action={
+            <button className="btn" type="button" onClick={() => void deals.refetch()}>
+              Try again
+            </button>
+          }
+        />
+      </>
+    );
+  if (deals.isPending)
+    return (
+      <>
+        {top}
+        <p className="sm mut">Loading…</p>
+      </>
+    );
   if (ui.dv === 'list') {
     return (
       <>
@@ -169,15 +201,18 @@ export function DealsView() {
               {list.map((d) => (
                 <tr className="clk" key={d.id} onClick={() => openDeal(d.id)}>
                   <td>
-                    <b>{M.brandName(d.b)}</b>
+                    <b>{d.brand.name}</b>
                     <div className="xs mut">{d.title}</div>
                   </td>
                   <td>
-                    <Badge text={d.stage} tone={d.stage === 'Won' ? 'ok' : d.stage === 'Lost' ? 'dash' : ''} />
+                    <Badge
+                      text={STAGE.label(d.stage)}
+                      tone={d.stage === 'WON' ? 'ok' : d.stage === 'LOST' ? 'dash' : ''}
+                    />
                   </td>
-                  <td className="sm">{d.last ? relDay(d.last, ws.now) : '–'}</td>
-                  <td>{d.next && isActiveStage(d.stage) ? <FollowUpBadge d={d} /> : '–'}</td>
-                  <td className="n">{d.value ? inr(d.value) : '–'}</td>
+                  <td className="sm">{d.lastContactAt ? relDay(at(d.lastContactAt), ws.now) : '–'}</td>
+                  <td>{d.nextFollowUpOn && isOpen(d.stage) ? <FollowUpBadge d={d} /> : '–'}</td>
+                  <td className="n">{d.valuePaise ? money(d.valuePaise) : '–'}</td>
                 </tr>
               ))}
             </tbody>
@@ -187,38 +222,38 @@ export function DealsView() {
       </>
     );
   }
-  const cols: readonly Stage[] =
-    f === 'active' ? ACTIVE_STAGES : f === 'won' ? ['Won'] : f === 'lost' ? ['Lost'] : STAGES;
+  const cols: readonly Deal['stage'][] =
+    f === 'active' ? OPEN : f === 'won' ? ['WON'] : f === 'lost' ? ['LOST'] : STAGE.codes;
   return (
     <>
       {top}
       <div className="kb">
         {cols.map((s) => {
           const ds = list.filter((d) => d.stage === s);
-          const tot = sumBy(ds, (d) => d.value);
+          const st = stat(s);
           return (
-            <section className="col" aria-label={s} key={s}>
+            <section className="col" aria-label={STAGE.label(s)} key={s}>
               <h3>
                 <span>
-                  {s} · {ds.length}
+                  {STAGE.label(s)} · {st?.count ?? ds.length}
                 </span>
-                <span>{tot ? inr(tot) : ''}</span>
+                <span>{st?.valuePaise ? money(st.valuePaise) : ''}</span>
               </h3>
               {ds.map((d) => (
                 <button type="button" className="kc" key={d.id} onClick={() => openDeal(d.id)}>
                   <div className="row btw">
-                    <b className="sm">{M.brandName(d.b)}</b>
-                    {M.brand(d.b)?.source === 'Grovyn enquiry' ? <Badge text="Grovyn" tone="if" /> : null}
+                    <b className="sm">{d.brand.name}</b>
+                    {d.fromGrovynEnquiry ? <Badge text="Grovyn" tone="if" /> : null}
                   </div>
                   <div className="xs mut">{d.title}</div>
                   <div className="row" style={{ marginTop: 8 }}>
-                    {d.value ? <b className="sm">{inr(d.value)}</b> : null}
+                    {d.valuePaise ? <b className="sm">{money(d.valuePaise)}</b> : null}
                     <FollowUpBadge d={d} />
                   </div>
                 </button>
               ))}
-              {s === 'Lead' ? <LeadQuickAdd /> : null}
-              {ds.length || s === 'Lead' ? null : (
+              {s === 'LEAD' ? <LeadQuickAdd /> : null}
+              {ds.length || s === 'LEAD' ? null : (
                 <p className="xs mut" style={{ padding: 4 }}>
                   Empty
                 </p>
@@ -234,11 +269,22 @@ export function DealsView() {
 function LeadQuickAdd() {
   const ws = useWs();
   const [v, setV] = useState('');
+  const [busy, setBusy] = useState(false);
   const add = async () => {
-    if (!v.trim()) return;
-    await ws.act({ type: 'deal.createLead', brand: v });
-    setV('');
-    ws.toast('Lead added.');
+    const name = v.trim();
+    if (!name || busy) return;
+    setBusy(true);
+    try {
+      await ws.run(() =>
+        client.createDeal({ body: { brandName: name, title: 'Pitch', stage: 'LEAD', source: 'OWN_PITCH' } })
+      );
+      setV('');
+      ws.toast('Lead added.');
+    } catch {
+      /* the toast says why */
+    } finally {
+      setBusy(false);
+    }
   };
   return (
     <div className="qa">
@@ -255,7 +301,7 @@ function LeadQuickAdd() {
           }
         }}
       />
-      <button className="btn sm" type="button" onClick={add}>
+      <button className="btn sm" type="button" disabled={busy} onClick={add}>
         Add
       </button>
     </div>

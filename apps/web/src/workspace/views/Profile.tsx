@@ -1,96 +1,105 @@
+// My profile (legacy vProfile, WS L1372–1470) on /me/profile and its parts: bio links, services, audience snapshots,
+// socials and the trust summary. The preview is the server's own preview of the public page (/me/profile/preview).
 import { useState } from 'react';
 import { Link } from 'react-router';
+import type { MyProfile, PortfolioItem, PublicProfile, PublicWork } from '@grovyn/api-client';
 import {
   AVAILABILITY,
+  AVAILABILITY_API,
   audienceSchema,
   bioLinkSchema,
-  FORMATS,
   fmtDay,
   fmtDayLong,
-  fmtMonthYear,
-  inr,
   isoDate,
   MAX_BIO_LINKS,
   num,
-  OPEN_TO,
   serviceSchema,
-  VISIBILITY_LABELS,
-  type Me,
-  type Work,
+  STRENGTH_LABELS,
+  VISIBILITY_KEY_LABELS,
 } from '@grovyn/contracts';
 import { Icon } from '@grovyn/ui';
+import { client, keys, useApi } from '../../api';
 import { useWs, type WorkspaceUi } from '../context';
 import { ConfirmModal, useLegacyForm } from '../Modal';
 import { Badge, Empty, FoundingBadge, Head, Options, Seg } from '../ui';
 import { ShareModal } from '../modals/common';
+import { at, day, initials, money, orNull, paiseOf, useLabels } from '../data/server';
 
-export function Tile({ w }: { w: Work }) {
+const KIND = { REEL: 'Reel', YOUTUBE: 'YouTube', PHOTO: 'Photo', LINK: 'Link' } as const;
+const AVAIL_LABEL = { OPEN: AVAILABILITY[0], LIMITED: AVAILABILITY[1], NOT_AVAILABLE: AVAILABILITY[2] } as const;
+
+/** A piece of work as a tile: its image when there is one, else a plain tile with its title. */
+export function Tile({ w }: { w: Pick<PortfolioItem | PublicWork, 'kind' | 'title'> & { media: { urls: { small: string } | null } | null } }) {
+  const img = w.media?.urls?.small;
   return (
-    <div className="tile" style={{ backgroundColor: w.c }}>
+    <div
+      className="tile"
+      style={img ? { backgroundImage: `url(${img})`, backgroundSize: 'cover' } : { backgroundColor: 'var(--sf2, #efe9dc)' }}
+    >
       <span className="k">
-        <Badge text={w.kind} />
+        <Badge text={KIND[w.kind]} />
       </span>
       <span className="t">{w.title}</span>
     </div>
   );
 }
 
-/** Case studies shown publicly (legacy caseStudies, WS L1371). */
-export function useCaseStudies(): Work[] {
-  const { S, M } = useWs();
-  return S.vis['Show previous brand collaborations']
-    ? S.work.filter((w) => w.cs && w.collab && M.collab(w.collab))
-    : [];
-}
-
-/** Live preview of the public profile (legacy pp, WS L1372). */
-export function ProfilePreview({ me }: { me: Me }) {
-  const { S, M } = useWs();
-  const feat = S.work.filter((w) => w.feat);
-  const cs = useCaseStudies();
-  const links = S.links.filter((l) => l.on);
+/** The public profile as visitors will see it (server-built preview). */
+export function ProfilePreview({ p }: { p: PublicProfile }) {
+  const where = [p.location.city ?? p.location.district?.name, p.location.state?.name].filter(Boolean).join(', ');
+  const feat = p.work.filter((w) => w.isFeatured);
   return (
     <>
-      <div className="pp-cv" />
+      <div
+        className="pp-cv"
+        style={p.cover ? { backgroundImage: `url(${p.cover.urls.large})`, backgroundSize: 'cover' } : undefined}
+      />
       <div className="pp-b">
         <div className="pp-h">
-          <div className="av">{me.initials}</div>
+          <div
+            className="av"
+            style={p.avatar ? { backgroundImage: `url(${p.avatar.urls.small})`, backgroundSize: 'cover' } : undefined}
+          >
+            {p.avatar ? null : initials(p.displayName)}
+          </div>
           <div>
-            <h3 className="pp-n">{me.display}</h3>
+            <h3 className="pp-n">{p.displayName}</h3>
             <p className="sm mut" style={{ margin: 0 }}>
-              {me.category} · {me.city}, {me.state}
+              {[p.category?.label, where].filter(Boolean).join(' · ')}
             </p>
           </div>
         </div>
-        {me.founding && S.vis['Show Founding Creator badge'] ? (
+        {p.foundingBadge ? (
           <p style={{ margin: '0 0 8px' }}>
-            <FoundingBadge show /> <span className="xs mut">since {fmtMonthYear(me.foundedAt)}</span>
+            <FoundingBadge show />
           </p>
         ) : null}
-        {me.headline ? <p>{me.headline}</p> : <p className="sm mut">Your headline appears here.</p>}
+        {p.headline ? <p>{p.headline}</p> : <p className="sm mut">Your headline appears here.</p>}
         <div className="row">
-          {S.socials
-            .filter((s) => s.pub)
-            .map((s) => (
-              <Badge key={s.p} text={s.p + ' · ' + s.h} />
-            ))}
+          {p.socials.map((s) => (
+            <Badge key={s.url} text={s.platform + (s.handle ? ' · ' + s.handle : '')} />
+          ))}
         </div>
         <div className="row mt">
-          <button className="btn sm pri" type="button">
-            Send an enquiry
-          </button>
-          <button className="btn sm" type="button">
-            Connect
-          </button>
-          <button className="btn sm" type="button">
+          {p.allows.enquiries ? (
+            <button className="btn sm pri" type="button" tabIndex={-1}>
+              Send an enquiry
+            </button>
+          ) : null}
+          {p.allows.connections ? (
+            <button className="btn sm" type="button" tabIndex={-1}>
+              Connect
+            </button>
+          ) : null}
+          <button className="btn sm" type="button" tabIndex={-1}>
             Share
           </button>
         </div>
-        {links.length ? (
+        {p.links.length ? (
           <div className="links-pp">
-            {links.map((l) => (
-              <a key={l.id} href={l.u} target="_blank" rel="noopener noreferrer">
-                {l.t}
+            {p.links.map((l) => (
+              <a key={l.url} href={l.url} target="_blank" rel="noopener noreferrer">
+                {l.title}
               </a>
             ))}
           </div>
@@ -103,7 +112,7 @@ export function ProfilePreview({ me }: { me: Me }) {
                 <Tile w={w} />
                 {w.views ? (
                   <p className="xs mut" style={{ marginTop: 4 }}>
-                    {num(w.views)} views · self-reported, {fmtDay(w.rec)}
+                    {num(w.views.count)} views · self-reported, {fmtDay(day(w.views.recordedOn))}
                   </p>
                 ) : null}
               </div>
@@ -112,165 +121,202 @@ export function ProfilePreview({ me }: { me: Me }) {
         ) : (
           <p className="sm mut">No featured work yet.</p>
         )}
-        {cs.length ? (
+        {p.pastCollaborations.length ? (
           <>
             <h4>Brand work</h4>
-            {cs.map((w) => (
-              <p className="sm" key={w.id}>
-                <b>{M.collabName(M.collab(w.collab)!)}</b> · {w.title}
+            {p.pastCollaborations.map((c, i) => (
+              <p className="sm" key={i}>
+                <b>{c.brandName}</b> · {c.title}
               </p>
             ))}
           </>
         ) : null}
-        {S.services.length ? (
+        {p.services.length ? (
           <>
             <h4>Services</h4>
-            {S.services.map((s) => (
-              <p className="sm" key={s.id}>
-                <b>{s.n}</b>
-                {me.showRates ? ' · from ' + inr(s.from) : ''}
-                <br />
-                <span className="xs mut">{s.d}</span>
+            {p.services.map((s, i) => (
+              <p className="sm" key={i}>
+                <b>{s.name}</b>
+                {s.description ? (
+                  <>
+                    <br />
+                    <span className="xs mut">{s.description}</span>
+                  </>
+                ) : null}
               </p>
             ))}
-            {me.showRates ? null : <p className="xs mut">Rates on request.</p>}
-          </>
-        ) : null}
-        {S.vis['Show audience figures'] && S.audience.rows.length ? (
-          <>
-            <h4>Audience</h4>
-            <dl className="kv">
-              {S.audience.rows.map((r) => (
-                <AudienceRow key={r[0]} r={r} />
-              ))}
-            </dl>
-            {/* Q19: the legacy note said "Not verified by Grovyn."; the word is not used. */}
             <p className="xs mut">
-              Self-reported from platform insights on {fmtDay(S.audience.at)}. Not checked by Grovyn.
+              {p.publicRateFromPaise ? 'Starting from ' + money(p.publicRateFromPaise) + '.' : 'Rates on request.'}
             </p>
           </>
         ) : null}
-        {me.about ? (
+        {p.audience ? (
+          <>
+            <h4>Audience</h4>
+            <dl className="kv">
+              {p.audience.rows.map((r) => (
+                <KvRow key={r.label} k={r.label} v={r.value} />
+              ))}
+            </dl>
+            <p className="xs mut">
+              Self-reported from platform insights on {fmtDay(day(p.audience.asOf))}. Not checked by Grovyn.
+            </p>
+          </>
+        ) : null}
+        {p.about ? (
           <>
             <h4>About</h4>
-            <p className="sm">{me.about}</p>
+            <p className="sm" style={{ whiteSpace: 'pre-line' }}>
+              {p.about}
+            </p>
           </>
         ) : null}
         <dl className="kv">
-          {S.vis['Show my languages'] ? (
+          {p.languages.length ? (
             <>
               <dt>Languages</dt>
-              <dd>{me.languages.join(', ')}</dd>
+              <dd>{p.languages.map((l) => l.label).join(', ')}</dd>
             </>
           ) : null}
-          {me.formats.length ? (
+          {p.formats.length ? (
             <>
               <dt>Formats</dt>
-              <dd>{me.formats.join(', ')}</dd>
+              <dd>{p.formats.map((x) => x.label).join(', ')}</dd>
             </>
           ) : null}
-          {me.openTo.length ? (
+          {p.openTo.length ? (
             <>
               <dt>Open to</dt>
-              <dd>{me.openTo.join(', ')}</dd>
+              <dd>{p.openTo.map((x) => x.label).join(', ')}</dd>
             </>
           ) : null}
           <dt>Availability</dt>
-          <dd>{me.availability}</dd>
+          <dd>{AVAIL_LABEL[p.availability]}</dd>
         </dl>
       </div>
     </>
   );
 }
-function AudienceRow({ r }: { r: [string, string] }) {
+export function KvRow({ k, v }: { k: string; v: string }) {
   return (
     <>
-      <dt>{r[0]}</dt>
-      <dd>{r[1]}</dd>
+      <dt>{k}</dt>
+      <dd>{v}</dd>
     </>
+  );
+}
+
+function Preview({ device }: { device: string }) {
+  const q = useApi(keys.of('previewMyProfile'), () => client.previewMyProfile({}));
+  return (
+    <div className={'frame ' + device} id="pp">
+      {q.data ? <ProfilePreview p={q.data} /> : <p className="sm mut" style={{ padding: 16 }}>Loading preview…</p>}
+    </div>
   );
 }
 
 export function ProfileView() {
   const ws = useWs();
-  const { S, ui } = ws;
-  const m = S.me;
-  const tabs = (
-    <div style={{ marginBottom: 14 }}>
-      <Seg<WorkspaceUi['ptab']>
-        value={ui.ptab}
-        options={[
-          ['edit', 'Edit and preview'],
-          ['links', 'Links'],
-          ['services', 'Services and rates'],
-          ['aud', 'Audience'],
-          ['vis', 'Visibility and trust'],
-        ]}
-        onChange={(v) => ws.setUi({ ptab: v })}
-      />
-    </div>
-  );
-  const h = (
-    <Head
-      title="My profile"
-      desc={'Public at creator.grovyn.in/creators/' + m.slug + '. Brands and creators see what you choose to show.'}
-      actions={
-        <>
-          <Link className="btn" to={'/creators/' + m.slug}>
-            <Icon name="eye" size={15} />
-            View public profile
-          </Link>
-          <button className="btn pri" type="button" onClick={() => ws.openModal(<ShareModal />)}>
-            <Icon name="share" size={15} />
-            Share
-          </button>
-        </>
-      }
-    />
-  );
+  const { ui, profile } = ws;
   return (
     <>
-      {h}
-      {tabs}
+      <Head
+        title="My profile"
+        desc={'Public at ' + profile.publicUrl.replace(/^https?:\/\//, '') + '. Brands and creators see what you choose to show.'}
+        actions={
+          <>
+            <Link className="btn" to={'/creators/' + profile.slug}>
+              <Icon name="eye" size={15} />
+              View public profile
+            </Link>
+            <button className="btn pri" type="button" onClick={() => ws.openModal(<ShareModal />)}>
+              <Icon name="share" size={15} />
+              Share
+            </button>
+          </>
+        }
+      />
+      <div style={{ marginBottom: 14 }}>
+        <Seg<WorkspaceUi['ptab']>
+          value={ui.ptab}
+          options={[
+            ['edit', 'Edit and preview'],
+            ['links', 'Links'],
+            ['services', 'Services and rates'],
+            ['aud', 'Audience'],
+            ['vis', 'Visibility and trust'],
+          ]}
+          onChange={(v) => ws.setUi({ ptab: v })}
+        />
+      </div>
       {ui.ptab === 'links' ? <LinksTab /> : null}
       {ui.ptab === 'vis' ? <VisibilityTab /> : null}
       {ui.ptab === 'services' ? <ServicesTab /> : null}
-      {ui.ptab === 'aud' ? <AudienceTab key={JSON.stringify(S.audience)} /> : null}
-      {ui.ptab === 'edit' ? <EditTab /> : null}
+      {ui.ptab === 'aud' ? <AudienceTab /> : null}
+      {ui.ptab === 'edit' ? <EditTab key={profile.version} p={profile} /> : null}
     </>
   );
 }
 
-function EditTab() {
+function EditTab({ p }: { p: MyProfile }) {
   const ws = useWs();
-  const { S, M, ui } = ws;
-  const [me, setMe] = useState<Me>(S.me);
-  const update = (patch: Partial<Me>) => {
-    setMe((x) => ({ ...x, ...patch }));
-    void ws.act({ type: 'profile.update', patch });
-  };
-  const boxes = (key: 'openTo' | 'formats', list: readonly string[]) => (
+  const L = useLabels();
+  const [display, setDisplay] = useState(p.displayName);
+  const [headline, setHeadline] = useState(p.headline ?? '');
+  const [about, setAbout] = useState(p.about ?? '');
+  const [availability, setAvailability] = useState<MyProfile['availability']>(p.availability);
+  const [openTo, setOpenTo] = useState<string[]>(p.openTo);
+  const [formats, setFormats] = useState<string[]>(p.formats);
+  const [busy, setBusy] = useState(false);
+  const boxes = (value: string[], set: (v: string[]) => void, list: { slug: string; label: string }[]) => (
     <div className="cb">
       {list.map((x) => (
-        <label key={x}>
+        <label key={x.slug}>
           <input
             type="checkbox"
-            value={x}
-            checked={me[key].includes(x)}
+            value={x.slug}
+            checked={value.includes(x.slug)}
             onChange={(e) =>
-              update({
-                [key]: e.target.checked
-                  ? [...me[key], x].sort((a, b) => list.indexOf(a) - list.indexOf(b))
-                  : me[key].filter((y) => y !== x),
-              })
+              set(
+                e.target.checked
+                  ? list.map((o) => o.slug).filter((s) => s === x.slug || value.includes(s))
+                  : value.filter((y) => y !== x.slug)
+              )
             }
           />
-          {x}
+          {x.label}
         </label>
       ))}
     </div>
   );
-  const strength = M.strength();
+  const save = async () => {
+    if (!display.trim()) return ws.toast('Add your display name.', true);
+    setBusy(true);
+    try {
+      await ws.run(() =>
+        client.updateMyProfile({
+          body: {
+            version: p.version,
+            displayName: display.trim(),
+            headline: orNull(headline),
+            about: orNull(about),
+            availability,
+            openTo,
+            formats,
+          },
+        })
+      );
+      ws.toast(
+        p.status === 'PUBLISHED'
+          ? 'Saved. Changes to a published profile may be checked by the Grovyn team.'
+          : 'Saved.'
+      );
+    } catch {
+      /* the toast says why */
+    } finally {
+      setBusy(false);
+    }
+  };
   return (
     <div className="ed">
       <div className="stack">
@@ -279,23 +325,17 @@ function EditTab() {
           <label className="lbl" htmlFor="p1">
             Display name
           </label>
-          <input
-            className="in"
-            id="p1"
-            value={me.display}
-            maxLength={60}
-            onChange={(e) => update({ display: e.target.value })}
-          />
+          <input className="in" id="p1" value={display} maxLength={60} onChange={(e) => setDisplay(e.target.value)} />
           <label className="lbl" htmlFor="p2">
             Headline
           </label>
           <input
             className="in"
             id="p2"
-            value={me.headline}
+            value={headline}
             maxLength={120}
             placeholder="e.g. Raipur street food and home recipes"
-            onChange={(e) => update({ headline: e.target.value })}
+            onChange={(e) => setHeadline(e.target.value)}
           />
           <label className="lbl" htmlFor="p3">
             About
@@ -305,8 +345,8 @@ function EditTab() {
             id="p3"
             maxLength={1500}
             placeholder="What you create, who it is for, and what brands can book you for."
-            value={me.about}
-            onChange={(e) => update({ about: e.target.value })}
+            value={about}
+            onChange={(e) => setAbout(e.target.value)}
           />
           <label className="lbl" htmlFor="p4">
             Availability
@@ -314,26 +354,28 @@ function EditTab() {
           <select
             className="in"
             id="p4"
-            value={me.availability}
-            onChange={(e) => update({ availability: e.target.value as Me['availability'] })}
+            value={AVAIL_LABEL[availability]}
+            onChange={(e) => setAvailability(AVAILABILITY_API[e.target.value as keyof typeof AVAILABILITY_API])}
           >
             <Options list={AVAILABILITY} />
           </select>
           <label className="lbl">Open to</label>
-          {boxes('openTo', OPEN_TO)}
+          {boxes(openTo, setOpenTo, L.ref?.collabTypes ?? [])}
           <label className="lbl">Formats</label>
-          {boxes('formats', FORMATS)}
-          <p className="xs mut mt">
-            In the live product, changes to a published profile may be checked by the Grovyn team before they go public.
-          </p>
+          {boxes(formats, setFormats, L.ref?.formats ?? [])}
+          <div className="row mt">
+            <button className="btn pri" type="button" disabled={busy} onClick={() => void save()}>
+              {busy ? 'Saving…' : 'Save'}
+            </button>
+          </div>
         </section>
         <section className="card">
-          <h2>Profile strength</h2>
+          <h2>Profile strength · {p.strength.percent}%</h2>
           <ul className="list">
-            {strength.c.map((x) => (
-              <li className="sm" key={x[0]}>
-                {x[1] ? <Badge text="Done" tone="ok" /> : <Badge text="To do" tone="dash" />}
-                {x[0]}
+            {p.strength.checks.map((x) => (
+              <li className="sm" key={x.key}>
+                {x.done ? <Badge text="Done" tone="ok" /> : <Badge text="To do" tone="dash" />}
+                {x.label || STRENGTH_LABELS[x.key]}
               </li>
             ))}
           </ul>
@@ -341,9 +383,9 @@ function EditTab() {
       </div>
       <div>
         <div className="row btw" style={{ marginBottom: 10 }}>
-          <b className="sm">Live preview</b>
+          <b className="sm">Preview (saved changes)</b>
           <Seg<WorkspaceUi['device']>
-            value={ui.device}
+            value={ws.ui.device}
             options={[
               ['m', 'Mobile'],
               ['d', 'Desktop'],
@@ -351,9 +393,7 @@ function EditTab() {
             onChange={(v) => ws.setUi({ device: v })}
           />
         </div>
-        <div className={'frame ' + ui.device} id="pp">
-          <ProfilePreview me={me} />
-        </div>
+        <Preview device={ws.ui.device} />
       </div>
     </div>
   );
@@ -361,8 +401,15 @@ function EditTab() {
 
 function LinksTab() {
   const ws = useWs();
-  const { S } = ws;
+  const q = useApi(keys.of('listBioLinks'), () => client.listBioLinks({}));
+  const links = q.data?.items ?? [];
   const f = useLegacyForm(bioLinkSchema, { t: '', u: '' });
+  const move = (i: number, by: -1 | 1) => {
+    const ids = links.map((l) => l.id);
+    const j = i + by;
+    [ids[i], ids[j]] = [ids[j]!, ids[i]!];
+    void ws.run(() => client.orderBioLinks({ body: { ids } })).catch(() => undefined);
+  };
   return (
     <div className="ed">
       <section className="card">
@@ -371,24 +418,27 @@ function LinksTab() {
           Use your Grovyn profile as your link in bio. Add your shop, YouTube, booking form or WhatsApp. Turn a link off
           to hide it without deleting it.
         </p>
-        {S.links.length ? (
+        {links.length ? (
           <ul className="list">
-            {S.links.map((l, i) => (
+            {links.map((l, i) => (
               <li key={l.id}>
                 <div className="grow">
-                  <b className="sm">{l.t}</b>
+                  <b className="sm">{l.title}</b>
                   <div className="xs mut" style={{ wordBreak: 'break-all' }}>
-                    {l.u}
+                    {l.url}
                   </div>
                 </div>
                 <input
                   type="checkbox"
                   className="tog"
-                  aria-label={'Show ' + l.t + ' on my profile'}
-                  checked={l.on}
-                  onChange={async (e) => {
-                    await ws.act({ type: 'link.toggle', id: l.id, on: e.target.checked });
-                    ws.toast(e.target.checked ? 'Shown on your profile.' : 'Hidden from your profile.');
+                  aria-label={'Show ' + l.title + ' on my profile'}
+                  checked={l.enabled}
+                  onChange={(e) => {
+                    const on = e.target.checked;
+                    void ws
+                      .run(() => client.updateBioLink({ id: l.id, body: { enabled: on } }))
+                      .then(() => ws.toast(on ? 'Shown on your profile.' : 'Hidden from your profile.'))
+                      .catch(() => undefined);
                   }}
                 />
                 <button
@@ -396,7 +446,7 @@ function LinksTab() {
                   type="button"
                   aria-label="Move up"
                   disabled={i === 0}
-                  onClick={() => ws.act({ type: 'link.move', id: l.id, by: -1 })}
+                  onClick={() => move(i, -1)}
                 >
                   <Icon name="up" size={14} />
                 </button>
@@ -404,20 +454,22 @@ function LinksTab() {
                   className="btn sm gh"
                   type="button"
                   aria-label="Move down"
-                  disabled={i === S.links.length - 1}
-                  onClick={() => ws.act({ type: 'link.move', id: l.id, by: 1 })}
+                  disabled={i === links.length - 1}
+                  onClick={() => move(i, 1)}
                 >
                   <Icon name="down" size={14} />
                 </button>
                 <button
                   className="btn sm gh"
                   type="button"
-                  aria-label={'Delete ' + l.t}
+                  aria-label={'Delete ' + l.title}
                   onClick={() =>
                     ws.openModal(
                       <ConfirmModal
                         message="Delete this link?"
-                        onConfirm={() => ws.act({ type: 'link.delete', id: l.id }).then(() => undefined)}
+                        onConfirm={async () => {
+                          await ws.run(() => client.deleteBioLink({ id: l.id }));
+                        }}
                       />
                     )
                   }
@@ -428,17 +480,21 @@ function LinksTab() {
             ))}
           </ul>
         ) : (
-          <Empty title="No links yet." sub="Add the links you would usually put in Linktree." />
+          <Empty title={q.isPending ? 'Loading…' : 'No links yet.'} sub="Add the links you would usually put in Linktree." />
         )}
-        {S.links.length < MAX_BIO_LINKS ? (
+        {links.length < MAX_BIO_LINKS ? (
           <form
             className="mt"
             noValidate
             onSubmit={f.handleSubmit(
               async (v) => {
-                await ws.act({ type: 'link.add', t: v.t, u: v.u });
-                ws.toast('Link added.');
-                f.reset();
+                await ws
+                  .run(() => client.createBioLink({ body: { title: v.t.trim(), url: v.u.trim() } }))
+                  .then(() => {
+                    ws.toast('Link added.');
+                    f.reset();
+                  })
+                  .catch(() => undefined);
               },
               (e) => ws.toast(String(Object.values(e)[0]?.message ?? ''), true)
             )}
@@ -472,9 +528,7 @@ function LinksTab() {
         <div className="row btw" style={{ marginBottom: 10 }}>
           <b className="sm">How it looks</b>
         </div>
-        <div className="frame m" id="pp">
-          <ProfilePreview me={S.me} />
-        </div>
+        <Preview device="m" />
       </div>
     </div>
   );
@@ -482,22 +536,27 @@ function LinksTab() {
 
 function VisibilityTab() {
   const ws = useWs();
-  const { S } = ws;
-  const m = S.me;
+  const p = ws.profile;
+  const trust = useApi(keys.of('getTrustSummary'), () => client.getTrustSummary({}));
+  const t = trust.data;
+  const keysList = Object.keys(VISIBILITY_KEY_LABELS) as (keyof typeof VISIBILITY_KEY_LABELS)[];
   return (
     <div className="g2">
       <section className="card">
         <h2>What others can see and do</h2>
-        {VISIBILITY_LABELS.map((k) => (
+        {keysList.map((k) => (
           <div className="sw" key={k}>
-            <span className="sm">{k}</span>
+            <span className="sm">{VISIBILITY_KEY_LABELS[k]}</span>
             <input
               type="checkbox"
-              aria-label={k}
-              checked={S.vis[k]}
-              onChange={async (e) => {
-                await ws.act({ type: 'visibility.set', key: k, value: e.target.checked });
-                ws.toast('Saved.');
+              aria-label={VISIBILITY_KEY_LABELS[k]}
+              checked={p.visibility[k]}
+              onChange={(e) => {
+                const value = e.target.checked;
+                void ws
+                  .run(() => client.updateMyProfile({ body: { version: p.version, visibility: { [k]: value } } }))
+                  .then(() => ws.toast('Saved.'))
+                  .catch(() => undefined);
               }}
             />
           </div>
@@ -512,35 +571,44 @@ function VisibilityTab() {
           <Icon name="check" />
           <div className="grow">
             <b className="sm">Email confirmed</b>
-            <div className="xs mut">{fmtDayLong(m.emailConfirmed)}</div>
+            <div className="xs mut">{t?.emailConfirmedAt ? fmtDayLong(at(t.emailConfirmedAt)) : 'Not yet'}</div>
           </div>
-          <Badge text="Done" tone="ok" />
+          {t?.emailConfirmedAt ? <Badge text="Done" tone="ok" /> : <Badge text="To do" tone="dash" />}
         </div>
         <div className="vrow">
           <Icon name="eye" />
           <div className="grow">
             <b className="sm">Profile reviewed before publishing</b>
-            {/* Q19: legacy said "This is not an endorsement or a verified badge." */}
             <div className="xs mut">
-              {fmtDayLong(m.reviewed)}. A person checked your profile follows the guidelines. A review is not an
-              endorsement.
+              {t?.reviewedAt
+                ? fmtDayLong(at(t.reviewedAt)) +
+                  '. A person checked your profile follows the guidelines. A review is not an endorsement.'
+                : 'Not reviewed yet.'}
             </div>
           </div>
-          <Badge text="Published" tone="ok" />
+          {p.status === 'PUBLISHED' ? <Badge text="Published" tone="ok" /> : <Badge text="Not public" tone="dash" />}
         </div>
-        {S.socials.map((s) => (
-          <div className="vrow" key={s.p}>
+        {(t?.socials ?? []).map((s) => (
+          <div className="vrow" key={s.url}>
             <Icon name="link" />
             <div className="grow">
-              <b className="sm">
-                {s.p} {s.h}
-              </b>
-              <div className="xs mut">Added by you. Shown publicly as &quot;added by creator&quot;.</div>
+              <b className="sm">{s.platform}</b>
+              <div className="xs mut" style={{ wordBreak: 'break-all' }}>
+                {s.ownership === 'OWNERSHIP_CHECKED'
+                  ? 'The Grovyn team checked you control this account' +
+                    (s.checkedAt ? ' on ' + fmtDayLong(at(s.checkedAt)) : '') +
+                    '.'
+                  : 'Added by you. Shown publicly as "added by creator".'}
+              </div>
             </div>
-            <Badge text="Added by creator" tone="dash" />
+            {s.ownership === 'OWNERSHIP_CHECKED' ? (
+              <Badge text="Ownership checked" tone="ok" />
+            ) : (
+              <Badge text="Added by creator" tone="dash" />
+            )}
           </div>
         ))}
-        <p className="xs mut mt">Account ownership checks come later. Grovyn does not check follower counts.</p>
+        <p className="xs mut mt">Grovyn does not check follower counts.</p>
       </section>
     </div>
   );
@@ -548,8 +616,9 @@ function VisibilityTab() {
 
 function ServicesTab() {
   const ws = useWs();
-  const { S } = ws;
-  const m = S.me;
+  const p = ws.profile;
+  const q = useApi(keys.of('listServices'), () => client.listServices({}));
+  const services = q.data?.items ?? [];
   const f = useLegacyForm(serviceSchema, { n: '', from: '', d: '' });
   return (
     <section className="card">
@@ -564,27 +633,30 @@ function ServicesTab() {
         <input
           type="checkbox"
           aria-label="Show starting prices"
-          checked={m.showRates}
-          onChange={async (e) => {
-            await ws.act({ type: 'profile.update', patch: { showRates: e.target.checked } });
-            ws.toast(e.target.checked ? 'Starting prices are now public.' : 'Rates are private.');
+          checked={p.showRates}
+          onChange={(e) => {
+            const on = e.target.checked;
+            void ws
+              .run(() => client.updateMyProfile({ body: { version: p.version, showRates: on } }))
+              .then(() => ws.toast(on ? 'Starting prices are now public.' : 'Rates are private.'))
+              .catch(() => undefined);
           }}
         />
       </div>
-      {S.services.length ? (
+      {services.length ? (
         <ul className="list mt">
-          {S.services.map((s) => (
+          {services.map((s) => (
             <li key={s.id}>
               <div className="grow">
-                <b className="sm">{s.n}</b>
-                <div className="xs mut">{s.d}</div>
+                <b className="sm">{s.name}</b>
+                <div className="xs mut">{s.description}</div>
               </div>
-              <b>from {inr(s.from)}</b>
+              {s.rateMinPaise != null ? <b>from {money(s.rateMinPaise)}</b> : null}
               <button
                 className="btn sm gh"
                 type="button"
-                aria-label={'Remove ' + s.n}
-                onClick={() => ws.act({ type: 'service.delete', id: s.id })}
+                aria-label={'Remove ' + s.name}
+                onClick={() => void ws.run(() => client.deleteService({ id: s.id })).catch(() => undefined)}
               >
                 <Icon name="trash" size={14} />
               </button>
@@ -592,15 +664,26 @@ function ServicesTab() {
           ))}
         </ul>
       ) : (
-        <p className="sm mut mt">No services yet. Add what brands can book you for.</p>
+        <p className="sm mut mt">{q.isPending ? 'Loading…' : 'No services yet. Add what brands can book you for.'}</p>
       )}
       <form
         className="mt"
         noValidate
         onSubmit={f.handleSubmit(
           async (v) => {
-            await ws.act({ type: 'service.add', n: v.n, from: v.from, d: v.d });
-            f.reset();
+            await ws
+              .run(() =>
+                client.createService({
+                  body: {
+                    name: v.n.trim(),
+                    description: orNull(v.d),
+                    rateMinPaise: paiseOf(v.from),
+                    rateVisibility: 'PUBLIC_RANGE',
+                  },
+                })
+              )
+              .then(() => f.reset())
+              .catch(() => undefined);
           },
           (e) => ws.toast(String(Object.values(e)[0]?.message ?? ''), true)
         )}
@@ -623,6 +706,7 @@ function ServicesTab() {
           What is included
         </label>
         <input className="in" id="sv3" {...f.register('d')} />
+        <p className="xs mut">Starting prices are public only when the switch above is on.</p>
         <div className="row mt">
           <button className="btn" type="submit">
             Add service
@@ -633,13 +717,25 @@ function ServicesTab() {
   );
 }
 
+/** The latest audience snapshot (they are kept as history; the newest is shown). */
+export function useLatestAudience() {
+  const q = useApi(keys.of('listAudienceSnapshots'), () => client.listAudienceSnapshots({}));
+  const latest = (q.data?.items ?? []).slice().sort((a, b) => b.asOf.localeCompare(a.asOf))[0] ?? null;
+  return { ...q, latest };
+}
+
 function AudienceTab() {
+  const a = useLatestAudience();
+  if (a.isPending) return <p className="sm mut">Loading…</p>;
+  return <AudienceForm key={a.latest?.id ?? 'none'} latest={a.latest} />;
+}
+
+function AudienceForm({ latest }: { latest: ReturnType<typeof useLatestAudience>['latest'] }) {
   const ws = useWs();
-  const { S } = ws;
   const f = useLegacyForm(audienceSchema, {
-    rows: S.audience.rows.map((r) => r[0] + ': ' + r[1]).join('\n'),
-    src: S.audience.src,
-    at: isoDate(S.audience.at),
+    rows: (latest?.rows ?? []).map((r) => r.label + ': ' + r.value).join('\n'),
+    src: latest?.sourceNote ?? '',
+    at: latest?.asOf ?? isoDate(ws.now),
   });
   return (
     <section className="card">
@@ -653,8 +749,17 @@ function AudienceTab() {
       <form
         noValidate
         onSubmit={f.handleSubmit(async (v) => {
-          await ws.act({ type: 'audience.save', rows: v.rows, src: v.src, at: v.at });
-          ws.toast('Saved.');
+          const rows = v.rows
+            .split('\n')
+            .map((line) => line.split(':'))
+            .filter((x) => x.length >= 2 && x[0]!.trim())
+            .map(([label, ...rest]) => ({ label: label!.trim(), value: rest.join(':').trim() }))
+            .filter((r) => r.value);
+          if (!rows.length) return ws.toast('Add at least one line, like "Followers: 5,200".', true);
+          await ws
+            .run(() => client.createAudienceSnapshot({ body: { rows, sourceNote: orNull(v.src), asOf: v.at } }))
+            .then(() => ws.toast('Saved.'))
+            .catch(() => undefined);
         })}
       >
         <label className="lbl" htmlFor="au1">

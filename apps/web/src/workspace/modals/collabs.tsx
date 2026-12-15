@@ -1,19 +1,23 @@
-import { changeRequestSchema, type Id } from '@grovyn/contracts';
+import type { Deliverable } from '@grovyn/api-client';
+import { changeRequestSchema } from '@grovyn/contracts';
+import { client } from '../../api';
 import { useWs } from '../context';
 import { CancelButton, FormError, Modal, useLegacyForm } from '../Modal';
 
-export function ChangeRequestModal({ collab, id }: { collab: Id; id: Id }) {
+/** Logs a brand's change request on a deliverable (POST /me/deliverables/{id}/revisions). */
+export function ChangeRequestModal({ x }: { x: Deliverable }) {
   const ws = useWs();
-  const c = ws.M.collab(collab);
-  const x = c?.dels.find((d) => d.id === id);
   const f = useLegacyForm(changeRequestSchema, { t: '' });
-  if (!c || !x) return null;
   return (
     <Modal
-      title={'Log a change request: ' + x.t}
+      title={'Log a change request: ' + x.title}
       onSubmit={f.handleSubmit(async (v) => {
-        await ws.act({ type: 'deliverable.logRevision', collab, id, t: v.t });
-        ws.closeModal();
+        try {
+          await ws.run(() => client.requestDeliverableChanges({ id: x.id, body: { note: v.t.trim() } }));
+          ws.closeModal();
+        } catch {
+          /* the toast says why */
+        }
       })}
       footer={
         <>
@@ -25,8 +29,8 @@ export function ChangeRequestModal({ collab, id }: { collab: Id; id: Id }) {
       }
     >
       <p className="sm mut">
-        Revisions used: {x.rev} of {x.rmax} agreed.
-        {x.rev >= x.rmax ? ' This one is beyond what was agreed. You can ask to be paid for it.' : ''}
+        Revisions used: {x.revisionsUsed} of {x.revisionLimit} agreed.
+        {x.revisionsUsed >= x.revisionLimit ? ' This one is beyond what was agreed. You can ask to be paid for it.' : ''}
       </p>
       <label className="lbl" htmlFor="rv1">
         What did they ask for?

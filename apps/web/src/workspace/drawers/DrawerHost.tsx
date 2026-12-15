@@ -41,7 +41,7 @@ export function DrawerHost() {
   if (drawer?.kind === 'deal') body = <DealDrawer id={drawer.id} />;
   if (drawer?.kind === 'brand') body = <BrandDrawer id={drawer.id} />;
   if (drawer?.kind === 'collab') body = <CollabDrawer id={drawer.id} />;
-  if (drawer?.kind === 'person') body = <PersonDrawer id={drawer.id} />;
+  if (drawer?.kind === 'person') body = <PersonDrawer slug={drawer.slug} />;
   return (
     <aside
       className={'drawer' + (drawer ? ' open' : '')}

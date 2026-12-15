@@ -411,6 +411,7 @@ type TaskRow = {
   source_id: string | null;
   completed_at: Date | null;
   created_at: Date;
+  collaboration_id: string | null;
 };
 const TASK_COLS = [
   'id',
@@ -425,6 +426,10 @@ const TASK_COLS = [
   'source_id',
   'completed_at',
   'created_at',
+  // The collaboration a task belongs to (its own source, or the deliverable's collaboration), for the "Open" link.
+  sql<string | null>`CASE WHEN source_type = 'COLLABORATION' THEN source_id
+    WHEN source_type = 'DELIVERABLE' THEN (SELECT dl.collaboration_id FROM deliverables dl WHERE dl.id = source_id)
+    END`.as('collaboration_id'),
 ] as const;
 
 export const taskDto = (t: TaskRow) => ({
@@ -439,6 +444,7 @@ export const taskDto = (t: TaskRow) => ({
   source: t.source_type && t.source_id ? { type: t.source_type as SourceType, id: t.source_id } : null,
   completedAt: iso(t.completed_at),
   createdAt: t.created_at.toISOString(),
+  collaborationId: t.collaboration_id,
 });
 
 const TARGET: Record<TaskActionCode, TaskStatus> = {
