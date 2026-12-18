@@ -116,6 +116,15 @@ export function CreatorDrawerContent({ id }: { id: string }) {
                   />
                 </div>
                 <div className="row mt">
+                  {x.profileStatus === 'HIDDEN_BY_ADMIN' ? (
+                    <button className="btn" type="button" onClick={() => c.openModal(<RestoreModal x={x} />)}>
+                      Restore profile
+                    </button>
+                  ) : x.profileStatus === 'PUBLISHED' ? (
+                    <button className="btn dng" type="button" onClick={() => c.openModal(<TakeDownModal x={x} />)}>
+                      Take profile down
+                    </button>
+                  ) : null}
                   {x.accountStatus === 'SUSPENDED' ? (
                     <button className="btn" type="button" onClick={() => c.openModal(<ReinstateModal x={x} />)}>
                       Reinstate account
@@ -269,6 +278,33 @@ function Notes({ x }: { x: AdminCreatorDetail }) {
         </button>
       </div>
     </>
+  );
+}
+
+function TakeDownModal({ x }: { x: AdminCreatorDetail }) {
+  return (
+    <ReasonModal
+      title={`Take down ${x.displayName}'s profile`}
+      intro="The public page disappears and the creator is emailed this reason."
+      label="Reason"
+      cls="dng"
+      action="Take down"
+      ok="Profile taken down."
+      write={(reason) => client.hideProfile({ id: x.id, body: { version: x.version, reason } })}
+    />
+  );
+}
+
+function RestoreModal({ x }: { x: AdminCreatorDetail }) {
+  return (
+    <ReasonModal
+      title={`Restore ${x.displayName}'s profile`}
+      intro="It goes back to Published if it was ever approved, otherwise to Draft."
+      label="Reason"
+      action="Restore"
+      ok="Profile restored."
+      write={(reason) => client.restoreProfile({ id: x.id, body: { version: x.version, reason } })}
+    />
   );
 }
 

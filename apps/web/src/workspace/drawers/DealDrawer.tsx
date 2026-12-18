@@ -14,6 +14,7 @@ import {
 } from '@grovyn/contracts';
 import { Icon } from '@grovyn/ui';
 import { client, keys, useApi } from '../../api';
+import { RemoveButton } from '../modals/manage';
 import { useWs } from '../context';
 import { useLegacyForm } from '../Modal';
 import { Badge, DrawerHead, Options } from '../ui';
@@ -30,16 +31,18 @@ export function DealDrawer({ id }: { id: string }) {
   const q = useApi(keys.of('getDeal', id), () => client.getDeal({ id }));
   const acts = useApi(keys.of('listDealActivities', id), () => client.listDealActivities({ id }));
   const d = q.data;
-  const accepted = useApi(
-    keys.of('listInbox', 'ACCEPTED'),
-    () => client.listInbox({ query: { status: 'ACCEPTED' } }),
-    { enabled: !!d?.fromGrovynEnquiry }
-  );
+  const accepted = useApi(keys.of('listInbox', 'ACCEPTED'), () => client.listInbox({ query: { status: 'ACCEPTED' } }), {
+    enabled: !!d?.fromGrovynEnquiry,
+  });
   const [ln, setLn] = useState('');
   const [lu, setLu] = useState('');
   if (!d)
     return (
-      <DrawerHead kicker="DEAL" title={q.isError ? 'This deal is not available.' : 'Loading…'} onClose={ws.closeDrawer} />
+      <DrawerHead
+        kicker="DEAL"
+        title={q.isError ? 'This deal is not available.' : 'Loading…'}
+        onClose={ws.closeDrawer}
+      />
     );
   const enquiry = accepted.data?.items.find((e) => e.dealId === d.id);
   const closed = isClosed(d);
@@ -345,6 +348,13 @@ function DealForm({ d }: { d: Deal }) {
             </button>
           </>
         ) : null}
+        <RemoveButton
+          label="Delete deal"
+          ask="Delete this deal? A collaboration made from it stays."
+          done="Deal deleted."
+          write={() => client.deleteDeal({ id: d.id })}
+          after={ws.closeDrawer}
+        />
       </div>
     </form>
   );

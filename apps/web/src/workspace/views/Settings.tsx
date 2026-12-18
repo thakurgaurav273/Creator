@@ -6,6 +6,7 @@ import type { NotificationPreference, PaymentDetails, Settings } from '@grovyn/a
 import { CONTACT_EMAIL, fmtDayLong, invoicingSettingsSchema, passwordSchema } from '@grovyn/contracts';
 import { z } from 'zod';
 import { Icon } from '@grovyn/ui';
+import { SessionsCard } from '../Extras';
 import { client, keys, useApi } from '../../api';
 import { useWs, type WorkspaceUi } from '../context';
 import { CancelButton, FormError, Modal, useLegacyForm } from '../Modal';
@@ -190,6 +191,7 @@ function AccountTab({ s }: { s: Settings }) {
           </button>
         </div>
       </section>
+      <SessionsCard />
       {p.foundingBadgeAt ? (
         <section className="card">
           <div className="row btw">
@@ -584,12 +586,12 @@ function DataTab() {
                     {r.download ? ' · link works until ' + fmtDayLong(at(r.download.expiresAt)) : ''}
                   </span>
                 </span>
-                <Badge text={r.statusLabel} tone={r.status === 'COMPLETED' ? 'ok' : r.status === 'CANCELLED' ? 'dash' : 'if'} />
+                <Badge
+                  text={r.statusLabel}
+                  tone={r.status === 'COMPLETED' ? 'ok' : r.status === 'CANCELLED' ? 'dash' : 'if'}
+                />
                 {r.download ? (
-                  <a
-                    className="btn sm"
-                    href={'/api/v1/me/privacy/requests/' + encodeURIComponent(r.id) + '/download'}
-                  >
+                  <a className="btn sm" href={'/api/v1/me/privacy/requests/' + encodeURIComponent(r.id) + '/download'}>
                     Download
                   </a>
                 ) : null}
@@ -691,7 +693,13 @@ export function SettingsView() {
       </div>
       <div className="stack">
         {t === 'account' ? settings.data ? <AccountTab s={settings.data} /> : <p className="sm mut">Loading…</p> : null}
-        {t === 'inv' ? pay.data ? <InvoicingTab key={pay.data.upiId ?? ''} pd={pay.data} /> : <p className="sm mut">Loading…</p> : null}
+        {t === 'inv' ? (
+          pay.data ? (
+            <InvoicingTab key={pay.data.upiId ?? ''} pd={pay.data} />
+          ) : (
+            <p className="sm mut">Loading…</p>
+          )
+        ) : null}
         {t === 'notify' ? (
           settings.data && prefs.data ? (
             <NotifyTab s={settings.data} prefs={prefs.data.items} />

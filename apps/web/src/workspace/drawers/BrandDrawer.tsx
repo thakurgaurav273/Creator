@@ -3,6 +3,7 @@
 import type { Brand } from '@grovyn/api-client';
 import { brandEditSchema, CONTACT_CHANNELS, contactSchema, fmtDay, RELATIONSHIPS } from '@grovyn/contracts';
 import { client, keys, useApi } from '../../api';
+import { ContactEditModal, RemoveButton } from '../modals/manage';
 import { useWs } from '../context';
 import { useLegacyForm } from '../Modal';
 import { Badge, DrawerHead, Options } from '../ui';
@@ -49,7 +50,11 @@ export function BrandDrawer({ id }: { id: string }) {
   const b = q.data;
   if (!b)
     return (
-      <DrawerHead kicker="BRAND" title={q.isError ? 'This brand is not available.' : 'Loading…'} onClose={ws.closeDrawer} />
+      <DrawerHead
+        kicker="BRAND"
+        title={q.isError ? 'This brand is not available.' : 'Loading…'}
+        onClose={ws.closeDrawer}
+      />
     );
   const s = sum.data;
   return (
@@ -72,6 +77,15 @@ export function BrandDrawer({ id }: { id: string }) {
         </div>
       ) : null}
       <BrandForm key={b.id + b.version} b={b} />
+      <div className="row">
+        <RemoveButton
+          label="Delete brand"
+          ask={`Delete ${b.name}? A brand with deals or collaborations cannot be deleted.`}
+          done="Brand deleted."
+          write={() => client.deleteBrand({ id: b.id })}
+          after={ws.closeDrawer}
+        />
+      </div>
       <h4>Contacts</h4>
       {contacts.data?.items.length ? (
         <ul className="list">
@@ -85,6 +99,14 @@ export function BrandDrawer({ id }: { id: string }) {
                   {CONTACT_CHANNEL.label(c.channel)}: {c.value}
                 </span>
               </span>
+              <button className="btn sm gh" type="button" onClick={() => ws.openModal(<ContactEditModal x={c} />)}>
+                Edit
+              </button>
+              <RemoveButton
+                ask={`Remove ${c.name} from this brand?`}
+                done="Contact removed."
+                write={() => client.deleteBrandContact({ id: c.id })}
+              />
             </li>
           ))}
         </ul>

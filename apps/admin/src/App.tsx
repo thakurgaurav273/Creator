@@ -18,6 +18,8 @@ import { OverviewView } from './views/OverviewView';
 import { ReviewQueueView } from './views/ReviewQueueView';
 import { ProfilesView } from './views/ProfilesView';
 import { CreatorsView } from './views/CreatorsView';
+import { InboxView } from './views/InboxView';
+import { OpportunitiesView } from './views/OpportunitiesView';
 import { LeadsView } from './views/LeadsView';
 import { SafetyView } from './views/SafetyView';
 import { PrivacyView } from './views/PrivacyView';
@@ -68,6 +70,20 @@ const ROUTES: Record<RouteKey, RouteMeta> = {
     hot: true,
     d: 'Leads from brands and agencies, from first contact to conversion.',
   },
+  opportunities: {
+    t: 'Opportunities',
+    i: 'brief',
+    g: 'Operate',
+    p: 'admin',
+    d: 'Brand opportunities and the creators who applied.',
+  },
+  inbox: {
+    t: 'Creator inbox',
+    i: 'inbox',
+    g: 'Operate',
+    p: 'review',
+    d: 'Feedback, setup-call requests and sign-ups from creators.',
+  },
   safety: {
     t: 'Trust and safety',
     i: 'flag',
@@ -109,6 +125,8 @@ const VIEWS: Record<RouteKey, () => React.JSX.Element> = {
   profiles: ProfilesView,
   creators: CreatorsView,
   leads: LeadsView,
+  opportunities: OpportunitiesView,
+  inbox: InboxView,
   safety: SafetyView,
   privacy: PrivacyView,
   ops: OpsView,

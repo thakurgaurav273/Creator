@@ -1,5 +1,6 @@
 // Brands, Collaborations, Content planner, Opportunities and Instagram automations (legacy WS L832–1010), on the
 // API. Counts, money and rights status are the server's; the client only filters what the server returned.
+import { RemoveButton } from '../modals/manage';
 import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import type { Collaboration, FeatureInterestRequest, Opportunity, PlanCalendar } from '@grovyn/api-client';
@@ -281,8 +282,7 @@ export function CollabsView() {
                   <span className="row">
                     {c.agreedFeePaise ? (
                       <span className="sm">
-                        <b>{money(c.money.receivedPaise)}</b>{' '}
-                        <span className="mut">of {money(c.agreedFeePaise)}</span>
+                        <b>{money(c.money.receivedPaise)}</b> <span className="mut">of {money(c.agreedFeePaise)}</span>
                       </span>
                     ) : (
                       <Badge text={c.with.kind === 'CREATOR' ? 'Creator collaboration' : 'Barter only'} tone="if" />
@@ -750,6 +750,16 @@ function OpportunityList() {
                   ))}
                   {b ? <Badge text={b} tone="lm" /> : null}
                 </div>
+                {o.myApplication && o.myApplication.status !== 'WITHDRAWN' ? (
+                  <div className="row mt">
+                    <RemoveButton
+                      label="Withdraw application"
+                      ask="Withdraw your application?"
+                      done="Application withdrawn."
+                      write={() => client.withdrawOpportunityApplication({ id: o.myApplication!.id })}
+                    />
+                  </div>
+                ) : null}
                 {!o.myApplication && o.applyOpen ? (
                   <div className="row mt">
                     <button className="btn pri" type="button" onClick={() => ws.openModal(<ApplyModal o={o} />)}>

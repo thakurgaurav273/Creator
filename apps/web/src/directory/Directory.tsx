@@ -911,6 +911,12 @@ function useSavedId(slug: string, enabled: boolean) {
   );
 }
 
+/** Counts a view or click for the creator's Insights. Fire and forget: tracking never gets in a visitor's way. */
+function track(slug: string, kind: 'PROFILE_VIEW' | 'PORTFOLIO_VIEW' | 'SHARE' | 'ENQUIRY_CLICK') {
+  const referrer = kind === 'PROFILE_VIEW' ? document.referrer.slice(0, 500) || null : null;
+  void client.recordInsightEvent({ body: { slug, kind, referrer } }).catch(() => undefined);
+}
+
 const forEnquiry = (p: PublicProfile) => ({ slug: p.slug, name: p.displayName, category: p.category?.label ?? null });
 
 function ProfilePage({ d }: { d: Dir }) {
@@ -927,6 +933,10 @@ function ProfilePage({ d }: { d: Dir }) {
       .querySelector('meta[name=description]')
       ?.setAttribute('content', [c.headline, describe(c)].filter(Boolean).join('. '));
   }, [c]);
+  const viewed = c?.slug;
+  useEffect(() => {
+    if (viewed) track(viewed, 'PROFILE_VIEW');
+  }, [viewed]);
   if (r.isPending) return <p className="sm mut">Loading profile…</p>;
   if (!c)
     return r.error instanceof ApiError && r.error.status === 404 ? (
@@ -953,7 +963,10 @@ function ProfilePage({ d }: { d: Dir }) {
   const rate = rupees(c.publicRateFromPaise);
   const platforms = Array.from(new Set(c.socials.map((s) => s.platform)));
   const where = place(c.location);
-  const enquire = () => d.openModal(<EnquiryModal people={[forEnquiry(c)]} d={d} />);
+  const enquire = () => {
+    track(c.slug, 'ENQUIRY_CLICK');
+    d.openModal(<EnquiryModal people={[forEnquiry(c)]} d={d} />);
+  };
   const actions = own ? (
     <Link className="btn pri" to="/app/profile">
       Edit my profile
@@ -1059,7 +1072,13 @@ function ProfilePage({ d }: { d: Dir }) {
                         : 'No figures shared'}
                     </p>
                     {w.url ? (
-                      <a className="xs" href={w.url} target="_blank" rel="noopener noreferrer nofollow">
+                      <a
+                        className="xs"
+                        href={w.url}
+                        target="_blank"
+                        rel="noopener noreferrer nofollow"
+                        onClick={() => track(c.slug, 'PORTFOLIO_VIEW')}
+                      >
                         Open the post <Icon name="ext" size={11} style={{ display: 'inline' }} />
                       </a>
                     ) : null}
@@ -1769,6 +1788,7 @@ function ReportModal({ slug, d }: { slug: string; d: Dir }) {
 
 function ShareModal({ c, d }: { c: PublicProfile; d: Dir }) {
   const url = c.url;
+  useEffect(() => track(c.slug, 'SHARE'), [c.slug]);
   return (
     <DModal
       d={d}

@@ -2,6 +2,7 @@
 // Every total here is the server's. Grovyn keeps records; it does not move money.
 import { fmtDay, INVOICE_DISPLAY_LABELS, isoDate } from '@grovyn/contracts';
 import { Icon } from '@grovyn/ui';
+import { RemindersCard } from '../Extras';
 import { client, errorMessage, keys, useApi } from '../../api';
 import { useWs, type WorkspaceUi } from '../context';
 import { Badge, Empty, Head, Kpi, Seg } from '../ui';
@@ -14,6 +15,7 @@ import {
   ReminderModal,
   usePaymentDetails,
 } from '../modals/money';
+import { PaymentsModal, RemoveButton, VoidInvoiceModal } from '../modals/manage';
 import { INVOICE_TONE } from '../drawers/CollabDrawer';
 import { allPages, day, money } from '../data/server';
 
@@ -183,6 +185,32 @@ function Invoices({ onNew }: { onNew: () => void }) {
                           </button>
                         </>
                       ) : null}
+                      {i.receivedPaise > 0 ? (
+                        <button
+                          className="btn sm gh"
+                          type="button"
+                          onClick={() => ws.openModal(<PaymentsModal id={i.id} number={i.number} />)}
+                        >
+                          Payments
+                        </button>
+                      ) : null}
+                      {i.status === 'DRAFT' ? (
+                        <RemoveButton
+                          ask="Delete this draft invoice?"
+                          done="Draft deleted."
+                          write={() => client.deleteInvoice({ id: i.id })}
+                        />
+                      ) : i.status !== 'VOID' ? (
+                        <button
+                          className="btn sm gh"
+                          type="button"
+                          onClick={() =>
+                            ws.openModal(<VoidInvoiceModal id={i.id} number={i.number} version={i.version} />)
+                          }
+                        >
+                          Void
+                        </button>
+                      ) : null}
                       <a
                         className="btn sm gh"
                         href={invoicePrintUrl(i.id)}
@@ -216,6 +244,10 @@ function Invoices({ onNew }: { onNew: () => void }) {
         )}
       </section>
       <p className="xs mut mt">Balance is what you should receive after any TDS. Check GST and TDS with your CA.</p>
+      <a className="btn sm" href="/api/v1/me/money/export.csv" download>
+        Export CSV
+      </a>
+      <RemindersCard />
     </>
   );
 }
@@ -337,6 +369,7 @@ function Expenses() {
               <th>What for</th>
               <th>Collaboration</th>
               <th className="n">Amount</th>
+              <th />
             </tr>
           </thead>
           <tbody>
@@ -346,6 +379,18 @@ function Expenses() {
                 <td>{e.description}</td>
                 <td className="sm">{e.collaboration?.title ?? '–'}</td>
                 <td className="n">{money(e.amountPaise)}</td>
+                <td>
+                  <div className="row" style={{ flexWrap: 'nowrap' }}>
+                    <button className="btn sm gh" type="button" onClick={() => ws.openModal(<ExpenseModal x={e} />)}>
+                      Edit
+                    </button>
+                    <RemoveButton
+                      ask={`Delete the expense "${e.description}"?`}
+                      done="Expense deleted."
+                      write={() => client.deleteExpense({ id: e.id })}
+                    />
+                  </div>
+                </td>
               </tr>
             ))}
           </tbody>

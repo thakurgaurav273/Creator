@@ -18,6 +18,8 @@ import {
   VISIBILITY_KEY_LABELS,
 } from '@grovyn/contracts';
 import { Icon } from '@grovyn/ui';
+import { ImageUpload } from '../ImageUpload';
+import { SocialsCard, UnpublishCard } from '../Extras';
 import { client, keys, useApi } from '../../api';
 import { useWs, type WorkspaceUi } from '../context';
 import { ConfirmModal, useLegacyForm } from '../Modal';
@@ -29,12 +31,18 @@ const KIND = { REEL: 'Reel', YOUTUBE: 'YouTube', PHOTO: 'Photo', LINK: 'Link' } 
 const AVAIL_LABEL = { OPEN: AVAILABILITY[0], LIMITED: AVAILABILITY[1], NOT_AVAILABLE: AVAILABILITY[2] } as const;
 
 /** A piece of work as a tile: its image when there is one, else a plain tile with its title. */
-export function Tile({ w }: { w: Pick<PortfolioItem | PublicWork, 'kind' | 'title'> & { media: { urls: { small: string } | null } | null } }) {
+export function Tile({
+  w,
+}: {
+  w: Pick<PortfolioItem | PublicWork, 'kind' | 'title'> & { media: { urls: { small: string } | null } | null };
+}) {
   const img = w.media?.urls?.small;
   return (
     <div
       className="tile"
-      style={img ? { backgroundImage: `url(${img})`, backgroundSize: 'cover' } : { backgroundColor: 'var(--sf2, #efe9dc)' }}
+      style={
+        img ? { backgroundImage: `url(${img})`, backgroundSize: 'cover' } : { backgroundColor: 'var(--sf2, #efe9dc)' }
+      }
     >
       <span className="k">
         <Badge text={KIND[w.kind]} />
@@ -210,7 +218,13 @@ function Preview({ device }: { device: string }) {
   const q = useApi(keys.of('previewMyProfile'), () => client.previewMyProfile({}));
   return (
     <div className={'frame ' + device} id="pp">
-      {q.data ? <ProfilePreview p={q.data} /> : <p className="sm mut" style={{ padding: 16 }}>Loading preview…</p>}
+      {q.data ? (
+        <ProfilePreview p={q.data} />
+      ) : (
+        <p className="sm mut" style={{ padding: 16 }}>
+          Loading preview…
+        </p>
+      )}
     </div>
   );
 }
@@ -222,7 +236,11 @@ export function ProfileView() {
     <>
       <Head
         title="My profile"
-        desc={'Public at ' + profile.publicUrl.replace(/^https?:\/\//, '') + '. Brands and creators see what you choose to show.'}
+        desc={
+          'Public at ' +
+          profile.publicUrl.replace(/^https?:\/\//, '') +
+          '. Brands and creators see what you choose to show.'
+        }
         actions={
           <>
             <Link className="btn" to={'/creators/' + profile.slug}>
@@ -307,9 +325,7 @@ function EditTab({ p }: { p: MyProfile }) {
         })
       );
       ws.toast(
-        p.status === 'PUBLISHED'
-          ? 'Saved. Changes to a published profile may be checked by the Grovyn team.'
-          : 'Saved.'
+        p.status === 'PUBLISHED' ? 'Saved. Changes to a published profile may be checked by the Grovyn team.' : 'Saved.'
       );
     } catch {
       /* the toast says why */
@@ -322,6 +338,18 @@ function EditTab({ p }: { p: MyProfile }) {
       <div className="stack">
         <section className="card">
           <h2>Your profile</h2>
+          <div className="row">
+            <ImageUpload
+              label="Change photo"
+              purpose="AVATAR"
+              onReady={(avatarMediaId) => client.updateMyProfile({ body: { version: p.version, avatarMediaId } })}
+            />
+            <ImageUpload
+              label="Change cover"
+              purpose="COVER"
+              onReady={(coverMediaId) => client.updateMyProfile({ body: { version: p.version, coverMediaId } })}
+            />
+          </div>
           <label className="lbl" htmlFor="p1">
             Display name
           </label>
@@ -412,118 +440,124 @@ function LinksTab() {
   };
   return (
     <div className="ed">
-      <section className="card">
-        <h2>Links for your bio</h2>
-        <p className="sm mut">
-          Use your Grovyn profile as your link in bio. Add your shop, YouTube, booking form or WhatsApp. Turn a link off
-          to hide it without deleting it.
-        </p>
-        {links.length ? (
-          <ul className="list">
-            {links.map((l, i) => (
-              <li key={l.id}>
-                <div className="grow">
-                  <b className="sm">{l.title}</b>
-                  <div className="xs mut" style={{ wordBreak: 'break-all' }}>
-                    {l.url}
+      <div className="stack">
+        <section className="card">
+          <h2>Links for your bio</h2>
+          <p className="sm mut">
+            Use your Grovyn profile as your link in bio. Add your shop, YouTube, booking form or WhatsApp. Turn a link
+            off to hide it without deleting it.
+          </p>
+          {links.length ? (
+            <ul className="list">
+              {links.map((l, i) => (
+                <li key={l.id}>
+                  <div className="grow">
+                    <b className="sm">{l.title}</b>
+                    <div className="xs mut" style={{ wordBreak: 'break-all' }}>
+                      {l.url}
+                    </div>
                   </div>
-                </div>
-                <input
-                  type="checkbox"
-                  className="tog"
-                  aria-label={'Show ' + l.title + ' on my profile'}
-                  checked={l.enabled}
-                  onChange={(e) => {
-                    const on = e.target.checked;
-                    void ws
-                      .run(() => client.updateBioLink({ id: l.id, body: { enabled: on } }))
-                      .then(() => ws.toast(on ? 'Shown on your profile.' : 'Hidden from your profile.'))
-                      .catch(() => undefined);
-                  }}
-                />
-                <button
-                  className="btn sm gh"
-                  type="button"
-                  aria-label="Move up"
-                  disabled={i === 0}
-                  onClick={() => move(i, -1)}
-                >
-                  <Icon name="up" size={14} />
-                </button>
-                <button
-                  className="btn sm gh"
-                  type="button"
-                  aria-label="Move down"
-                  disabled={i === links.length - 1}
-                  onClick={() => move(i, 1)}
-                >
-                  <Icon name="down" size={14} />
-                </button>
-                <button
-                  className="btn sm gh"
-                  type="button"
-                  aria-label={'Delete ' + l.title}
-                  onClick={() =>
-                    ws.openModal(
-                      <ConfirmModal
-                        message="Delete this link?"
-                        onConfirm={async () => {
-                          await ws.run(() => client.deleteBioLink({ id: l.id }));
-                        }}
-                      />
-                    )
-                  }
-                >
-                  <Icon name="trash" size={14} />
-                </button>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <Empty title={q.isPending ? 'Loading…' : 'No links yet.'} sub="Add the links you would usually put in Linktree." />
-        )}
-        {links.length < MAX_BIO_LINKS ? (
-          <form
-            className="mt"
-            noValidate
-            onSubmit={f.handleSubmit(
-              async (v) => {
-                await ws
-                  .run(() => client.createBioLink({ body: { title: v.t.trim(), url: v.u.trim() } }))
-                  .then(() => {
-                    ws.toast('Link added.');
-                    f.reset();
-                  })
-                  .catch(() => undefined);
-              },
-              (e) => ws.toast(String(Object.values(e)[0]?.message ?? ''), true)
-            )}
-          >
-            <label className="lbl" htmlFor="lk1">
-              Button text
-            </label>
-            <input
-              className="in"
-              id="lk1"
-              maxLength={60}
-              placeholder="e.g. Book a shoot on WhatsApp"
-              {...f.register('t')}
+                  <input
+                    type="checkbox"
+                    className="tog"
+                    aria-label={'Show ' + l.title + ' on my profile'}
+                    checked={l.enabled}
+                    onChange={(e) => {
+                      const on = e.target.checked;
+                      void ws
+                        .run(() => client.updateBioLink({ id: l.id, body: { enabled: on } }))
+                        .then(() => ws.toast(on ? 'Shown on your profile.' : 'Hidden from your profile.'))
+                        .catch(() => undefined);
+                    }}
+                  />
+                  <button
+                    className="btn sm gh"
+                    type="button"
+                    aria-label="Move up"
+                    disabled={i === 0}
+                    onClick={() => move(i, -1)}
+                  >
+                    <Icon name="up" size={14} />
+                  </button>
+                  <button
+                    className="btn sm gh"
+                    type="button"
+                    aria-label="Move down"
+                    disabled={i === links.length - 1}
+                    onClick={() => move(i, 1)}
+                  >
+                    <Icon name="down" size={14} />
+                  </button>
+                  <button
+                    className="btn sm gh"
+                    type="button"
+                    aria-label={'Delete ' + l.title}
+                    onClick={() =>
+                      ws.openModal(
+                        <ConfirmModal
+                          message="Delete this link?"
+                          onConfirm={async () => {
+                            await ws.run(() => client.deleteBioLink({ id: l.id }));
+                          }}
+                        />
+                      )
+                    }
+                  >
+                    <Icon name="trash" size={14} />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <Empty
+              title={q.isPending ? 'Loading…' : 'No links yet.'}
+              sub="Add the links you would usually put in Linktree."
             />
-            <label className="lbl" htmlFor="lk2">
-              Link
-            </label>
-            <input className="in" id="lk2" placeholder="https://" {...f.register('u')} />
-            <p className="xs mut">For WhatsApp, use https://wa.me/ followed by your number with country code.</p>
-            <div className="row mt">
-              <button className="btn" type="submit">
-                Add link
-              </button>
-            </div>
-          </form>
-        ) : (
-          <p className="xs mut mt">You can add up to {MAX_BIO_LINKS} links.</p>
-        )}
-      </section>
+          )}
+          {links.length < MAX_BIO_LINKS ? (
+            <form
+              className="mt"
+              noValidate
+              onSubmit={f.handleSubmit(
+                async (v) => {
+                  await ws
+                    .run(() => client.createBioLink({ body: { title: v.t.trim(), url: v.u.trim() } }))
+                    .then(() => {
+                      ws.toast('Link added.');
+                      f.reset();
+                    })
+                    .catch(() => undefined);
+                },
+                (e) => ws.toast(String(Object.values(e)[0]?.message ?? ''), true)
+              )}
+            >
+              <label className="lbl" htmlFor="lk1">
+                Button text
+              </label>
+              <input
+                className="in"
+                id="lk1"
+                maxLength={60}
+                placeholder="e.g. Book a shoot on WhatsApp"
+                {...f.register('t')}
+              />
+              <label className="lbl" htmlFor="lk2">
+                Link
+              </label>
+              <input className="in" id="lk2" placeholder="https://" {...f.register('u')} />
+              <p className="xs mut">For WhatsApp, use https://wa.me/ followed by your number with country code.</p>
+              <div className="row mt">
+                <button className="btn" type="submit">
+                  Add link
+                </button>
+              </div>
+            </form>
+          ) : (
+            <p className="xs mut mt">You can add up to {MAX_BIO_LINKS} links.</p>
+          )}
+        </section>
+        <SocialsCard />
+      </div>
       <div>
         <div className="row btw" style={{ marginBottom: 10 }}>
           <b className="sm">How it looks</b>
@@ -542,29 +576,32 @@ function VisibilityTab() {
   const keysList = Object.keys(VISIBILITY_KEY_LABELS) as (keyof typeof VISIBILITY_KEY_LABELS)[];
   return (
     <div className="g2">
-      <section className="card">
-        <h2>What others can see and do</h2>
-        {keysList.map((k) => (
-          <div className="sw" key={k}>
-            <span className="sm">{VISIBILITY_KEY_LABELS[k]}</span>
-            <input
-              type="checkbox"
-              aria-label={VISIBILITY_KEY_LABELS[k]}
-              checked={p.visibility[k]}
-              onChange={(e) => {
-                const value = e.target.checked;
-                void ws
-                  .run(() => client.updateMyProfile({ body: { version: p.version, visibility: { [k]: value } } }))
-                  .then(() => ws.toast('Saved.'))
-                  .catch(() => undefined);
-              }}
-            />
-          </div>
-        ))}
-        <p className="xs mut mt">
-          Your email, phone, PAN, bank details, invoices, deals and brand contacts are never public.
-        </p>
-      </section>
+      <div className="stack">
+        <section className="card">
+          <h2>What others can see and do</h2>
+          {keysList.map((k) => (
+            <div className="sw" key={k}>
+              <span className="sm">{VISIBILITY_KEY_LABELS[k]}</span>
+              <input
+                type="checkbox"
+                aria-label={VISIBILITY_KEY_LABELS[k]}
+                checked={p.visibility[k]}
+                onChange={(e) => {
+                  const value = e.target.checked;
+                  void ws
+                    .run(() => client.updateMyProfile({ body: { version: p.version, visibility: { [k]: value } } }))
+                    .then(() => ws.toast('Saved.'))
+                    .catch(() => undefined);
+                }}
+              />
+            </div>
+          ))}
+          <p className="xs mut mt">
+            Your email, phone, PAN, bank details, invoices, deals and brand contacts are never public.
+          </p>
+        </section>
+        <UnpublishCard />
+      </div>
       <section className="card">
         <h2>What Grovyn has checked</h2>
         <div className="vrow">

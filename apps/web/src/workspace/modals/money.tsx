@@ -1,9 +1,24 @@
 // Money modals (legacy invoiceModal, paymentModal, reminderModal, expenseModal; WS L1490–1600) on the API. The
 // server numbers invoices, computes GST, TDS and balances, and writes the reminder text. Grovyn never moves money.
 import { useState } from 'react';
-import type { CollaborationDetail, InvoiceCreateRequest, InvoiceDetail, PaymentDetails } from '@grovyn/api-client';
-import { addDays, expenseSchema, invoiceSchema, isoDate, PAYMENT_MODES, paymentSchema, relDay } from '@grovyn/contracts';
+import type {
+  CollaborationDetail,
+  Expense,
+  InvoiceCreateRequest,
+  InvoiceDetail,
+  PaymentDetails,
+} from '@grovyn/api-client';
+import {
+  addDays,
+  expenseSchema,
+  invoiceSchema,
+  isoDate,
+  PAYMENT_MODES,
+  paymentSchema,
+  relDay,
+} from '@grovyn/contracts';
 import { Icon } from '@grovyn/ui';
+import { SetReminder } from '../Extras';
 import { client, keys, newKey, useApi } from '../../api';
 import { useWs } from '../context';
 import { CancelButton, FormError, Modal, useLegacyForm } from '../Modal';
@@ -56,13 +71,7 @@ function useAllCollabs() {
   );
 }
 
-export function InvoiceNewModal({
-  collabId,
-  kind,
-}: {
-  collabId: string | null;
-  kind?: InvoiceCreateRequest['kind'];
-}) {
+export function InvoiceNewModal({ collabId, kind }: { collabId: string | null; kind?: InvoiceCreateRequest['kind'] }) {
   const pay = usePaymentDetails();
   const collab = useApi(keys.of('getCollaboration', collabId), () => client.getCollaboration({ id: collabId! }), {
     enabled: !!collabId,
@@ -344,32 +353,33 @@ export function ReminderModal({ id }: { id: string }) {
             </p>
           </div>
           <p className="xs mut">{r.note}</p>
+          <SetReminder invoiceId={id} />
         </>
       )}
     </Modal>
   );
 }
 
-export function ExpenseModal() {
+export function ExpenseModal({ x }: { x?: Expense }) {
   const ws = useWs();
   const collabs = useAllCollabs();
-  const f = useLegacyForm(expenseSchema, { t: '', a: '', c: '' });
+  const f = useLegacyForm(expenseSchema, {
+    t: x?.description ?? '',
+    a: x ? rupeesOf(x.amountPaise) : '',
+    c: x?.collaboration?.id ?? '',
+  });
   return (
     <Modal
-      title="Add expense"
+      title={x ? 'Edit expense' : 'Add expense'}
       onSubmit={f.handleSubmit(async (v) => {
         try {
+          const body = { description: v.t.trim(), amountPaise: paiseOf(v.a) ?? 0, collaborationId: orNull(v.c) };
           await ws.run(() =>
-            client.createExpense({
-              body: {
-                description: v.t.trim(),
-                amountPaise: paiseOf(v.a) ?? 0,
-                spentOn: isoDate(ws.now),
-                collaborationId: orNull(v.c),
-              },
-            })
+            x
+              ? client.updateExpense({ id: x.id, body })
+              : client.createExpense({ body: { ...body, spentOn: isoDate(ws.now) } })
           );
-          ws.toast('Expense added.');
+          ws.toast(x ? 'Expense saved.' : 'Expense added.');
           ws.closeModal();
         } catch {
           /* the toast says why */
@@ -379,7 +389,7 @@ export function ExpenseModal() {
         <>
           <CancelButton />
           <button className="btn pri" type="submit">
-            Add
+            {x ? 'Save' : 'Add'}
           </button>
         </>
       }

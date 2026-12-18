@@ -1,5 +1,6 @@
 // Collaboration drawer (legacy openCollab, WS L1322–1470) on /me/collaborations/{id} and its invoices. Money,
 // rights status and deliverable counts are the server's; writes send the collaboration's version where it has one.
+import { CampaignMetrics, RemoveButton } from '../modals/manage';
 import { useState } from 'react';
 import type { CollaborationDetail, Deliverable } from '@grovyn/api-client';
 import {
@@ -94,6 +95,7 @@ export function CollabDrawer({ id }: { id: string }) {
       />
       <div className="mt">
         {t === 'overview' ? <BriefTab key={c.id + c.version} c={c} /> : null}
+        {t === 'overview' ? <CampaignMetrics collabId={c.id} /> : null}
         {t === 'dels' ? <DeliverablesTab c={c} /> : null}
         {t === 'terms' ? <TermsTab key={c.id + c.version + JSON.stringify(c.usageRights)} c={c} /> : null}
         {t === 'money' ? <MoneyTab c={c} /> : null}
@@ -429,6 +431,12 @@ function DeliverableRow({ c, x }: { c: C; x: Deliverable }) {
         <button className="btn sm" type="button" onClick={() => ws.openModal(<ChangeRequestModal x={x} />)}>
           Log change request
         </button>
+        <RemoveButton
+          label="Remove deliverable"
+          ask="Remove this deliverable from the collaboration?"
+          done="Deliverable removed."
+          write={() => client.deleteDeliverable({ id: x.id })}
+        />
       </div>
     </div>
   );

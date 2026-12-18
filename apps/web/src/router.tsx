@@ -1,3 +1,4 @@
+import { SharedKitPage } from './shared/SharedKit';
 import { useEffect } from 'react';
 import { createBrowserRouter, Link, Navigate, useLocation, useNavigate } from 'react-router';
 import { Landing } from './landing/Landing';
@@ -43,6 +44,7 @@ function NotFound() {
 
 export const router = createBrowserRouter([
   { path: '/', element: <Landing /> },
+  { path: '/kit/:token', element: <SharedKitPage /> },
   { path: '/creators', element: <DirectoryEntry /> },
   { path: '/creators/shortlist', element: <DirectoryApp page="shortlist" /> },
   { path: '/creators/:slug', element: <DirectoryApp page="profile" /> },

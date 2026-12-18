@@ -17,6 +17,8 @@ export type RouteKey =
   | 'profiles'
   | 'creators'
   | 'leads'
+  | 'inbox'
+  | 'opportunities'
   | 'safety'
   | 'privacy'
   | 'ops'
