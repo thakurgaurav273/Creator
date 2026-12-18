@@ -8,7 +8,7 @@ A creator network: creators apply, get reviewed, publish a profile, run their de
 | Web app | `apps/web` | React 19 + Vite: landing, public directory and profiles, the creator workspace. |
 | Admin console | `apps/admin` | React 19 + Vite: review queue, creators, leads, safety, privacy, team, settings. |
 | Contracts, client | `packages/contracts`, `packages/api-client` | Shared zod schemas and rules; typed client generated from the OpenAPI document. |
-| End-to-end tests | `tests/e2e` | Playwright against the compose stack (scenarios 1–6). |
+| End-to-end tests | `tests/e2e` | Playwright against the compose stack (scenarios 1–9). |
 | Load test | `tests/load` | Dependency-free script; see `docs/CAPACITY.md`. |
 
 ## Run it from a fresh clone
