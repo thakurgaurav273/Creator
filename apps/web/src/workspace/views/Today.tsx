@@ -1,5 +1,6 @@
 // Today (legacy vToday, WS L683–760) on GET /me/today: the server groups the tasks, counts what needs the creator
 // and computes the money strip and network numbers. This view only lays them out.
+import { FinishedTasksModal, TaskMenu } from '../modals/edit';
 import type { CSSProperties } from 'react';
 import { Link } from 'react-router';
 import type { SetupChecklist, Task, TodayResponse } from '@grovyn/api-client';
@@ -141,6 +142,9 @@ export function TodayView() {
               onChange={(v) => ws.setUi({ tf: v })}
             />
           </div>
+          <button className="btn sm gh" type="button" onClick={() => ws.openModal(<FinishedTasksModal />)}>
+            Finished tasks
+          </button>
           {nonEmpty.length ? (
             nonEmpty.map((g) => (
               <TaskGroup key={g.bucket} title={BUCKET[g.bucket][0]} tone={BUCKET[g.bucket][1]} tasks={g.items} />
@@ -301,6 +305,7 @@ function TaskRow({ x }: { x: Task }) {
       </div>
       <div className="row">
         <TaskActions x={x} />
+        <TaskMenu x={x} />
       </div>
     </div>
   );

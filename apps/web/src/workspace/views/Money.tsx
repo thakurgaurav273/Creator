@@ -1,5 +1,6 @@
 // Money (legacy vMoney, WS L1012–1110) on /me/money/summary, /me/invoices, /me/money/barter and /me/expenses.
 // Every total here is the server's. Grovyn keeps records; it does not move money.
+import { InvoiceEditModal } from '../modals/edit';
 import { fmtDay, INVOICE_DISPLAY_LABELS, isoDate } from '@grovyn/contracts';
 import { Icon } from '@grovyn/ui';
 import { RemindersCard } from '../Extras';
@@ -192,6 +193,15 @@ function Invoices({ onNew }: { onNew: () => void }) {
                           onClick={() => ws.openModal(<PaymentsModal id={i.id} number={i.number} />)}
                         >
                           Payments
+                        </button>
+                      ) : null}
+                      {i.status !== 'VOID' ? (
+                        <button
+                          className="btn sm gh"
+                          type="button"
+                          onClick={() => ws.openModal(<InvoiceEditModal id={i.id} />)}
+                        >
+                          Edit
                         </button>
                       ) : null}
                       {i.status === 'DRAFT' ? (

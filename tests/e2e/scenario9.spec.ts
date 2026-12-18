@@ -102,7 +102,9 @@ test('correct invoices and expenses, add a photo, share the kit, and take a prof
   await console_.locator('#rm1').fill('Restored by the e2e run');
   await console_.getByRole('button', { name: 'Restore', exact: true }).click();
   await expect(drawer.getByRole('button', { name: 'Take profile down' })).toBeVisible();
+  await expect(console_.locator('#rm1')).toHaveCount(0);
   await console_.keyboard.press('Escape');
+  await expect(drawer).not.toHaveClass(/open/);
   await console_.goto(ADMIN + '/#inbox');
   await expect(console_.getByText(sent)).toBeVisible();
 
@@ -120,4 +122,86 @@ test('correct invoices and expenses, add a photo, share the kit, and take a prof
   await expect(row.getByRole('button', { name: 'Close' })).toBeVisible();
   const s = await staff();
   expect(JSON.stringify((await s.get('/api/v1/admin/opportunities')).body)).toContain(title);
+});
+
+test('edit what was added earlier: tasks, services, audience, invoices and opportunities', async ({ page, browser }) => {
+  const c = await newCreator('Edit Creator ' + uid(), { publish: true });
+  const due = new Date(Date.now() + 7 * 864e5).toISOString().slice(0, 10);
+  const post = async (path: string, body: object, headers?: Record<string, string>) => {
+    const r = await c.client.post(path, body, headers);
+    expect(r.status, path + ' ' + JSON.stringify(r.body)).toBe(201);
+  };
+  await post('/api/v1/me/tasks', { title: 'Buy a light', dueOn: new Date().toISOString().slice(0, 10) });
+  await post('/api/v1/me/services', { name: 'Reel', rateVisibility: 'PUBLIC_RANGE' });
+  await post('/api/v1/me/audience', { rows: [{ label: 'Followers', value: '100' }], asOf: due.slice(0, 4) + '-01-01' });
+  await post(
+    '/api/v1/me/invoices',
+    {
+      clientName: 'Edit Cafe',
+      lines: [{ description: 'One reel', unitPricePaise: 500000 }],
+      gstRateBp: 0,
+      gstType: 'NONE',
+      tdsRateBp: 0,
+      dueDate: due,
+      issueNow: false,
+    },
+    { 'Idempotency-Key': 'e2e9-draft-' + uid() }
+  );
+  await signIn(page, c.email);
+
+  // Tasks: edit, snooze, finish and reopen, delete.
+  await page.goto('/app/today');
+  const task = page.locator('.task', { hasText: 'Buy a' });
+  await task.getByRole('button', { name: 'Edit' }).click();
+  await page.locator('#te1').fill('Buy a ring light');
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await toast(page, 'Task saved');
+  await page.getByRole('checkbox', { name: 'Mark done: Buy a ring light' }).check();
+  await toast(page, 'Done');
+  await page.getByRole('button', { name: 'Finished tasks' }).click();
+  await page.getByRole('button', { name: 'Reopen' }).click();
+  await toast(page, 'Task reopened');
+  await page.keyboard.press('Escape');
+  await task.getByRole('button', { name: 'Tomorrow' }).click();
+  await toast(page, 'Snoozed');
+  await expect(task).toHaveCount(0);
+
+  // Services and audience figures.
+  await page.goto('/app/profile');
+  await page.getByRole('tab', { name: /services/i }).or(page.getByRole('button', { name: /services/i })).first().click();
+  await page.getByRole('button', { name: 'Edit', exact: true }).click();
+  await page.locator('#se1').fill('Reel with voiceover');
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await toast(page, 'Service saved');
+  await page.getByRole('tab', { name: /audience/i }).or(page.getByRole('button', { name: /audience/i })).first().click();
+  await page.locator('#au1').fill('Followers: 150');
+  await page.getByRole('button', { name: 'Correct the latest entry' }).click();
+  await toast(page, 'Corrected');
+  await page.getByRole('button', { name: 'Delete the latest entry' }).click();
+  await confirm(page);
+  await toast(page, 'Figures deleted');
+
+  // A draft invoice.
+  await page.goto('/app/money');
+  await page.getByRole('button', { name: 'Edit', exact: true }).click();
+  await page.locator('#ie2').fill('6500');
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await toast(page, 'Invoice saved');
+  await expect(page.locator('tr', { hasText: 'Edit Cafe' })).toContainText('6,500');
+
+  // Staff edit a listing.
+  const title = 'Edit listing ' + uid();
+  const { storageState } = JSON.parse(readFileSync(STATE, 'utf8')) as { storageState: string };
+  const console_ = await (await browser.newContext({ storageState })).newPage();
+  await console_.goto(ADMIN + '/#opportunities');
+  await console_.getByRole('button', { name: 'New opportunity' }).click();
+  await console_.locator('#op1').fill('Edit Cafe');
+  await console_.locator('#op2').fill(title);
+  await console_.locator('#op3').fill('Two reels about the new menu, shot in Raipur.');
+  await console_.locator('#op4').fill(due);
+  await console_.getByRole('button', { name: 'Save draft' }).click();
+  await console_.getByRole('row', { name: new RegExp(title) }).getByRole('button', { name: 'Edit' }).click();
+  await console_.locator('#op2').fill(title + ' updated');
+  await console_.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(console_.getByRole('row', { name: new RegExp(title + ' updated') })).toBeVisible();
 });

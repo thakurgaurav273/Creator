@@ -1,5 +1,6 @@
 // Fixing mistakes in the creator's own records: payments, voided invoices, contacts, campaign figures and
 // reminders. Every rule (what may be deleted or voided) is the server's; a refusal shows as a toast.
+import { MetricEditModal } from './edit';
 import { useState } from 'react';
 import type { BrandContact, CampaignMetric } from '@grovyn/api-client';
 import { fmtDay, isoDate } from '@grovyn/contracts';
@@ -178,6 +179,9 @@ export function CampaignMetrics({ collabId }: { collabId: string }) {
                 <b>{m.metric}</b>: {m.value.toLocaleString('en-IN')}{' '}
                 <span className="xs mut">{fmtDay(at(m.recordedOn))}</span>
               </span>
+              <button className="btn sm gh" type="button" onClick={() => ws.openModal(<MetricEditModal x={m} />)}>
+                Edit
+              </button>
               <RemoveButton
                 ask={`Delete the ${m.metric} figure?`}
                 done="Figure deleted."

@@ -1,5 +1,7 @@
 // My profile (legacy vProfile, WS L1372–1470) on /me/profile and its parts: bio links, services, audience snapshots,
 // socials and the trust summary. The preview is the server's own preview of the public page (/me/profile/preview).
+import { ServiceEditModal } from '../modals/edit';
+import { RemoveButton } from '../modals/manage';
 import { useState } from 'react';
 import { Link } from 'react-router';
 import type { MyProfile, PortfolioItem, PublicProfile, PublicWork } from '@grovyn/api-client';
@@ -343,6 +345,12 @@ function EditTab({ p }: { p: MyProfile }) {
               label="Change photo"
               purpose="AVATAR"
               onReady={(avatarMediaId) => client.updateMyProfile({ body: { version: p.version, avatarMediaId } })}
+            />
+            <RemoveButton
+              label="Remove photo"
+              ask="Remove your profile photo?"
+              done="Photo removed."
+              write={() => client.updateMyProfile({ body: { version: p.version, avatarMediaId: null } })}
             />
             <ImageUpload
               label="Change cover"
@@ -689,6 +697,9 @@ function ServicesTab() {
                 <div className="xs mut">{s.description}</div>
               </div>
               {s.rateMinPaise != null ? <b>from {money(s.rateMinPaise)}</b> : null}
+              <button className="btn sm gh" type="button" onClick={() => ws.openModal(<ServiceEditModal x={s} />)}>
+                Edit
+              </button>
               <button
                 className="btn sm gh"
                 type="button"
@@ -767,6 +778,16 @@ function AudienceTab() {
   return <AudienceForm key={a.latest?.id ?? 'none'} latest={a.latest} />;
 }
 
+/** "Label: value" lines as rows; anything else is ignored. */
+function audienceRows(text: string) {
+  return text
+    .split('\n')
+    .map((line) => line.split(':'))
+    .filter((x) => x.length >= 2 && x[0]!.trim())
+    .map(([label, ...rest]) => ({ label: label!.trim(), value: rest.join(':').trim() }))
+    .filter((r) => r.value);
+}
+
 function AudienceForm({ latest }: { latest: ReturnType<typeof useLatestAudience>['latest'] }) {
   const ws = useWs();
   const f = useLegacyForm(audienceSchema, {
@@ -786,12 +807,7 @@ function AudienceForm({ latest }: { latest: ReturnType<typeof useLatestAudience>
       <form
         noValidate
         onSubmit={f.handleSubmit(async (v) => {
-          const rows = v.rows
-            .split('\n')
-            .map((line) => line.split(':'))
-            .filter((x) => x.length >= 2 && x[0]!.trim())
-            .map(([label, ...rest]) => ({ label: label!.trim(), value: rest.join(':').trim() }))
-            .filter((r) => r.value);
+          const rows = audienceRows(v.rows);
           if (!rows.length) return ws.toast('Add at least one line, like "Followers: 5,200".', true);
           await ws
             .run(() => client.createAudienceSnapshot({ body: { rows, sourceNote: orNull(v.src), asOf: v.at } }))
@@ -827,6 +843,35 @@ function AudienceForm({ latest }: { latest: ReturnType<typeof useLatestAudience>
           <button className="btn pri" type="submit">
             Save
           </button>
+          {latest ? (
+            <>
+              <button
+                className="btn"
+                type="button"
+                onClick={f.handleSubmit(async (v) => {
+                  const rows = audienceRows(v.rows);
+                  if (!rows.length) return ws.toast('Add at least one line, like "Followers: 5,200".', true);
+                  await ws
+                    .run(() =>
+                      client.updateAudienceSnapshot({
+                        id: latest.id,
+                        body: { rows, sourceNote: orNull(v.src), asOf: v.at },
+                      })
+                    )
+                    .then(() => ws.toast('Corrected.'))
+                    .catch(() => undefined);
+                })}
+              >
+                Correct the latest entry
+              </button>
+              <RemoveButton
+                label="Delete the latest entry"
+                ask="Delete the latest audience figures?"
+                done="Figures deleted."
+                write={() => client.deleteAudienceSnapshot({ id: latest.id })}
+              />
+            </>
+          ) : null}
         </div>
       </form>
     </section>

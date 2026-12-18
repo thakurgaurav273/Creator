@@ -4,6 +4,7 @@ import { addDays, fmtDay, fmtDayLong, isoDate } from '@grovyn/contracts';
 import { client, keys, useApi } from '../api';
 import { useWs } from './context';
 import { at } from './data/server';
+import { ReminderEditModal } from './modals/edit';
 import { RemoveButton } from './modals/manage';
 
 export function SocialsCard() {
@@ -134,6 +135,7 @@ export function SessionsCard() {
 
 /** Upcoming reminders the creator set for themselves; renders nothing when there are none. */
 export function RemindersCard() {
+  const ws = useWs();
   const q = useApi(keys.of('listReminders'), () => client.listReminders({ query: {} }));
   const items = q.data?.items ?? [];
   if (!items.length) return null;
@@ -147,6 +149,9 @@ export function RemindersCard() {
               <b>{r.invoiceNumber ?? 'Invoice'}</b> · {fmtDay(at(r.remindAt))}
               {r.note ? ' · ' + r.note : ''}
             </span>
+            <button className="btn sm gh" type="button" onClick={() => ws.openModal(<ReminderEditModal x={r} />)}>
+              Edit
+            </button>
             <RemoveButton
               ask="Delete this reminder?"
               done="Reminder deleted."

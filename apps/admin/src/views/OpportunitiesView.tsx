@@ -23,7 +23,7 @@ export function OpportunitiesView() {
   return (
     <>
       <div className="row">
-        <button className="btn pri" type="button" onClick={() => c.openModal(<NewModal />)}>
+        <button className="btn pri" type="button" onClick={() => c.openModal(<FormModal />)}>
           New opportunity
         </button>
       </div>
@@ -49,14 +49,20 @@ export function OpportunitiesView() {
                 <button className="btn sm" type="button" key="a" onClick={() => setOpen(o.id)}>
                   {o.applications} to view
                 </button>,
-                <button
-                  className="btn sm"
-                  type="button"
-                  key="m"
-                  onClick={() => void move(o, o.status === 'DRAFT' ? 'publish' : o.status === 'OPEN' ? 'close' : 'reopen')}
-                >
-                  {o.status === 'DRAFT' ? 'Publish' : o.status === 'OPEN' ? 'Close' : 'Reopen'}
-                </button>,
+                <span className="row" key="m" style={{ flexWrap: 'nowrap' }}>
+                  <button className="btn sm" type="button" onClick={() => c.openModal(<FormModal o={o} />)}>
+                    Edit
+                  </button>
+                  <button
+                    className="btn sm"
+                    type="button"
+                    onClick={() =>
+                      void move(o, o.status === 'DRAFT' ? 'publish' : o.status === 'OPEN' ? 'close' : 'reopen')
+                    }
+                  >
+                    {o.status === 'DRAFT' ? 'Publish' : o.status === 'OPEN' ? 'Close' : 'Reopen'}
+                  </button>
+                </span>,
               ],
             }))}
           />
@@ -110,18 +116,20 @@ function Applications({ id }: { id: string }) {
   );
 }
 
-function NewModal() {
+function FormModal({ o }: { o?: AdminOpportunity }) {
   const c = useConsole();
-  const [brand, setBrand] = useState('');
-  const [title, setTitle] = useState('');
-  const [description, setDescription] = useState('');
-  const [applyBy, setApplyBy] = useState('');
+  const [brand, setBrand] = useState(o?.brandDisplayName ?? '');
+  const [title, setTitle] = useState(o?.title ?? '');
+  const [description, setDescription] = useState(o?.description ?? '');
+  const [applyBy, setApplyBy] = useState(o?.applyBy ?? '');
   const s = useSubmit(
-    () =>
-      client.createOpportunity({
-        body: { brandDisplayName: brand.trim(), title: title.trim(), description: description.trim(), applyBy },
-      }),
-    'Draft saved. Publish it when it is ready.'
+    () => {
+      const body = { brandDisplayName: brand.trim(), title: title.trim(), description: description.trim(), applyBy };
+      return o
+        ? client.updateOpportunity({ id: o.id, body: { ...body, version: o.version } })
+        : client.createOpportunity({ body });
+    },
+    o ? 'Saved.' : 'Draft saved. Publish it when it is ready.'
   );
   const field = (idAttr: string, label: string, value: string, set: (v: string) => void, type = 'text') => (
     <>
@@ -133,7 +141,7 @@ function NewModal() {
   );
   return (
     <ModalShell
-      title="New opportunity"
+      title={o ? 'Edit opportunity' : 'New opportunity'}
       onClose={c.closeModal}
       onSubmit={() => {
         if (!brand.trim() || !title.trim() || !description.trim() || !applyBy) return c.toast('Fill in every field.');
@@ -150,7 +158,7 @@ function NewModal() {
           {field('op4', 'Apply by', applyBy, setApplyBy, 'date')}
         </>
       }
-      footer={<Foot busy={s.busy} label="Save draft" />}
+      footer={<Foot busy={s.busy} label={o ? 'Save' : 'Save draft'} />}
     />
   );
 }
