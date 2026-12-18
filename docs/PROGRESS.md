@@ -362,3 +362,19 @@ See FRONTEND_CONTRACT.md §8.2 ("API ready, no UI yet"). Will be copied here as 
 
 ## Out of scope (returns 501)
 public feed, messaging, AI features, payment settlement, e-signatures, team accounts, gamification, official social API integrations, Instagram automations, emails to brands on a creator's behalf.
+
+## Verification run (2026-12-17)
+The runs that P8b, P9 and P10 left open because Docker was down, done on one fresh stack with nothing mocked: PostgreSQL 16, SeaweedFS 4.57 (`weed mini`, the compose image's binary), a Mailpit-compatible SMTP catcher, the API and worker from `dist/`, and the built web and admin apps behind a proxy with the nginx template's routes. Docker Hub was unreachable from the machine, so the services ran natively.
+
+Commands run and results:
+- `pnpm install --frozen-lockfile` → OK. `pnpm typecheck` → 9/9. `pnpm lint` → 9/9. `pnpm openapi:check`, `pnpm client:check` → up to date. `pnpm build` → OK.
+- `migrate up` → all 13 migrations, including 0011 invites, 0012 maintenance and 0013 email suppressions, which had not run against a database before; three `down` then `up` → OK; reference seed → applied.
+- `pnpm test:unit` → **601 passed**, 18 files.
+- Integration (`TEST_PG_ADMIN_URL=…` `TEST_S3_ENDPOINT=…`) → **206 passed**, 23 files, including `invites.int.test.ts` and `suppression.int.test.ts` (first run) and the S3 adapter against SeaweedFS.
+- `pnpm test:e2e` → **6 passed** (scenarios 1–6 together, 1.1 min), including scenario 5's export through the worker to object storage and scenario 6 in the admin console.
+
+Test harness changes:
+- `apps/api/test/global-setup.ts`: `TEST_PG_ADMIN_URL` (a superuser URL) uses an existing PostgreSQL instead of a Testcontainers one; the two roles are created or reset to the test passwords. Without it nothing changes.
+- `apps/api/src/lib/storage.int.test.ts`: `TEST_S3_ENDPOINT` (with `TEST_S3_BUCKET`, `TEST_S3_KEY_ID`, `TEST_S3_SECRET`) uses a running S3 server instead of a container.
+
+Still open: the browser click-through checklist for the admin console, the load measurements, the restore drill, axe; staging and production deploys (skipped by the founder); the GitHub CI run (Q38).

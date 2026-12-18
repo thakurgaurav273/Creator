@@ -15,18 +15,29 @@ declare module 'vitest' {
 let container: StartedPostgreSqlContainer | undefined;
 
 export default async function setup(project: TestProject): Promise<() => Promise<void>> {
-  container = await new PostgreSqlContainer('postgres:17-alpine')
-    .withDatabase('postgres')
-    .withUsername('postgres')
-    .withPassword('postgres')
-    .start();
-  const adminUrl = container.getConnectionUri();
+  // TEST_PG_ADMIN_URL: use an existing PostgreSQL (superuser URL) instead of starting a container, for machines
+  // where Docker cannot pull images. Each test file still gets its own throwaway database.
+  let adminUrl = process.env.TEST_PG_ADMIN_URL;
+  if (!adminUrl) {
+    container = await new PostgreSqlContainer('postgres:17-alpine')
+      .withDatabase('postgres')
+      .withUsername('postgres')
+      .withPassword('postgres')
+      .start();
+    adminUrl = container.getConnectionUri();
+  }
 
-  // Same roles as infra/postgres/init/10-roles.sh (BUILD_SPEC §6 DB roles).
+  // Same roles as infra/postgres/init/10-roles.sh (BUILD_SPEC §6 DB roles). On an existing server the roles may
+  // already exist; they are reset to the test passwords.
   const admin = new pg.Client({ connectionString: adminUrl });
   await admin.connect();
-  await admin.query(`CREATE ROLE app_migrator LOGIN PASSWORD '${TEST_ROLE_PASSWORDS.migrator}'`);
-  await admin.query(`CREATE ROLE app_runtime LOGIN PASSWORD '${TEST_ROLE_PASSWORDS.runtime}'`);
+  for (const [role, password] of [
+    ['app_migrator', TEST_ROLE_PASSWORDS.migrator],
+    ['app_runtime', TEST_ROLE_PASSWORDS.runtime],
+  ] as const) {
+    const exists = await admin.query('SELECT 1 FROM pg_roles WHERE rolname = $1', [role]);
+    await admin.query(`${exists.rowCount ? 'ALTER' : 'CREATE'} ROLE ${role} LOGIN PASSWORD '${password}'`);
+  }
   await admin.end();
 
   project.provide('pgAdminUrl', adminUrl);

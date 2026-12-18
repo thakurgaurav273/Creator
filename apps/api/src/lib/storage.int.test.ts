@@ -4,16 +4,19 @@ import { createS3Storage, ObjectTooLargeError, type ObjectStorage } from './stor
 
 // The S3 adapter against a real S3 API: SeaweedFS, the same image docker-compose uses locally (R2 in production).
 // Proves the presigned PUT (signed content type and length), head, get with a size cap, put and delete.
+// TEST_S3_ENDPOINT (with TEST_S3_BUCKET, TEST_S3_KEY_ID, TEST_S3_SECRET) uses an S3 server that is already running
+// instead of a container, like TEST_PG_ADMIN_URL for the database.
 
 const IMAGE = 'chrislusf/seaweedfs:4.57';
-const BUCKET = 'grovyn-media-test';
-const KEY_ID = 'grovyntest';
-const SECRET = 'grovyntestsecret';
+const EXTERNAL = process.env.TEST_S3_ENDPOINT;
+const BUCKET = (EXTERNAL && process.env.TEST_S3_BUCKET) || 'grovyn-media-test';
+const KEY_ID = (EXTERNAL && process.env.TEST_S3_KEY_ID) || 'grovyntest';
+const SECRET = (EXTERNAL && process.env.TEST_S3_SECRET) || 'grovyntestsecret';
 
-let container: StartedTestContainer;
+let container: StartedTestContainer | undefined;
 let storage: ObjectStorage;
 
-beforeAll(async () => {
+const startContainer = async () => {
   container = await new GenericContainer(IMAGE)
     .withCommand(['mini', '-dir=/data', `-bucket=${BUCKET}`, '-master.telemetry=false'])
     .withEnvironment({ AWS_ACCESS_KEY_ID: KEY_ID, AWS_SECRET_ACCESS_KEY: SECRET })
@@ -21,8 +24,12 @@ beforeAll(async () => {
     .withWaitStrategy(Wait.forListeningPorts())
     .withStartupTimeout(120_000)
     .start();
+  return `http://${container.getHost()}:${container.getMappedPort(8333)}`;
+};
+
+beforeAll(async () => {
   storage = createS3Storage({
-    endpoint: `http://${container.getHost()}:${container.getMappedPort(8333)}`,
+    endpoint: EXTERNAL ?? (await startContainer()),
     publicEndpoint: undefined,
     region: 'us-east-1',
     bucket: BUCKET,
@@ -68,7 +75,11 @@ describe('S3 storage (SeaweedFS)', () => {
   it('refuses a PUT whose content type differs from the signed one', async () => {
     const body = Buffer.from('<svg/>');
     const slot = await storage.presignPut('media/test/two', 'image/png', body.length, 900);
-    const put = await fetch(slot.url, { method: 'PUT', headers: { ...slot.headers, 'Content-Type': 'image/svg+xml' }, body });
+    const put = await fetch(slot.url, {
+      method: 'PUT',
+      headers: { ...slot.headers, 'Content-Type': 'image/svg+xml' },
+      body,
+    });
     expect(put.status).toBe(403);
     expect(await storage.head('media/test/two')).toBeNull();
   });
