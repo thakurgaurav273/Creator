@@ -57,7 +57,10 @@ export function useLabels() {
     format: (s: string) => find(ref?.formats, s),
     collabType: (s: string) => find(ref?.collabTypes, s),
     platform: (s: string | null | undefined) =>
-      s ? (ref?.contentPlatforms.find((o) => o.slug === s) ?? ref?.socialPlatforms.find((o) => o.slug === s))?.label ?? s : '',
+      s
+        ? ((ref?.contentPlatforms.find((o) => o.slug === s) ?? ref?.socialPlatforms.find((o) => o.slug === s))?.label ??
+          s)
+        : '',
     industry: (s: string | null | undefined) => find(ref?.industries, s),
     language: (code: string) => ref?.languages.find((l) => l.code === code)?.label ?? code,
   };

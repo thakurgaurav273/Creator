@@ -66,7 +66,15 @@ export function DealNewModal({ brandId }: { brandId: string | null }) {
   return <DealNewForm brandName={brand.data?.name ?? ''} brandId={brandId} followDays={settings.data.followUpDays} />;
 }
 
-function DealNewForm({ brandName, brandId, followDays }: { brandName: string; brandId: string | null; followDays: number }) {
+function DealNewForm({
+  brandName,
+  brandId,
+  followDays,
+}: {
+  brandName: string;
+  brandId: string | null;
+  followDays: number;
+}) {
   const ws = useWs();
   const celebrate = useSetupCelebration();
   const f = useLegacyForm(dealNewSchema, {

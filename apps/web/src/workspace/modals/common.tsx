@@ -19,7 +19,14 @@ import { CancelButton, FormError, Modal, useLegacyForm } from '../Modal';
 import { confetti, Options } from '../ui';
 import { copyText } from '../clipboard';
 import { routeMeta } from '../routes';
-import { CREATOR_SOURCE_LABELS, FEEDBACK_KIND, REPORT_REASON, SETUP_CALL_MODE, SETUP_CALL_TIME, SOURCE } from '../data/labels';
+import {
+  CREATOR_SOURCE_LABELS,
+  FEEDBACK_KIND,
+  REPORT_REASON,
+  SETUP_CALL_MODE,
+  SETUP_CALL_TIME,
+  SOURCE,
+} from '../data/labels';
 import { orNull, paiseOf } from '../data/server';
 import { InvoiceNewModal } from './money';
 import { PlanModal } from './planner';
@@ -378,7 +385,9 @@ export function ReportModal({
             if (v.block) await client.blockCreator({ body: { slug: target.slug } });
           }
         });
-        ws.toast(v.block && target.kind === 'person' ? 'Report sent and ' + name + ' blocked.' : 'Report sent. Thank you.');
+        ws.toast(
+          v.block && target.kind === 'person' ? 'Report sent and ' + name + ' blocked.' : 'Report sent. Thank you.'
+        );
         ws.closeModal();
         onDone?.(target.kind === 'person' && !!v.block);
       })}

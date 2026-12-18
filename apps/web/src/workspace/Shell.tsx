@@ -122,9 +122,7 @@ export function Shell({ view }: { view: ReactNode }) {
             </div>
             <div className="grow">
               <b className="sm">{profile.displayName}</b>
-              <div className="xs mut">
-                {[L.category(profile.primaryCategory), place].filter(Boolean).join(' · ')}
-              </div>
+              <div className="xs mut">{[L.category(profile.primaryCategory), place].filter(Boolean).join(' · ')}</div>
               {profile.visibility.showFoundingBadge && profile.foundingBadgeAt ? (
                 <div style={{ marginTop: 4 }}>
                   <FoundingBadge show />
@@ -287,8 +285,7 @@ function GlobalSearch() {
     else if (it.kind === 'CREATOR') {
       const slug = new URLSearchParams(it.link.split('?')[1] ?? '').get('creator');
       if (slug) ws.openDrawer({ kind: 'person', slug });
-    }
-    else navigate(it.link);
+    } else navigate(it.link);
   };
   const items = term.length >= 2 ? (r.data?.items ?? []) : [];
   return (

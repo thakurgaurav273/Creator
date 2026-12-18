@@ -332,11 +332,7 @@ function TaskActions({ x }: { x: Task }) {
           >
             Accept
           </button>
-          <button
-            className="btn sm gh"
-            type="button"
-            onClick={() => ws.openModal(<EnquiryDeclineModal id={src.id} />)}
-          >
+          <button className="btn sm gh" type="button" onClick={() => ws.openModal(<EnquiryDeclineModal id={src.id} />)}>
             Decline
           </button>
         </>
@@ -405,11 +401,7 @@ function TaskActions({ x }: { x: Task }) {
             className="btn sm"
             type="button"
             onClick={() =>
-              quiet(
-                ws
-                  .run(() => client.acceptConnectionRequest({ id: src.id }))
-                  .then(() => ws.toast('Connected.'))
-              )
+              quiet(ws.run(() => client.acceptConnectionRequest({ id: src.id })).then(() => ws.toast('Connected.')))
             }
           >
             Accept

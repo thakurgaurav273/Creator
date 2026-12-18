@@ -30,7 +30,9 @@ export function ChangeRequestModal({ x }: { x: Deliverable }) {
     >
       <p className="sm mut">
         Revisions used: {x.revisionsUsed} of {x.revisionLimit} agreed.
-        {x.revisionsUsed >= x.revisionLimit ? ' This one is beyond what was agreed. You can ask to be paid for it.' : ''}
+        {x.revisionsUsed >= x.revisionLimit
+          ? ' This one is beyond what was agreed. You can ask to be paid for it.'
+          : ''}
       </p>
       <label className="lbl" htmlFor="rv1">
         What did they ask for?

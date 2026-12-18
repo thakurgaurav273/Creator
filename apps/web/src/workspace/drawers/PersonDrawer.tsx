@@ -130,7 +130,11 @@ export function useBlockPerson() {
 export function placeOf(l: Location): string {
   const town = l.city ?? l.district?.name ?? '';
   const region =
-    l.country && l.country.code !== 'IN' ? l.country.name : l.state && l.state.gstStateCode !== '22' ? l.state.name : '';
+    l.country && l.country.code !== 'IN'
+      ? l.country.name
+      : l.state && l.state.gstStateCode !== '22'
+        ? l.state.name
+        : '';
   return [town, region].filter(Boolean).join(', ');
 }
 
@@ -220,12 +224,7 @@ export function PersonDrawer({ slug }: { slug: string }) {
       </div>
       <div className="row mt">
         {net.ready ? (
-          <ConnectButton
-            p={ref}
-            rel={rel}
-            incomingId={s.incoming?.id ?? null}
-            canConnect={p.allows.connections}
-          />
+          <ConnectButton p={ref} rel={rel} incomingId={s.incoming?.id ?? null} canConnect={p.allows.connections} />
         ) : null}
         {p.allows.collabRequests ? (
           <button className="btn sm" type="button" onClick={() => ws.openModal(<CollabRequestModal p={ref} />)}>

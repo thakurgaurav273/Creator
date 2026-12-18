@@ -63,7 +63,9 @@ export function WorkspaceRoot() {
   if (!routeMeta(route) && !location.hash) return <Navigate to="/app/today" replace />;
   if (session.isPending) return null;
   if (session.isError)
-    return <NotConnected title="We couldn't reach Grovyn." body={errorMessage(session.error) + ' Then reload the page.'} />;
+    return (
+      <NotConnected title="We couldn't reach Grovyn." body={errorMessage(session.error) + ' Then reload the page.'} />
+    );
   if (!signedIn) return <Navigate to={'/login?next=' + encodeURIComponent('/app/' + route)} replace />;
   return <Loaded route={routeMeta(route) ? route : 'today'} />;
 }

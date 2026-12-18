@@ -101,7 +101,9 @@ export function DiscoverView() {
     queryKey: ['discoverCreators', qKey],
     initialPageParam: undefined as string | undefined,
     queryFn: ({ pageParam }) =>
-      client.discoverCreators({ query: { ...query, sort, limit: PAGE, ...(pageParam ? { cursor: pageParam } : {}) } as never }),
+      client.discoverCreators({
+        query: { ...query, sort, limit: PAGE, ...(pageParam ? { cursor: pageParam } : {}) } as never,
+      }),
     getNextPageParam: (p) => p.nextCursor ?? undefined,
   });
   const facets = useApi(keys.of('getDirectoryFacets', 'workspace'), () => client.getDirectoryFacets({}), {
@@ -169,7 +171,11 @@ export function DiscoverView() {
             {chips.map((k) => (
               <span className="chip" key={k}>
                 {labelOf(k, ui[k])}
-                <button type="button" aria-label={'Remove filter ' + labelOf(k, ui[k])} onClick={() => ws.setUi({ [k]: '' })}>
+                <button
+                  type="button"
+                  aria-label={'Remove filter ' + labelOf(k, ui[k])}
+                  onClick={() => ws.setUi({ [k]: '' })}
+                >
                   <Icon name="x" size={11} />
                 </button>
               </span>
@@ -413,13 +419,7 @@ export function NetworkView() {
                 ? 'INCOMING'
                 : 'NONE';
           return (
-            <PersonCard
-              key={s.person.id}
-              p={asCard(s.person)}
-              rel={rel}
-              incomingId={st.incoming?.id ?? null}
-              saved
-            />
+            <PersonCard key={s.person.id} p={asCard(s.person)} rel={rel} incomingId={st.incoming?.id ?? null} saved />
           );
         })}
       </div>
@@ -586,8 +586,7 @@ export function RequestsView() {
                         void ws
                           .run(() => client.trackCollabRequest({ id: r.id }))
                           .then((res) => {
-                            if (res.collaborationId)
-                              ws.openDrawer({ kind: 'collab', id: res.collaborationId }, 'dels');
+                            if (res.collaborationId) ws.openDrawer({ kind: 'collab', id: res.collaborationId }, 'dels');
                           })
                           .catch(() => undefined)
                       }
