@@ -46,3 +46,9 @@ Test and staging data is obviously synthetic ("Test Creator 001", `example.com` 
 ## Reporting a bug
 
 What you did, what you expected, what happened, the time, and the request id (shown in error toasts and in the `X-Request-Id` header). Give it a severity from the table.
+
+## Accessibility
+
+`tests/e2e/a11y.spec.ts` runs axe-core (WCAG 2.0 and 2.1, A and AA) on the public pages, every creator workspace screen and every console section. It is part of `pnpm test:e2e`. It does not open dialogs or side panels, and it does not replace a keyboard and screen-reader pass.
+
+Decided 2026-12-19: keep the brand orange. Accepted exception: the brand orange `#ff4a1c` fails AA contrast as small text on light backgrounds (about 2.9 to 3.3) and behind white text (3.36); AA needs 4.5 for normal text. The check leaves this colour out.

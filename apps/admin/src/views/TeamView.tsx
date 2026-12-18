@@ -104,7 +104,7 @@ export function TeamView() {
           <div className="ch">
             <h2>Permissions</h2>
           </div>
-          <div className="tw">
+          <div className="tw" role="region" aria-label="Permissions by role" tabIndex={0}>
             <table>
               <thead>
                 <tr>

@@ -7,7 +7,7 @@ import { WEB } from './lib';
 // one staff session and the rate limits of one IP address.
 export default defineConfig({
   testDir: '.',
-  testMatch: /scenario\d\.spec\.ts/,
+  testMatch: /(scenario\d|a11y)\.spec\.ts/,
   globalSetup: './setup.ts',
   timeout: 240_000,
   expect: { timeout: 15_000 },

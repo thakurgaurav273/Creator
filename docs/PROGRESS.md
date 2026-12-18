@@ -378,3 +378,9 @@ Test harness changes:
 - `apps/api/src/lib/storage.int.test.ts`: `TEST_S3_ENDPOINT` (with `TEST_S3_BUCKET`, `TEST_S3_KEY_ID`, `TEST_S3_SECRET`) uses a running S3 server instead of a container.
 
 Still open: the browser click-through checklist for the admin console, the load measurements, the restore drill, axe; staging and production deploys (skipped by the founder); the GitHub CI run (Q38).
+
+## Restore rehearsal, accessibility and load (2026-12-19)
+- Restore: `scripts/restore-drill.sh` passed on the local stack (97 tables, row counts and Overview totals match).
+- Accessibility: fixed low-contrast grey text, creator card link names, a checkbox nested inside a button in the review queue, and tables that could not be scrolled by keyboard. Brand orange contrast kept by decision (QA_PROCESS.md).
+- Load: local baseline in CAPACITY.md. Fixed 502s under load (nginx connection reuse).
+- Still open: soak test, staging runs, manual keyboard and screen-reader pass, GitHub CI.

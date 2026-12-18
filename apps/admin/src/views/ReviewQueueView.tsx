@@ -201,20 +201,12 @@ export function ReviewQueueView() {
                 <div
                   key={a.id}
                   className="qi"
-                  role="button"
-                  tabIndex={0}
                   aria-current={effectiveId === a.id ? 'true' : 'false'}
                   onClick={(e) => {
                     if ((e.target as HTMLElement).tagName === 'INPUT') return;
                     select(a.id);
                   }}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' || e.key === ' ') {
-                      e.preventDefault();
-                      select(a.id);
-                    }
-                  }}
-                >
+>
                   {tab === 'NEW' && (
                     <input
                       type="checkbox"
@@ -223,7 +215,17 @@ export function ReviewQueueView() {
                       onChange={() => setBulk((x) => (x.includes(a.id) ? x.filter((y) => y !== a.id) : [...x, a.id]))}
                     />
                   )}
-                  <div className="grow">
+                  <div
+                    className="grow"
+                    role="button"
+                    tabIndex={0}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        select(a.id);
+                      }
+                    }}
+                  >
                     <div className="row btw">
                       <b className="sm">{a.fullName}</b>
                       {ageBadge(a)}
@@ -248,7 +250,7 @@ export function ReviewQueueView() {
         </section>
 
         {d ? (
-          <Detail key={d.id + d.version} a={d} detailRef={detailRef} onAssign={assign} onStart={start} />
+          <Detail key={d.id} a={d} detailRef={detailRef} onAssign={assign} onStart={start} />
         ) : (
           <section className="card" ref={detailRef}>
             {detail.isFetching ? (
@@ -311,6 +313,8 @@ function Detail({
   };
   const rubric = a.rubric.map((r) => ({ ...r, checked: shown[r.key] ?? r.checked }));
   const checked = rubric.filter((r) => r.checked).length;
+  // While a tick is being saved this copy of the application has an old version, so a decision would be refused.
+  const saving = Object.keys(shown).length > 0;
   const link = a.otherLink ? (/^https?:\/\//.test(a.otherLink) ? a.otherLink : `https://${a.otherLink}`) : '';
   const ig = (a.instagram ?? '').replace(/^@/, '');
   const assignees = useMemo(() => {
@@ -547,7 +551,7 @@ function Detail({
             </button>
           )}
           {allowed.has('APPROVE') && (
-            <button className="btn acc" type="button" disabled={!canDecide} onClick={() => c.openModal(<ApproveModal a={a} />)}>
+            <button className="btn acc" type="button" disabled={!canDecide || saving} onClick={() => c.openModal(<ApproveModal a={a} />)}>
               <Icon name="check" size={14} />
               Approve <span className="kbd only-w">A</span>
             </button>

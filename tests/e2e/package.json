@@ -9,6 +9,7 @@
     "lint": "eslint ."
   },
   "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
     "@grovyn/config": "workspace:*",
     "@grovyn/contracts": "workspace:*",
     "@playwright/test": "^1.66.0",

@@ -1664,3 +1664,53 @@ textarea.in {
     scroll-behavior: auto !important;
   }
 }
+
+/* Plainer layout: rules and space instead of boxed, shadowed and icon-topped cards. */
+.ft,
+.step,
+.fcard {
+  background: none;
+  border: 0;
+  border-top: 1px solid var(--ink);
+  border-radius: 0;
+  box-shadow: none;
+  padding: 14px 0 6px;
+}
+.ft.is-soon {
+  background: none;
+  border-color: var(--ink);
+  box-shadow: none;
+}
+.ft.is-soon .soon-badge {
+  position: static;
+  align-self: flex-start;
+  order: 3;
+}
+.ft.is-soon h3 {
+  padding-right: 0;
+}
+.step::before {
+  content: counter(s) '.';
+  font-size: 1.15rem;
+  color: var(--ink);
+}
+.stack,
+.steps,
+.fgrid {
+  column-gap: 32px;
+}
+.stack .groupname {
+  font-family: var(--fd);
+  font-size: 1.4rem;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--ink);
+}
+.bcard,
+.wp {
+  box-shadow: none;
+}
+
+/* Plainer hero: a sentence in place of the status pill and the tick row. */
+.hero .open-note { margin: 0 0 18px; font-weight: 700; }
+.hero p.ticks { display: block; }

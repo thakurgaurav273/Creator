@@ -1,6 +1,6 @@
 # RUNBOOK.md
 
-Status: procedures written from the code. The restore drill has not been performed yet; P10 requires one on staging and this page must be corrected with what it finds.
+Status: procedures written from the code. The restore drill has been rehearsed on the local stack only (2026-12-19); P10 still requires one on staging and this page must be corrected with what it finds.
 
 ## Is it healthy?
 
@@ -48,6 +48,7 @@ Console › Waiting room sets how many creators may be active (defaults: 50 sess
 - Daily logical backup plus point-in-time recovery from the managed Postgres (BUILD_SPEC §11).
 - Object storage: enable bucket versioning on R2.
 - Restore procedure (to be drilled in P10): restore the backup into a new database, run `migrate` against it, start a staging API against it, sign in as staff, and check Overview totals against the source before pointing production at it.
+- Local rehearsal: `./scripts/restore-drill.sh` (after `pnpm test:e2e`). It backs up the local database, restores it into a new one, migrates it, compares all table row counts and the console Overview totals, then removes the copy. Passed on 2026-12-19. It does not cover point-in-time recovery, object storage or a managed Postgres.
 - A restore brings back data erased after the backup. Re-apply the account deletions and privacy requests that completed since the backup (Console › Privacy requests, filter Closed).
 
 ## Incident basics

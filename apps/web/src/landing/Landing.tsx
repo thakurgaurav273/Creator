@@ -247,9 +247,7 @@ export function Landing() {
               <p className="greet" lang="hi">
                 जय छत्तीसगढ़ महतारी।
               </p>{' '}
-              <span className="pill mono">
-                <i aria-hidden="true"></i>Founding batch open · Free to join
-              </span>{' '}
+              <p className="open-note">The founding batch is open. It is free to join.</p>{' '}
               <h1>
                 CG ke creators.
                 <br />
@@ -296,11 +294,7 @@ export function Landing() {
                   I'm a brand
                 </button>{' '}
               </div>{' '}
-              <div className="ticks">
-                <span>Free to join</span>
-                <span>No follower minimum</span>
-                <span>Every application reviewed by a person</span>
-              </div>{' '}
+              <p className="ticks">No follower minimum. A person reviews every application.</p>{' '}
             </div>{' '}
             <div className="collage" aria-hidden="true">
               {' '}
@@ -334,33 +328,6 @@ export function Landing() {
                   <span>✱</span>
                 </div>
               </figure>{' '}
-              <div className="toast-chip tc1">
-                <b>✱</b>New brand enquiry
-              </div>{' '}
-              <div className="toast-chip tc2">
-                <b>↗</b>Collab request from a creator
-              </div>{' '}
-              <div className="toast-chip tc3">
-                <b>✓</b>Invoice marked paid
-              </div>{' '}
-              <div className="badge">
-                <svg viewBox="0 0 120 120">
-                  <defs>
-                    <path id="circ" d="M60,60 m-46,0 a46,46 0 1,1 92,0 a46,46 0 1,1 -92,0" />
-                  </defs>
-                  <circle cx="60" cy="60" r="58" fill="#FFFDF8" stroke="#16130E" strokeWidth="2" />
-                  <text
-                    fontFamily="JetBrains Mono, monospace"
-                    fontSize="9.6"
-                    fontWeight="700"
-                    letterSpacing="2"
-                    fill="#16130E"
-                  >
-                    <textPath href="#circ">MADE IN CHHATTISGARH · MADE IN CHHATTISGARH ·</textPath>
-                  </text>
-                </svg>
-                <div className="core">✱</div>
-              </div>{' '}
             </div>{' '}
           </div>
         </section>{' '}
@@ -385,8 +352,7 @@ export function Landing() {
           <div className="wrap">
             {' '}
             <div className="sec-head">
-              <span className="mono">Why creators join</span>
-              <h2>Your work deserves more than a scattered inbox.</h2>
+              <h2>Why creators join</h2>
             </div>{' '}
             <div className="pain">
               {' '}
@@ -481,10 +447,7 @@ export function Landing() {
             <div className="bgrid">
               {' '}
               <div className="bcard">
-                <span className="mono" style={{ color: 'var(--verm)' }}>
-                  Our belief
-                </span>
-                <h2 style={{ marginTop: '10px' }}>Beyond followers. Built around your work.</h2>
+                <h2>No minimum follower count</h2>
                 <p>
                   Grovyn welcomes creators for their work, skills and creativity. There's no minimum follower count.
                   Photographers, editors, filmmakers, musicians, writers and every kind of creative professional belong
@@ -492,8 +455,7 @@ export function Landing() {
                 </p>
               </div>{' '}
               <div className="bcard alt">
-                <span className="mono">Start here. Grow anywhere.</span>
-                <h2 style={{ marginTop: '10px' }}>Starting in Chhattisgarh. Open to all of India.</h2>
+                <h2>Starting in Chhattisgarh. Open to all of India.</h2>
                 <p>
                   We're building the network city by city, with real creators, so it stays genuine and useful. Creators
                   from anywhere in India can join today. Chhattisgarh is where we start, not where we stop.
@@ -507,7 +469,6 @@ export function Landing() {
           <div className="wrap">
             {' '}
             <div className="sec-head">
-              <span className="mono">The creator network</span>
               <h2>A professional network for people who create.</h2>
               <p className="lead">
                 Meet creators, photographers, filmmakers, editors and creative professionals. Discover different skills,
@@ -668,10 +629,9 @@ export function Landing() {
           <div className="wrap">
             {' '}
             <div className="sec-head">
-              <span className="mono">What you get</span>
               <h2>Your creator work, in one place.</h2>
               <p className="lead">
-                Not just a link in bio. A professional profile, a creator network and a business workspace, built for
+                A professional profile, a creator network and a business workspace, built for
                 how creators in India work. Free to join.
               </p>
             </div>{' '}
@@ -679,116 +639,68 @@ export function Landing() {
               {' '}
               <div className="groupname">Get discovered</div>{' '}
               <div className="ft g1" data-key="profile">
-                <div className="ic" aria-hidden="true">
-                  ✱
-                </div>
                 <h3>Creator profile</h3>
                 <p>Your page at creator.grovyn.in, ready for your Instagram bio and WhatsApp.</p>
               </div>{' '}
               <div className="ft g1" data-key="portfolio">
-                <div className="ic" aria-hidden="true">
-                  ▦
-                </div>
                 <h3>Portfolio and best work</h3>
                 <p>Feature your strongest Reels, videos and photos, in the order you choose.</p>
               </div>{' '}
               <div className="ft g1" data-key="mediakit">
-                <div className="ic" aria-hidden="true">
-                  ⬇
-                </div>
                 <h3>Media kit PDF</h3>
                 <p>Built from your profile. Download and send it to any brand.</p>
               </div>{' '}
               <div className="ft g1" data-key="directory">
-                <div className="ic" aria-hidden="true">
-                  ⌕
-                </div>
                 <h3>Directory listing</h3>
                 <p>Brands and creators find you by category, city and language.</p>
               </div>{' '}
               <div className="groupname">Grow your network</div>{' '}
               <div className="ft g2" data-key="discover">
-                <div className="ic" aria-hidden="true">
-                  ◎
-                </div>
                 <h3>Discover creators</h3>
                 <p>Find creative people across Chhattisgarh and India for your next project.</p>
               </div>{' '}
               <div className="ft g2" data-key="connections">
-                <div className="ic" aria-hidden="true">
-                  ⇄
-                </div>
                 <h3>Connections</h3>
                 <p>Save creators and build your professional circle.</p>
               </div>{' '}
               <div className="ft g2" data-key="collabs">
-                <div className="ic" aria-hidden="true">
-                  ✦
-                </div>
                 <h3>Collaboration requests</h3>
                 <p>Share a collab idea with another creator, and track it when they say yes.</p>
               </div>{' '}
               <div className="ft g2" data-key="enquiries">
-                <div className="ic" aria-hidden="true">
-                  ✉
-                </div>
                 <h3>Brand enquiries</h3>
                 <p>Enquiries reviewed by our team reach your workspace. You decide.</p>
               </div>{' '}
               <div className="groupname">Run your business</div>{' '}
               <div className="ft g3" data-key="today">
-                <div className="ic" aria-hidden="true">
-                  ☀
-                </div>
                 <h3>Today dashboard</h3>
                 <p>Replies, deadlines and payments that need you, in one list.</p>
               </div>{' '}
               <div className="ft g3" data-key="deals">
-                <div className="ic" aria-hidden="true">
-                  ↗
-                </div>
                 <h3>Deals and brands</h3>
                 <p>Keep track of brand enquiries, conversations and follow-up reminders in one place.</p>
               </div>{' '}
               <div className="ft g3" data-key="work">
-                <div className="ic" aria-hidden="true">
-                  ☑
-                </div>
                 <h3>Collaborations</h3>
                 <p>Briefs, deliverables, revision rounds, publish dates and usage rights.</p>
               </div>{' '}
               <div className="ft g3" data-key="money">
-                <div className="ic" aria-hidden="true">
-                  ₹
-                </div>
                 <h3>Invoices and payments</h3>
                 <p>Create invoices, record part-payments and send polite reminders.</p>
               </div>{' '}
               <div className="ft g3" data-key="planner">
-                <div className="ic" aria-hidden="true">
-                  ▤
-                </div>
                 <h3>Content planner</h3>
                 <p>Plan ideas and posting dates alongside your brand work.</p>
               </div>{' '}
               <div className="ft g3" data-key="insights">
-                <div className="ic" aria-hidden="true">
-                  ▲
-                </div>
                 <h3>Profile insights</h3>
                 <p>Real profile views and shares. No borrowed or estimated numbers.</p>
               </div>{' '}
               <div className="ft g3" data-key="safety">
-                <div className="ic" aria-hidden="true">
-                  ⛨
-                </div>
                 <h3>Report and block</h3>
                 <p>Report suspicious enquiries and block anyone who isn't genuine.</p>
               </div>{' '}
               <div className="ft g3 is-soon" data-key="instagramAutomation">
-                <div className="ic" aria-hidden="true">
-                  ↻
-                </div>
                 <h3>Instagram Automations</h3>
                 <p>
                   Spend less time on repetitive Instagram tasks. Automate parts of your creator workflow and manage
@@ -797,9 +709,6 @@ export function Landing() {
                 {SOON_BADGE}
               </div>{' '}
               <div className="ft g3 is-soon" data-key="opportunities">
-                <div className="ic" aria-hidden="true">
-                  ★
-                </div>
                 <h3>Opportunities</h3>
                 <p>Discover relevant brand opportunities matched to your category and location.</p>
                 {SOON_BADGE}
@@ -816,10 +725,7 @@ export function Landing() {
             {' '}
             <div>
               {' '}
-              <span className="mono" style={{ color: 'var(--verm)' }}>
-                Your workspace
-              </span>{' '}
-              <h2 style={{ marginTop: '10px' }}>Open Grovyn. Know what needs you today.</h2>{' '}
+              <h2>See what needs you today</h2>{' '}
               <p className="lead" style={{ marginTop: '14px' }}>
                 Which brand needs a reply. Which Reel is due. Which payment is pending. Which creator wants to
                 collaborate. Your profile, deals, money and plans sit right alongside.
@@ -1052,7 +958,6 @@ export function Landing() {
           <div className="wrap">
             {' '}
             <div className="sec-head">
-              <span className="mono">For brands and businesses</span>
               <h2>Find the right creators for your brand.</h2>
               <p className="lead">
                 Restaurants, cafés, hotels, stores, events and agencies: browse creators by category, city and language,
@@ -1097,8 +1002,7 @@ export function Landing() {
           <div className="wrap">
             {' '}
             <div className="sec-head">
-              <span className="mono">How to join</span>
-              <h2>Two minutes to apply. Your journey starts here.</h2>
+              <h2>How to join</h2>
             </div>{' '}
             <div className="steps">
               {' '}
@@ -1128,7 +1032,6 @@ export function Landing() {
           <div className="wrap">
             {' '}
             <div className="sec-head">
-              <span className="mono">Founding Creator batch</span>
               <h2>Be one of the first creators on Grovyn.</h2>
               <p className="lead" style={{ color: 'var(--ink2)' }}>
                 We're building with creators in Raipur, Bhilai and Durg first. Creators from anywhere in India can join
@@ -1166,8 +1069,7 @@ export function Landing() {
           <div className="wrap">
             {' '}
             <div className="sec-head">
-              <span className="mono">Our promises</span>
-              <h2>Built on trust, not tricks.</h2>
+              <h2>What we promise</h2>
             </div>{' '}
             <div className="trust">
               {' '}
@@ -1200,7 +1102,6 @@ export function Landing() {
           <div className="wrap">
             {' '}
             <div className="sec-head">
-              <span className="mono">Questions</span>
               <h2>Seedhe sawaal. Seedhe jawaab.</h2>
             </div>{' '}
             <details>

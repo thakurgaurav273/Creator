@@ -404,7 +404,6 @@ function Card({ c, d }: { c: CardData; d: Dir }) {
       <Link
         to={'/creators/' + c.slug}
         style={{ textDecoration: 'none', color: 'inherit', display: 'flex', flexDirection: 'column', flex: 1 }}
-        aria-label={[c.displayName, c.category?.label, place(c.location)].filter(Boolean).join(', ')}
       >
         <div className="th" style={c.cover ? imageBg(c.cover.urls.small) : PLAIN_BG}>
           {c.featured ? (
@@ -556,9 +555,6 @@ function ListPage({ d }: { d: Dir }) {
   return (
     <>
       <section className="hero">
-        <p className="sm mut" style={{ fontWeight: 700, letterSpacing: '.06em', margin: 0 }}>
-          GROVYN CREATOR NETWORK
-        </p>
         <h1>Find creators across Chhattisgarh and beyond.</h1>
         <p>
           Food, travel, film, photography, music, art and more. Browse their best work, then send an enquiry or a

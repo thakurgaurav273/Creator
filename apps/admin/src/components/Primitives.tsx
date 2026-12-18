@@ -127,7 +127,7 @@ export function DataTable({
     return <EmptyState title="Nothing here." sub="Try a different filter." />;
   }
   return (
-    <div className="tw">
+    <div className="tw" role="region" aria-label="Table" tabIndex={0}>
       <table>
         <thead>
           <tr>

@@ -5,7 +5,7 @@
   --sf: #fffdf8;
   --ink: #16130e;
   --ink2: #40392f;
-  --mut: #6f685c;
+  --mut: #69625a;
   --ln: #e3dbcb;
   --ln2: #cdc3ae;
   --lime: #d6ff3f;
@@ -1689,3 +1689,10 @@ dialog::backdrop {
     animation: none !important;
   }
 }
+
+/* Plainer signed-in screens: sentence-case labels, flat cards, no filled banner. */
+.nav h6, h4, .grp, thead th, .col h3, .cal .h { text-transform: none; letter-spacing: 0; }
+.nav h6, thead th { font-size: 0.78rem; }
+.card { box-shadow: none; }
+.card.hello { background: none; border: 0; border-bottom: 1px solid var(--ln); border-radius: 0; padding: 0 0 16px; }
+.btn.finished { margin: 8px 0; }

@@ -9,8 +9,8 @@ export function KitSheet({ k }: { k: PublicMediaKit }) {
     <div className="kit" id="kit">
       <div className="row btw">
         <div>
-          <p className="xs mut" style={{ fontWeight: 700, letterSpacing: '.12em' }}>
-            MEDIA KIT
+          <p className="xs mut" style={{ fontWeight: 700 }}>
+            Media kit
           </p>
           <h1>{k.profile.displayName}</h1>
           <p>

@@ -82,7 +82,6 @@ export function TodayView() {
             {greet}, {firstName} · {now.toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' })}
           </p>
           <h2>{cnt ? cnt + ' thing' + (cnt > 1 ? 's' : '') + ' need you today.' : 'Nothing urgent today.'}</h2>
-          <span className="motto">Dikho. Judo. Kamao.</span>
         </div>
         <div className="row">
           <button className="btn pri" type="button" onClick={() => ws.openModal(<LogEnquiryModal />)}>
@@ -142,7 +141,7 @@ export function TodayView() {
               onChange={(v) => ws.setUi({ tf: v })}
             />
           </div>
-          <button className="btn sm gh" type="button" onClick={() => ws.openModal(<FinishedTasksModal />)}>
+          <button className="btn sm finished" type="button" onClick={() => ws.openModal(<FinishedTasksModal />)}>
             Finished tasks
           </button>
           {nonEmpty.length ? (

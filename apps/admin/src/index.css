@@ -184,6 +184,10 @@ a {
   }
 }
 
+.side .btn {
+  color: var(--ink);
+}
+
 .side a:hover {
   background: rgba(255, 255, 255, .06);
   color: #fff;
@@ -1492,3 +1496,7 @@ dl.kv dd {
     animation: none !important;
   }
 }
+
+/* Plainer console: sentence-case labels. */
+.side h6, .tag, h4, thead th, .col h3 { text-transform: none; letter-spacing: 0; }
+.side h6, thead th { font-size: .78rem; }

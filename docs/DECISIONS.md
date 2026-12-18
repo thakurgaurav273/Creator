@@ -340,3 +340,8 @@ As listed in BUILD_SPEC §15; each is configurable.
 5. **Report form.** `POST /api/v1/public/reports` verifies Turnstile for visitors (signed-in creators skip it); the directory report dialog shows the widget when the site key is built in.
 6. **CI performance tripwire.** After the compose smoke test, a 10 s run of the public directory fails the build on p95 over 800 ms or any error. It is a regression check on a shared runner, not a capacity figure.
 **Consequences:** run migration 0013 and the integration tests; a bounce is only as good as the provider event, so try one with Resend's test addresses on staging. Soft bounces and delivery delays are not suppressed. A plain-text unsubscribe by replying to the email is not supported. `QUERY_PLANS.md` remains (needs a database with data).
+
+## Landing page restyle (2026-12-19)
+The founder asked to remove the generic "AI-made" look. This changes the ported legacy styling that ADR-002 kept as is: section labels above headings and symbol icons are removed, boxed and shadowed cards are now ruled columns, and five headings are plainer. Colours and fonts are unchanged.
+
+Follow-up the same day: the hero lost its status pill, tick row, three illustrative notification chips and rotating stamp; signed-in screens and the console use sentence-case labels, and the workspace has flat cards and no filled greeting banner or tagline.
