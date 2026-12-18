@@ -3,44 +3,32 @@ import { useState } from 'react';
 import type { AdminOverview } from '@grovyn/api-client';
 import type { RangeKey, RouteKey } from '../types';
 import { RANGE } from '../utils/helpers';
-import { Icon } from '../components/Icon';
 import { Badge, DataTable, EmptyState, HBar, SegControl } from '../components/Primitives';
 import { client, errorMessage, keys, useApi } from '../api';
 import { useConsole } from '../console';
 
-function KpiCard({
-  label,
-  value,
-  href,
-  sub,
-  def,
-  onGo,
-}: {
-  label: string;
-  value: string | number;
-  href: RouteKey;
-  sub: string;
-  def: string;
-  onGo: (r: RouteKey) => void;
-}) {
+type Figure = [label: string, value: string | number, href: RouteKey, definition: string];
+
+/** One compact list of counts; each row opens the screen behind it and explains itself on hover. */
+function Figures({ title, rows, onGo }: { title: string; rows: Figure[]; onGo: (r: RouteKey) => void }) {
   return (
-    <a
-      className="card kpi"
-      href={`#${href}`}
-      onClick={(e) => {
-        e.preventDefault();
-        onGo(href);
-      }}
-    >
-      <span className="l">
-        <span>{label}</span>
-        <span className="def" title={def} aria-label={`Definition: ${def}`}>
-          <Icon name="info" size={13} />
-        </span>
-      </span>
-      <b>{value}</b>
-      <span className="s">{sub}</span>
-    </a>
+    <section className="card figures">
+      <h2>{title}</h2>
+      {rows.map(([label, value, href, definition]) => (
+        <a
+          key={label}
+          href={`#${href}`}
+          title={definition}
+          onClick={(e) => {
+            e.preventDefault();
+            onGo(href);
+          }}
+        >
+          <span>{label}</span>
+          <b>{value}</b>
+        </a>
+      ))}
+    </section>
   );
 }
 
@@ -72,56 +60,76 @@ export function OverviewView() {
       </div>
 
       <div className="stack">
-        <div>
-          <h4 style={{ marginTop: 0 }}>Activity · {rl}</h4>
-          <div className="kpis">
-            <KpiCard
-              label="Applications received"
-              value={o.activity.applicationsReceived}
-              href="review"
-              sub="In this period"
-              def="Applications whose submitted time falls in the selected period."
-              onGo={onGo}
-            />
-            <KpiCard
-              label="Decisions made"
-              value={o.activity.decisionsMade}
-              href="review"
-              sub="Approved or rejected"
-              def="Applications approved or rejected in the selected period."
-              onGo={onGo}
-            />
-            <KpiCard
-              label="Median time to decision"
-              value={med == null ? '–' : `${Math.round(med)}h`}
-              href="review"
-              sub={med == null ? 'No decisions' : 'Decisions in this period'}
-              def="From submission to approval or rejection, for decisions made in the period."
-              onGo={onGo}
-            />
-            <KpiCard
-              label="Enquiries received"
-              value={o.activity.enquiriesReceived}
-              href="leads"
-              sub="In this period"
-              def="Brand enquiries whose received time falls in the period."
-              onGo={onGo}
-            />
-          </div>
-        </div>
-
-        <div>
-          <h4>Backlog · right now</h4>
-          <div className="kpis">
-            <KpiCard label="New applications" value={o.backlog.newApplications} href="review" sub="Not yet opened" def="Applications in Submitted status now." onGo={onGo} />
-            <KpiCard label="Under review" value={o.backlog.underReview} href="review" sub="Assigned to a reviewer" def="Applications in Under review status now." onGo={onGo} />
-            <KpiCard label="Awaiting creator info" value={o.backlog.awaitingCreatorInfo} href="review" sub="Waiting on applicants" def="Applications waiting for the applicant's answer now." onGo={onGo} />
-            <KpiCard label="Profile setup pending" value={o.backlog.profileSetupPending} href="creators" sub="Approved, profile not submitted" def="Approved creators whose profile is still a draft." onGo={onGo} />
-            <KpiCard label="Profiles to check" value={o.backlog.profilesToCheck} href="profiles" sub="New or edited" def="Profiles in review plus published profiles edited since their last check." onGo={onGo} />
-            <KpiCard label="Published profiles" value={o.backlog.publishedProfiles} href="creators" sub="Visible to the public" def="Profiles in Published status with an active account." onGo={onGo} />
-            <KpiCard label="Suspended" value={o.backlog.suspended} href="creators" sub="Accounts" def="Creator accounts in Suspended state now." onGo={onGo} />
-            <KpiCard label="Overdue follow-ups" value={o.backlog.overdueFollowUps} href="leads" sub="Brand enquiries" def="Open enquiries whose follow-up date is before today." onGo={onGo} />
-          </div>
+        <div className="g2">
+          <Figures
+            title={`Activity · ${rl}`}
+            onGo={onGo}
+            rows={[
+              [
+                'Applications received',
+                o.activity.applicationsReceived,
+                'review',
+                'Applications whose submitted time falls in the selected period.',
+              ],
+              [
+                'Decisions made',
+                o.activity.decisionsMade,
+                'review',
+                'Applications approved or rejected in the selected period.',
+              ],
+              [
+                'Median time to decision',
+                med == null ? '–' : `${Math.round(med)}h`,
+                'review',
+                'From submission to approval or rejection, for decisions made in the period.',
+              ],
+              [
+                'Enquiries received',
+                o.activity.enquiriesReceived,
+                'leads',
+                'Brand enquiries whose received time falls in the period.',
+              ],
+            ]}
+          />
+          <Figures
+            title="Backlog · right now"
+            onGo={onGo}
+            rows={[
+              ['New applications', o.backlog.newApplications, 'review', 'Applications in Submitted status now.'],
+              ['Under review', o.backlog.underReview, 'review', 'Applications in Under review status now.'],
+              [
+                'Awaiting creator info',
+                o.backlog.awaitingCreatorInfo,
+                'review',
+                "Applications waiting for the applicant's answer now.",
+              ],
+              [
+                'Profile setup pending',
+                o.backlog.profileSetupPending,
+                'creators',
+                'Approved creators whose profile is still a draft.',
+              ],
+              [
+                'Profiles to check',
+                o.backlog.profilesToCheck,
+                'profiles',
+                'Profiles in review plus published profiles edited since their last check.',
+              ],
+              [
+                'Published profiles',
+                o.backlog.publishedProfiles,
+                'creators',
+                'Profiles in Published status with an active account.',
+              ],
+              ['Suspended', o.backlog.suspended, 'creators', 'Creator accounts in Suspended state now.'],
+              [
+                'Overdue follow-ups',
+                o.backlog.overdueFollowUps,
+                'leads',
+                'Open enquiries whose follow-up date is before today.',
+              ],
+            ]}
+          />
         </div>
 
         <div className="g2">
@@ -174,7 +182,6 @@ export function OverviewView() {
                 ['Converted', f.enquiries.converted],
               ]}
               max={f.enquiries.received}
-              lime
             />
           </section>
         </div>
