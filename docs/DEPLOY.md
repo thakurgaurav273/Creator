@@ -4,32 +4,35 @@ Deployment uses [`docker-compose.dokploy.yml`](../docker-compose.dokploy.yml) (n
 
 ## Shape
 
-Five services and two external pieces:
+Six services and two external pieces:
 
 | Service | Image / command | Notes |
 |---|---|---|
-| `migrate` | API image, `node dist/cli/migrate.js up && node dist/cli/seed-reference.js` | One-shot; runs before `api` and `worker` on every deploy. The reference seed is idempotent and keeps staff on/off choices. Also holds `DATABASE_MIGRATOR_URL` for running admin CLIs (`bootstrap-admin`, `rotate-keys`). |
+| `postgres` | `postgres:17.12-alpine` | Persistent volume `pgdata`. Runs `infra/postgres/init/10-roles.sh` once on first boot to create `app_migrator`, `app_runtime`, and the `grovyn` DB. |
+| `migrate` | API image, `node dist/cli/migrate.js up && node dist/cli/seed-reference.js` | One-shot; runs after `postgres` is healthy and before `api` and `worker` start. The reference seed is idempotent and keeps staff on/off choices. Also holds `DATABASE_MIGRATOR_URL` for running admin CLIs (`bootstrap-admin`, `rotate-keys`). |
 | `api` | API image, `node dist/server.js` | Internal port `3000`. Health: `/healthz` (process), `/readyz` (database). Holds `DATABASE_URL` (DML only). |
 | `worker` | API image, `node dist/worker.js` | A **separate service**, one instance. Emails, reminders, exports, deletions. `stop_grace_period: 35s`. |
 | `web` | `infra/static/Dockerfile`, `APP=web` | Static files behind unprivileged nginx on port `8080`; proxies `/api/`, `/creators/<slug>`, `/sitemap.xml`, `/healthz`, `/readyz` to `api:3000`. |
 | `admin` | `infra/static/Dockerfile`, `APP=admin` | Same, on its own hostname. |
-| Postgres | Managed (recommended) or Dokploy PostgreSQL service | See below. |
 | Object storage | Cloudflare R2 (private bucket) | Uploads go straight from the browser via presigned PUT URLs. |
+| Email | Resend (or SMTP) | Production refuses `EMAIL_PROVIDER=log`. |
 
 Both nginx containers preserve `X-Forwarded-Proto` from Traefik/Cloudflare and re-resolve `api:3000` via Docker DNS (`127.0.0.11`) so replacing the `api` container does not leave nginx pointing at a stale IP.
 
-## 1. Postgres setup
+Only `web` and `admin` attach to `dokploy-network`; `postgres`, `migrate`, `api`, and `worker` stay strictly on the private `internal` network.
 
-Use a managed Postgres in an India region with daily backups and point-in-time recovery (or a Dokploy PostgreSQL service on `dokploy-network`). Run once as the database superuser/admin:
+## 1. Postgres setup (automatic)
 
-```sql
-CREATE ROLE app_migrator LOGIN PASSWORD '<strong-migrator-password>';
-CREATE ROLE app_runtime LOGIN PASSWORD '<strong-runtime-password>';
-CREATE DATABASE grovyn OWNER app_migrator;
-GRANT CONNECT ON DATABASE grovyn TO app_runtime;
-```
+`postgres` runs inside the Compose stack with persistent volume `pgdata`. On first boot, `infra/postgres/init/10-roles.sh` automatically creates:
+- `app_migrator` (owns the `grovyn` database, runs DDL)
+- `app_runtime` (DML only; grants are created by migrations)
 
-Migrations create all schema grants for `app_runtime`. The API refuses to start while migrations are pending.
+Just set three URL-safe passwords in Dokploy's **Environment** tab (generate with `openssl rand -hex 24`):
+- `POSTGRES_PASSWORD`
+- `APP_MIGRATOR_PASSWORD`
+- `APP_RUNTIME_PASSWORD`
+
+Enable Dokploy **Volume Backups** on `pgdata` (or switch to a managed Postgres with daily backups + PITR before production launch).
 
 ## 2. Object storage (Cloudflare R2)
 

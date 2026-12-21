@@ -1,7 +1,8 @@
-# Production Docker Compose stack for Dokploy.
+# Production Docker Compose stack for Dokploy (with bundled Postgres).
 # See docs/DEPLOY.md for step-by-step setup and dokploy.env.example for every environment variable.
 #
 # Services:
+#   postgres - Postgres 17 with persistent volume `pgdata`; auto-creates app_migrator & app_runtime on first boot
 #   migrate  - one-shot schema migration + idempotent reference seed (exits 0 before api/worker start)
 #   api      - Express API server on internal port 3000
 #   worker   - background job worker (email, reminders, exports, deletions); keep at 1 replica
@@ -9,13 +10,16 @@
 #   admin    - React admin console behind unprivileged nginx on port 8080 (attach admin domain in Dokploy)
 #
 # No host ports are published: Dokploy's Traefik routes traffic to web:8080 and admin:8080 over dokploy-network.
-# Postgres (managed or a Dokploy PostgreSQL service) and S3-compatible object storage (Cloudflare R2) are external.
+# Object storage (Cloudflare R2 or any S3-compatible bucket) and email (Resend or SMTP) are external.
 
 x-logging: &logging
   driver: json-file
   options:
     max-size: "10m"
     max-file: "5"
+
+x-db-runtime: &db-runtime postgres://app_runtime:${APP_RUNTIME_PASSWORD:?set APP_RUNTIME_PASSWORD (use openssl rand -hex 24)}@postgres:5432/grovyn
+x-db-migrator: &db-migrator postgres://app_migrator:${APP_MIGRATOR_PASSWORD:?set APP_MIGRATOR_PASSWORD (use openssl rand -hex 24)}@postgres:5432/grovyn
 
 x-app-security: &app-security
   NODE_ENV: production
@@ -38,6 +42,28 @@ x-storage: &storage
   S3_FORCE_PATH_STYLE: ${S3_FORCE_PATH_STYLE:-true}
 
 services:
+  postgres:
+    image: postgres:17.12-alpine
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD (use openssl rand -hex 24)}
+      APP_DB: grovyn
+      APP_MIGRATOR_PASSWORD: ${APP_MIGRATOR_PASSWORD:?set APP_MIGRATOR_PASSWORD (use openssl rand -hex 24)}
+      APP_RUNTIME_PASSWORD: ${APP_RUNTIME_PASSWORD:?set APP_RUNTIME_PASSWORD (use openssl rand -hex 24)}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./infra/postgres/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d grovyn"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    logging: *logging
+    networks:
+      - internal
+
   migrate:
     build:
       context: .
@@ -47,8 +73,11 @@ services:
     environment:
       <<: *app-security
       APP_VERSION: ${APP_VERSION:-prod}
-      DATABASE_MIGRATOR_URL: ${DATABASE_MIGRATOR_URL:?set DATABASE_MIGRATOR_URL}
+      DATABASE_MIGRATOR_URL: *db-migrator
       LOG_LEVEL: ${LOG_LEVEL:-info}
+    depends_on:
+      postgres:
+        condition: service_healthy
     restart: "no"
     healthcheck:
       disable: true
@@ -57,15 +86,14 @@ services:
     logging: *logging
     networks:
       - internal
-      - dokploy-network
 
   api:
     image: ${API_IMAGE:-grovyn-api:prod}
-    pull_policy: missing
+    pull_policy: never
     environment:
       <<: [*app-security, *storage]
       APP_VERSION: ${APP_VERSION:-prod}
-      DATABASE_URL: ${DATABASE_URL:?set DATABASE_URL (app_runtime role)}
+      DATABASE_URL: *db-runtime
       DB_POOL_MAX: ${DB_POOL_MAX:-10}
       # Profile pages (/creators/<slug>) are rendered into the web app's shell.
       WEB_INDEX_URL: http://web:8080/index.html
@@ -85,16 +113,15 @@ services:
     logging: *logging
     networks:
       - internal
-      - dokploy-network
 
   worker:
     image: ${API_IMAGE:-grovyn-api:prod}
-    pull_policy: missing
+    pull_policy: never
     command: ["node", "--enable-source-maps", "dist/worker.js"]
     environment:
       <<: [*app-security, *storage]
       APP_VERSION: ${APP_VERSION:-prod}
-      DATABASE_URL: ${DATABASE_URL:?set DATABASE_URL (app_runtime role)}
+      DATABASE_URL: *db-runtime
       DB_POOL_MAX: ${DB_POOL_MAX:-10}
       LOG_LEVEL: ${LOG_LEVEL:-info}
       WORKER_HEARTBEAT_FILE: /tmp/worker-heartbeat
@@ -119,7 +146,6 @@ services:
     logging: *logging
     networks:
       - internal
-      - dokploy-network
 
   web:
     build:
@@ -161,6 +187,9 @@ services:
     networks:
       - internal
       - dokploy-network
+
+volumes:
+  pgdata:
 
 networks:
   internal:
