@@ -283,6 +283,8 @@ function EditTab({ p }: { p: MyProfile }) {
   const L = useLabels();
   const [display, setDisplay] = useState(p.displayName);
   const [headline, setHeadline] = useState(p.headline ?? '');
+  const [city, setCity] = useState(p.location.city ?? '');
+  const [category, setCategory] = useState(p.primaryCategory ?? '');
   const [about, setAbout] = useState(p.about ?? '');
   const [availability, setAvailability] = useState<MyProfile['availability']>(p.availability);
   const [openTo, setOpenTo] = useState<string[]>(p.openTo);
@@ -319,6 +321,8 @@ function EditTab({ p }: { p: MyProfile }) {
             version: p.version,
             displayName: display.trim(),
             headline: orNull(headline),
+            city: orNull(city),
+            primaryCategory: orNull(category),
             about: orNull(about),
             availability,
             openTo,
@@ -373,6 +377,34 @@ function EditTab({ p }: { p: MyProfile }) {
             placeholder="e.g. Raipur street food and home recipes"
             onChange={(e) => setHeadline(e.target.value)}
           />
+          <div className="f2">
+            <div>
+              <label className="lbl" htmlFor="p-city">
+                City or town
+              </label>
+              <input
+                className="in"
+                id="p-city"
+                value={city}
+                maxLength={80}
+                placeholder="e.g. Raipur"
+                onChange={(e) => setCity(e.target.value)}
+              />
+            </div>
+            <div>
+              <label className="lbl" htmlFor="p-cat">
+                Main category
+              </label>
+              <select className="in" id="p-cat" value={category} onChange={(e) => setCategory(e.target.value)}>
+                <option value="">Choose a category</option>
+                {(L.ref?.categories ?? []).map((c) => (
+                  <option key={c.slug} value={c.slug}>
+                    {c.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
           <label className="lbl" htmlFor="p3">
             About
           </label>
