@@ -18,8 +18,8 @@ x-logging: &logging
     max-size: "10m"
     max-file: "5"
 
-x-db-runtime: &db-runtime postgres://app_runtime:${APP_RUNTIME_PASSWORD:?set APP_RUNTIME_PASSWORD (use openssl rand -hex 24)}@postgres:5432/grovyn
-x-db-migrator: &db-migrator postgres://app_migrator:${APP_MIGRATOR_PASSWORD:?set APP_MIGRATOR_PASSWORD (use openssl rand -hex 24)}@postgres:5432/grovyn
+x-db-runtime: &db-runtime postgres://app_runtime:${APP_RUNTIME_PASSWORD:?set APP_RUNTIME_PASSWORD (use openssl rand -hex 24)}@grovyn-postgres:5432/grovyn
+x-db-migrator: &db-migrator postgres://app_migrator:${APP_MIGRATOR_PASSWORD:?set APP_MIGRATOR_PASSWORD (use openssl rand -hex 24)}@grovyn-postgres:5432/grovyn
 
 x-app-security: &app-security
   NODE_ENV: production
@@ -62,7 +62,9 @@ services:
       - no-new-privileges:true
     logging: *logging
     networks:
-      - internal
+      internal:
+        aliases:
+          - grovyn-postgres
 
   migrate:
     build:
@@ -96,7 +98,7 @@ services:
       DATABASE_URL: *db-runtime
       DB_POOL_MAX: ${DB_POOL_MAX:-10}
       # Profile pages (/creators/<slug>) are rendered into the web app's shell.
-      WEB_INDEX_URL: http://web:8080/index.html
+      WEB_INDEX_URL: http://grovyn-web:8080/index.html
       LOG_LEVEL: ${LOG_LEVEL:-info}
       # Browser -> Dokploy Traefik -> web/admin nginx -> api = 2 hops (set 3 if behind Cloudflare proxy).
       TRUST_PROXY_HOPS: ${TRUST_PROXY_HOPS:-2}
@@ -112,7 +114,9 @@ services:
       - no-new-privileges:true
     logging: *logging
     networks:
-      - internal
+      internal:
+        aliases:
+          - grovyn-api
 
   worker:
     image: ${API_IMAGE:-grovyn-api:prod}
@@ -156,7 +160,7 @@ services:
         VITE_TURNSTILE_SITE_KEY: ${TURNSTILE_SITE_KEY:-}
     image: ${WEB_IMAGE:-grovyn-web:prod}
     environment:
-      API_UPSTREAM: api:3000
+      API_UPSTREAM: grovyn-api:3000
     depends_on:
       api:
         condition: service_healthy
@@ -165,8 +169,10 @@ services:
       - no-new-privileges:true
     logging: *logging
     networks:
-      - internal
-      - dokploy-network
+      internal:
+        aliases:
+          - grovyn-web
+      dokploy-network:
 
   admin:
     build:
@@ -176,7 +182,7 @@ services:
         APP: admin
     image: ${ADMIN_IMAGE:-grovyn-admin:prod}
     environment:
-      API_UPSTREAM: api:3000
+      API_UPSTREAM: grovyn-api:3000
     depends_on:
       api:
         condition: service_healthy
@@ -185,8 +191,10 @@ services:
       - no-new-privileges:true
     logging: *logging
     networks:
-      - internal
-      - dokploy-network
+      internal:
+        aliases:
+          - grovyn-admin
+      dokploy-network:
 
 volumes:
   pgdata:

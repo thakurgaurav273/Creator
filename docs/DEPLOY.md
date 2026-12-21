@@ -12,12 +12,12 @@ Six services and two external pieces:
 | `migrate` | API image, `node dist/cli/migrate.js up && node dist/cli/seed-reference.js` | One-shot; runs after `postgres` is healthy and before `api` and `worker` start. The reference seed is idempotent and keeps staff on/off choices. Also holds `DATABASE_MIGRATOR_URL` for running admin CLIs (`bootstrap-admin`, `rotate-keys`). |
 | `api` | API image, `node dist/server.js` | Internal port `3000`. Health: `/healthz` (process), `/readyz` (database). Holds `DATABASE_URL` (DML only). |
 | `worker` | API image, `node dist/worker.js` | A **separate service**, one instance. Emails, reminders, exports, deletions. `stop_grace_period: 35s`. |
-| `web` | `infra/static/Dockerfile`, `APP=web` | Static files behind unprivileged nginx on port `8080`; proxies `/api/`, `/creators/<slug>`, `/sitemap.xml`, `/healthz`, `/readyz` to `api:3000`. |
+| `web` | `infra/static/Dockerfile`, `APP=web` | Static files behind unprivileged nginx on port `8080`; proxies `/api/`, `/creators/<slug>`, `/sitemap.xml`, `/healthz`, `/readyz` to `grovyn-api:3000`. |
 | `admin` | `infra/static/Dockerfile`, `APP=admin` | Same, on its own hostname. |
 | Object storage | Cloudflare R2 (private bucket) | Uploads go straight from the browser via presigned PUT URLs. |
 | Email | Resend (or SMTP) | Production refuses `EMAIL_PROVIDER=log`. |
 
-Both nginx containers preserve `X-Forwarded-Proto` from Traefik/Cloudflare and re-resolve `api:3000` via Docker DNS (`127.0.0.11`) so replacing the `api` container does not leave nginx pointing at a stale IP.
+Both nginx containers preserve `X-Forwarded-Proto` from Traefik/Cloudflare and re-resolve `grovyn-api:3000` via Docker DNS (`127.0.0.11`) so replacing the `api` container does not leave nginx pointing at a stale IP.
 
 Only `web` and `admin` attach to `dokploy-network`; `postgres`, `migrate`, `api`, and `worker` stay strictly on the private `internal` network.
 
