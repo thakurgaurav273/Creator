@@ -1,8 +1,17 @@
 # Rendered by the nginx image's envsubst step; only ${API_UPSTREAM} is an environment variable here.
+# Preserve HTTPS scheme from an upstream TLS terminator (e.g. Dokploy Traefik / Cloudflare).
+map $http_x_forwarded_proto $forwarded_proto {
+  default $http_x_forwarded_proto;
+  ""      $scheme;
+}
+
 # Connections to the API are reused. Opening one per request runs out of local ports under load (502s).
 # The idle timeout stays under Node's 5 s, so nginx never reuses a connection the API is closing.
+# Docker's embedded DNS re-resolves the API container if it is replaced on deploy without restarting nginx.
+resolver 127.0.0.11 valid=10s ipv6=off;
 upstream api_backend {
-  server ${API_UPSTREAM};
+  zone api_backend 64k;
+  server ${API_UPSTREAM} resolve;
   keepalive 64;
   keepalive_timeout 4s;
 }
@@ -37,7 +46,7 @@ server {
     proxy_http_version 1.1;
     proxy_set_header Host $host;
     proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_set_header X-Forwarded-Proto $forwarded_proto;
     proxy_set_header X-Request-Id $request_id;
     proxy_set_header Connection "";
   }
@@ -53,7 +62,7 @@ server {
     proxy_http_version 1.1;
     proxy_set_header Host $host;
     proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_set_header X-Forwarded-Proto $forwarded_proto;
     proxy_set_header X-Request-Id $request_id;
     proxy_set_header Connection "";
   }
@@ -62,7 +71,7 @@ server {
     proxy_http_version 1.1;
     proxy_set_header Host $host;
     proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_set_header X-Forwarded-Proto $forwarded_proto;
     proxy_set_header X-Request-Id $request_id;
     proxy_set_header Connection "";
   }

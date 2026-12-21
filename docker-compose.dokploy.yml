@@ -1,0 +1,169 @@
+# Production Docker Compose stack for Dokploy.
+# See docs/DEPLOY.md for step-by-step setup and dokploy.env.example for every environment variable.
+#
+# Services:
+#   migrate  - one-shot schema migration + idempotent reference seed (exits 0 before api/worker start)
+#   api      - Express API server on internal port 3000
+#   worker   - background job worker (email, reminders, exports, deletions); keep at 1 replica
+#   web      - React web app behind unprivileged nginx on port 8080 (attach public web domain in Dokploy)
+#   admin    - React admin console behind unprivileged nginx on port 8080 (attach admin domain in Dokploy)
+#
+# No host ports are published: Dokploy's Traefik routes traffic to web:8080 and admin:8080 over dokploy-network.
+# Postgres (managed or a Dokploy PostgreSQL service) and S3-compatible object storage (Cloudflare R2) are external.
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
+x-app-security: &app-security
+  NODE_ENV: production
+  APP_ORIGIN: ${APP_ORIGIN:?set APP_ORIGIN (e.g. https://creator.grovyn.in)}
+  ADMIN_ORIGIN: ${ADMIN_ORIGIN:?set ADMIN_ORIGIN (e.g. https://console.grovyn.in)}
+  ENCRYPTION_KEYS: ${ENCRYPTION_KEYS:?set ENCRYPTION_KEYS (id:base64-32-bytes)}
+  ENCRYPTION_ACTIVE_KEY_ID: ${ENCRYPTION_ACTIVE_KEY_ID:?set ENCRYPTION_ACTIVE_KEY_ID}
+  HASH_KEY: ${HASH_KEY:?set HASH_KEY (base64-32-bytes)}
+  SUPPORT_EMAIL: ${SUPPORT_EMAIL:-contact@grovyn.in}
+  TURNSTILE_SECRET_KEY: ${TURNSTILE_SECRET_KEY:-}
+  RESEND_WEBHOOK_SECRET: ${RESEND_WEBHOOK_SECRET:-}
+
+x-storage: &storage
+  S3_ENDPOINT: ${S3_ENDPOINT:?set S3_ENDPOINT (e.g. https://<account>.r2.cloudflarestorage.com)}
+  S3_PUBLIC_ENDPOINT: ${S3_PUBLIC_ENDPOINT:-}
+  S3_REGION: ${S3_REGION:-auto}
+  S3_BUCKET: ${S3_BUCKET:?set S3_BUCKET}
+  S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:?set S3_ACCESS_KEY_ID}
+  S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:?set S3_SECRET_ACCESS_KEY}
+  S3_FORCE_PATH_STYLE: ${S3_FORCE_PATH_STYLE:-true}
+
+services:
+  migrate:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    image: ${API_IMAGE:-grovyn-api:prod}
+    command: ["sh", "-c", "node dist/cli/migrate.js up && node dist/cli/seed-reference.js"]
+    environment:
+      <<: *app-security
+      APP_VERSION: ${APP_VERSION:-prod}
+      DATABASE_MIGRATOR_URL: ${DATABASE_MIGRATOR_URL:?set DATABASE_MIGRATOR_URL}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+    restart: "no"
+    healthcheck:
+      disable: true
+    security_opt:
+      - no-new-privileges:true
+    logging: *logging
+    networks:
+      - internal
+      - dokploy-network
+
+  api:
+    image: ${API_IMAGE:-grovyn-api:prod}
+    pull_policy: missing
+    environment:
+      <<: [*app-security, *storage]
+      APP_VERSION: ${APP_VERSION:-prod}
+      DATABASE_URL: ${DATABASE_URL:?set DATABASE_URL (app_runtime role)}
+      DB_POOL_MAX: ${DB_POOL_MAX:-10}
+      # Profile pages (/creators/<slug>) are rendered into the web app's shell.
+      WEB_INDEX_URL: http://web:8080/index.html
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      # Browser -> Dokploy Traefik -> web/admin nginx -> api = 2 hops (set 3 if behind Cloudflare proxy).
+      TRUST_PROXY_HOPS: ${TRUST_PROXY_HOPS:-2}
+      CORS_ORIGINS: ${CORS_ORIGINS:-}
+      COOKIE_SECURE: "true"
+      SHUTDOWN_GRACE_MS: ${API_SHUTDOWN_GRACE_MS:-10000}
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    restart: unless-stopped
+    stop_grace_period: 15s
+    security_opt:
+      - no-new-privileges:true
+    logging: *logging
+    networks:
+      - internal
+      - dokploy-network
+
+  worker:
+    image: ${API_IMAGE:-grovyn-api:prod}
+    pull_policy: missing
+    command: ["node", "--enable-source-maps", "dist/worker.js"]
+    environment:
+      <<: [*app-security, *storage]
+      APP_VERSION: ${APP_VERSION:-prod}
+      DATABASE_URL: ${DATABASE_URL:?set DATABASE_URL (app_runtime role)}
+      DB_POOL_MAX: ${DB_POOL_MAX:-10}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      WORKER_HEARTBEAT_FILE: /tmp/worker-heartbeat
+      SHUTDOWN_GRACE_MS: ${WORKER_SHUTDOWN_GRACE_MS:-30000}
+      EMAIL_PROVIDER: ${EMAIL_PROVIDER:-resend}
+      EMAIL_FROM: ${EMAIL_FROM:-Grovyn <no-reply@grovyn.in>}
+      RESEND_API_KEY: ${RESEND_API_KEY:-}
+      SMTP_URL: ${SMTP_URL:-}
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    restart: unless-stopped
+    stop_grace_period: 35s
+    healthcheck:
+      test: ["CMD", "node", "-e", "const s=require('fs').statSync('/tmp/worker-heartbeat');process.exit(Date.now()-s.mtimeMs<30000?0:1)"]
+      interval: 10s
+      timeout: 3s
+      start_period: 15s
+      retries: 3
+    security_opt:
+      - no-new-privileges:true
+    logging: *logging
+    networks:
+      - internal
+      - dokploy-network
+
+  web:
+    build:
+      context: .
+      dockerfile: infra/static/Dockerfile
+      args:
+        APP: web
+        VITE_TURNSTILE_SITE_KEY: ${TURNSTILE_SITE_KEY:-}
+    image: ${WEB_IMAGE:-grovyn-web:prod}
+    environment:
+      API_UPSTREAM: api:3000
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    logging: *logging
+    networks:
+      - internal
+      - dokploy-network
+
+  admin:
+    build:
+      context: .
+      dockerfile: infra/static/Dockerfile
+      args:
+        APP: admin
+    image: ${ADMIN_IMAGE:-grovyn-admin:prod}
+    environment:
+      API_UPSTREAM: api:3000
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    logging: *logging
+    networks:
+      - internal
+      - dokploy-network
+
+networks:
+  internal:
+    driver: bridge
+  dokploy-network:
+    external: true

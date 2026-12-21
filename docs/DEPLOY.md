@@ -1,64 +1,102 @@
 # DEPLOY.md — Dokploy on an India region
 
-Status: written for the first staging deploy (P10). Nothing here has been run on a real host yet; the steps follow the compose stack that does run locally.
+Deployment uses [`docker-compose.dokploy.yml`](../docker-compose.dokploy.yml) (no host ports published; Dokploy's Traefik routes traffic to `web` and `admin` over `dokploy-network`).
 
 ## Shape
 
-Five services and two managed pieces:
+Five services and two external pieces:
 
 | Service | Image / command | Notes |
 |---|---|---|
-| `migrate` | API image, `node dist/cli/migrate.js up && node dist/cli/seed-reference.js` | One-shot; runs before the API on every deploy. The reference seed is idempotent and keeps staff on/off choices. |
-| `api` | API image, `node dist/server.js` | Port 3000. Health: `/healthz` (process), `/readyz` (database). |
-| `worker` | API image, `node dist/worker.js` | A **separate service**, one instance. Emails, reminders, exports, deletions. |
-| `web` | `infra/static/Dockerfile`, `APP=web` | Static files behind nginx; proxies `/api/` to the API. |
-| `admin` | same, `APP=admin` | Same, on its own hostname. |
-| Postgres | managed (recommended) | See below. |
-| Object storage | Cloudflare R2 (private bucket) | Uploads go straight from the browser. |
+| `migrate` | API image, `node dist/cli/migrate.js up && node dist/cli/seed-reference.js` | One-shot; runs before `api` and `worker` on every deploy. The reference seed is idempotent and keeps staff on/off choices. Also holds `DATABASE_MIGRATOR_URL` for running admin CLIs (`bootstrap-admin`, `rotate-keys`). |
+| `api` | API image, `node dist/server.js` | Internal port `3000`. Health: `/healthz` (process), `/readyz` (database). Holds `DATABASE_URL` (DML only). |
+| `worker` | API image, `node dist/worker.js` | A **separate service**, one instance. Emails, reminders, exports, deletions. `stop_grace_period: 35s`. |
+| `web` | `infra/static/Dockerfile`, `APP=web` | Static files behind unprivileged nginx on port `8080`; proxies `/api/`, `/creators/<slug>`, `/sitemap.xml`, `/healthz`, `/readyz` to `api:3000`. |
+| `admin` | `infra/static/Dockerfile`, `APP=admin` | Same, on its own hostname. |
+| Postgres | Managed (recommended) or Dokploy PostgreSQL service | See below. |
+| Object storage | Cloudflare R2 (private bucket) | Uploads go straight from the browser via presigned PUT URLs. |
 
-Put web and admin on two hostnames (for example `creator.grovyn.in` and `console.grovyn.in`). Both nginx containers proxy `/api/` to the API, so set `TRUST_PROXY_HOPS=1` and `API_UPSTREAM` on them.
+Both nginx containers preserve `X-Forwarded-Proto` from Traefik/Cloudflare and re-resolve `api:3000` via Docker DNS (`127.0.0.11`) so replacing the `api` container does not leave nginx pointing at a stale IP.
 
-## Postgres
+## 1. Postgres setup
 
-Use a managed Postgres in an India region with daily backups and point-in-time recovery. Create two roles: `app_migrator` (owns the database, runs DDL) and `app_runtime` (DML only). Migrations create the grants. The API refuses to start while migrations are pending.
+Use a managed Postgres in an India region with daily backups and point-in-time recovery (or a Dokploy PostgreSQL service on `dokploy-network`). Run once as the database superuser/admin:
 
-## Environment
+```sql
+CREATE ROLE app_migrator LOGIN PASSWORD '<strong-migrator-password>';
+CREATE ROLE app_runtime LOGIN PASSWORD '<strong-runtime-password>';
+CREATE DATABASE grovyn OWNER app_migrator;
+GRANT CONNECT ON DATABASE grovyn TO app_runtime;
+```
 
-Every variable is in `docs/CONFIG.md`. For production:
+Migrations create all schema grants for `app_runtime`. The API refuses to start while migrations are pending.
 
-- `NODE_ENV=production` turns on the production rules: https origins, Secure cookies, a real email provider. Starting with `COOKIE_SECURE=false` or `EMAIL_PROVIDER=log` is refused.
-- `APP_ORIGIN`, `ADMIN_ORIGIN` — the two https origins.
-- `DATABASE_URL` (runtime role) and `DATABASE_MIGRATOR_URL` (migrator role, `migrate` only).
-- `ENCRYPTION_KEYS`, `ENCRYPTION_ACTIVE_KEY_ID`, `HASH_KEY` — generate new ones (`openssl rand -base64 32`); never reuse the local defaults in `docker-compose.yml`. Store them in Dokploy's secret store.
-- `EMAIL_PROVIDER=resend`, `RESEND_API_KEY`, `EMAIL_FROM` (the sending domain needs SPF and DKIM).
-- `S3_*` for R2; the bucket needs a CORS rule allowing `PUT` from `APP_ORIGIN`.
-- `APP_VERSION` set to the git SHA, so `/healthz` and the `X-Grovyn-Version` header say what is running.
+## 2. Object storage (Cloudflare R2)
 
-## Deploying
+Create a private R2 bucket (no public access). Configure a bucket CORS rule allowing browser uploads from `APP_ORIGIN`:
 
-1. Build the images from a green commit (CI builds them).
-2. Run `migrate` and wait for it to exit 0.
-3. Roll `api`, then `worker`, then `web` and `admin`.
-4. Check `/readyz`, then run the post-deploy smoke check below.
+```json
+[
+  {
+    "AllowedOrigins": ["https://creator.grovyn.in"],
+    "AllowedMethods": ["PUT"],
+    "AllowedHeaders": ["Content-Type", "Content-Length"],
+    "MaxAgeSeconds": 3600
+  }
+]
+```
 
-Migrations must be backward compatible with the previous API version for one release (add before you use, remove after nothing reads it), so step 2 is safe while the old API still runs.
+Create an R2 API token with read/write/delete permissions scoped to that bucket only.
 
-First staff member: `node dist/cli/bootstrap-admin.js --email … --name … --roles SUPER_ADMIN` in the API container.
+## 3. Create the Compose service in Dokploy
 
-## Smoke check after a deploy
+1. In Dokploy, go to your project -> **Create Service** -> **Compose**.
+2. Set **Provider** to your Git repository (branch `main`).
+3. Set **Compose Path** to `./docker-compose.dokploy.yml`.
+4. Open the **Environment** tab and paste the contents of [`dokploy.env.example`](../dokploy.env.example), filling in every value:
+   - Generate encryption and hash keys with `openssl rand -base64 32` (never reuse the local defaults in `docker-compose.yml`).
+   - `NODE_ENV=production` and `COOKIE_SECURE=true` are enforced in the Compose file; starting with plain-http origins, `EMAIL_PROVIDER=log`, or missing S3 credentials is refused.
+   - Set `TRUST_PROXY_HOPS=2` (Browser -> Traefik -> nginx -> API). Use `3` if Cloudflare proxy (orange cloud) is enabled in front of Dokploy.
+   - Set `APP_VERSION` to the commit SHA so `/healthz` and `X-Grovyn-Version` report what is running.
+   - Optional variables (`TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY`, `RESEND_WEBHOOK_SECRET`, `S3_PUBLIC_ENDPOINT`, `SMTP_URL`) can be left blank; blank values are treated as unset.
+5. Open the **Domains** tab and add two domains (do **not** expose `api`, `worker`, or `migrate`):
+   - Service `web`, Container Port `8080`, Host `creator.grovyn.in`, HTTPS enabled (Let's Encrypt).
+   - Service `admin`, Container Port `8080`, Host `console.grovyn.in`, HTTPS enabled (Let's Encrypt).
+6. Click **Deploy**. Dokploy builds the images, runs `migrate` to completion, starts `api` and `worker`, waits for `api` to be healthy, then starts `web` and `admin`.
+
+> Note: If you test `docker-compose.dokploy.yml` outside Dokploy, create the external network once with `docker network create dokploy-network`.
+
+## 4. Bootstrap the first staff member
+
+Staff accounts are never self-registered. After the first deploy succeeds, run inside the Dokploy server (in the project's compose directory) or via Dokploy's terminal:
+
+```bash
+docker compose -f docker-compose.dokploy.yml run --rm migrate \
+  node dist/cli/bootstrap-admin.js --email you@example.com --name "Your Name" --roles SUPER_ADMIN
+```
+
+It prints a one-time 24-hour invitation URL for the admin console and queues it as an email. Accepting it sets a password and enrols two-factor authentication.
+
+(To rotate encryption keys later, run `docker compose -f docker-compose.dokploy.yml run --rm migrate node dist/cli/rotate-keys.js` after adding the new key and updating `ENCRYPTION_ACTIVE_KEY_ID`.)
+
+## 5. Smoke check after a deploy
 
 ```bash
 scripts/post-deploy-smoke.sh https://creator.grovyn.in https://console.grovyn.in <APP_VERSION>
 ```
 
-It makes read-only requests: `/healthz` and `/readyz` on both hosts (the static containers proxy them to the API), the public reference data, the directory, the sitemap, the landing page and the console shell, and compares the running version. Then sign in to the console and look at Overview and Emails. Not yet run against a real host.
+It performs read-only checks against `/healthz` and `/readyz` on both hosts, reference data, directory, sitemap, landing page, admin shell, and running version. Then sign in to the console and check **Overview** and **Emails**.
 
 ## Rollback
 
-- **Code:** redeploy the previous image tag for `api`, `worker`, `web`, `admin`. Because migrations are backward compatible for one release, the previous API runs on the new schema.
-- **Schema:** do not run `migrate down` in production unless the release notes say it is safe; restore from backup instead (RUNBOOK.md).
-- **Keys:** never delete an encryption key that still protects data (see rotation in RUNBOOK.md).
+- **Code:** deploy the previous commit (or redeploy previous `API_IMAGE` / `WEB_IMAGE` / `ADMIN_IMAGE` tags). Migrations must remain backward compatible with the previous API version for one release (add before using, remove after nothing reads it).
+- **Schema:** do not run `migrate down` in production unless release notes confirm it is safe; restore from backup instead (`docs/RUNBOOK.md`).
+- **Keys:** never delete an encryption key that still protects data (see rotation in `docs/RUNBOOK.md`).
+
+## Updating & CI images (optional)
+
+By default Dokploy builds directly from Git (`grovyn-api:prod`, `grovyn-web:prod`, `grovyn-admin:prod`). If you prefer CI-built images from a registry (e.g. GHCR), set `API_IMAGE`, `WEB_IMAGE`, and `ADMIN_IMAGE` in Dokploy's Environment tab.
 
 ## Costs
 
-Not estimated. Cost depends on the host plan, managed Postgres tier, R2 storage and email volume; fill this in from the staging measurements in `docs/CAPACITY.md` when P10 chooses the plans.
+Not estimated. Cost depends on the host plan, managed Postgres tier, R2 storage and email volume; fill this in from the staging measurements in `docs/CAPACITY.md` when plans are chosen.

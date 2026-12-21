@@ -6,8 +6,15 @@
 **/.env
 **/.env.*
 !**/.env.example
+dokploy.env
+dokploy.env.example
 .git
 .parity
+.e2e
+Claude outputs
+_to_delete
+*.zip
+*.tgz
 legacy
 tests/parity/test-results
 tests/parity/playwright-report

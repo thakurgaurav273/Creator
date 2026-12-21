@@ -8,8 +8,14 @@ coverage/
 *.log
 .env*
 !.env.example
+dokploy.env
 # Playwright output and screenshot-parity artifacts
 test-results/
 playwright-report/
 .parity/
 .e2e/
+# Local scratch outputs and share archives
+Claude outputs/
+_to_delete/
+*.zip
+*.tgz

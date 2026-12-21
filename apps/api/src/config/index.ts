@@ -19,6 +19,8 @@ const postgresUrl = z
 
 const int = (min: number, max: number) => z.coerce.number().int().min(min).max(max);
 const bool = z.enum(['true', 'false']).transform((v) => v === 'true');
+/** Treat empty strings (common in Docker Compose / Dokploy UIs) as unset for optional variables. */
+const emptyToUndef = (v: unknown) => (v === '' ? undefined : v);
 
 const origin = z.string().refine((v) => {
   try {
@@ -85,9 +87,9 @@ const security = {
   /** Support address shown in emails (D8). */
   SUPPORT_EMAIL: z.email().default('contact@grovyn.in'),
   /** Cloudflare Turnstile secret. When set, the application and brand enquiry forms need a valid Turnstile token. */
-  TURNSTILE_SECRET_KEY: z.string().min(8).max(200).optional(),
+  TURNSTILE_SECRET_KEY: z.preprocess(emptyToUndef, z.string().min(8).max(200).optional()),
   /** Resend webhook signing secret (whsec_…). When set, bounce and complaint events are accepted at /api/v1/webhooks/resend. */
-  RESEND_WEBHOOK_SECRET: z.string().min(8).max(200).optional(),
+  RESEND_WEBHOOK_SECRET: z.preprocess(emptyToUndef, z.string().min(8).max(200).optional()),
 };
 
 /**
@@ -95,9 +97,9 @@ const security = {
  * Optional outside production: without S3_BUCKET, uploads answer 503 STORAGE_UNAVAILABLE.
  */
 const storage = {
-  S3_ENDPOINT: z.url({ protocol: /^https?$/ }).optional(),
+  S3_ENDPOINT: z.preprocess(emptyToUndef, z.url({ protocol: /^https?$/ }).optional()),
   /** Endpoint used in presigned upload URLs given to browsers; defaults to S3_ENDPOINT. */
-  S3_PUBLIC_ENDPOINT: z.url({ protocol: /^https?$/ }).optional(),
+  S3_PUBLIC_ENDPOINT: z.preprocess(emptyToUndef, z.url({ protocol: /^https?$/ }).optional()),
   S3_REGION: z.string().min(1).default('auto'),
   S3_BUCKET: z.string().regex(/^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$/, 'must be a valid bucket name').optional(),
   S3_ACCESS_KEY_ID: z.string().min(1).optional(),
@@ -188,8 +190,8 @@ export const workerEnvSchema = withStorageRules(withSecurityRules(
     /** smtp (Mailpit locally), resend (production default, D5), or log (development only: sends nothing). */
     EMAIL_PROVIDER: z.enum(['smtp', 'resend', 'log']).default('log'),
     EMAIL_FROM: z.string().min(3).default('Grovyn <no-reply@grovyn.in>'),
-    SMTP_URL: z.url({ protocol: /^smtps?$/ }).optional(),
-    RESEND_API_KEY: z.string().min(10).optional(),
+    SMTP_URL: z.preprocess(emptyToUndef, z.url({ protocol: /^smtps?$/ }).optional()),
+    RESEND_API_KEY: z.preprocess(emptyToUndef, z.string().min(10).optional()),
   }).superRefine((e, ctx) => {
     if (e.EMAIL_PROVIDER === 'smtp' && !e.SMTP_URL)
       ctx.addIssue({ code: 'custom', path: ['SMTP_URL'], message: 'required when EMAIL_PROVIDER=smtp' });

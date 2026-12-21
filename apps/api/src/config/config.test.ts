@@ -80,4 +80,30 @@ describe('config', () => {
     expect(loadConfig(migrateEnvSchema, { DATABASE_MIGRATOR_URL: ok.DATABASE_URL }).DATABASE_MIGRATOR_URL).toBe(ok.DATABASE_URL);
     expect(() => loadConfig(migrateEnvSchema, {})).toThrow(ConfigError);
   });
+
+  it('treats empty strings as unset for optional variables (Docker Compose / Dokploy)', () => {
+    const c = loadConfig(apiEnvSchema, {
+      ...ok,
+      TURNSTILE_SECRET_KEY: '',
+      RESEND_WEBHOOK_SECRET: '',
+      S3_ENDPOINT: '',
+      S3_PUBLIC_ENDPOINT: '',
+    });
+    expect(c.TURNSTILE_SECRET_KEY).toBeUndefined();
+    expect(c.RESEND_WEBHOOK_SECRET).toBeUndefined();
+    expect(c.S3_ENDPOINT).toBeUndefined();
+    expect(c.S3_PUBLIC_ENDPOINT).toBeUndefined();
+
+    const w = loadConfig(workerEnvSchema, {
+      ...ok,
+      EMAIL_PROVIDER: 'smtp',
+      SMTP_URL: 'smtp://mailpit:1025',
+      RESEND_API_KEY: '',
+    });
+    expect(w.RESEND_API_KEY).toBeUndefined();
+
+    expect(() =>
+      loadConfig(workerEnvSchema, { ...ok, EMAIL_PROVIDER: 'resend', RESEND_API_KEY: '' })
+    ).toThrow(/RESEND_API_KEY/);
+  });
 });
